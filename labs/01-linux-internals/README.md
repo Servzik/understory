@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) ran end to end on 2026-11-17 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) and part A2 (`run-a2.sh`, 5 checks) ran end to end on 2026-11-17 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, Python 3.13.5 and gcc 14.2). Parts for A2 to A9 are added with those chapters.
+strace 6.13, tini 0.19.0, Python 3.13.5 and gcc 14.2). Parts for A3 to A9 are added with those chapters.
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1.
+**Teaches:** A1, A2.
 
 ## Prerequisites
 
@@ -41,6 +41,31 @@ Break it further (predict first): `docker stop` an interactive `bash` container;
 with and without `exec`; a fork loop under `--pids-limit 50`; read `SigCgt` for PID 1 in each part-2
 container.
 
+## Part A2: CPU scheduling, limits and load
+
+```bash
+bash labs/01-linux-internals/run-a2.sh
+```
+
+The script starts containers with different CPU settings (`--cpus`, `--cpu-shares`, `--cpuset-cpus`) and
+runs `cpu_tools.py` inside them. On the tested Docker Desktop VM containers saw 32 CPUs. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Quota | 5 ms task with 3 spinning processes: `--cpus 4` p50 5.0, p99 5.0 ms, never throttled; `--cpus 1` p50 49.7, p99 62.1 ms, throttled 59 of 59 periods, `throttled_usec` 14.5 s, `cpu.pressure` `total` +3.5 s (its `avg10` of 25 lags in a 6 s run) |
+| 2. Weights | `--cpu-shares` 1024 and 512 became `cpu.weight` 100 and 59; one shared CPU split 1.68:1 (weights 1.69:1) |
+| 3. nice | nice 0: 90%, nice 10: 10% of one CPU |
+| 4. Context switches | sleeper: 3,332 voluntary, 0 involuntary; spinners: 0 voluntary, about 1,700 involuntary |
+| 5. Load average | 8 spinners for 30 s raised the 1-minute load by about 1.9; two containers read identical values |
+
+First-run lessons kept in the script: the two weight containers must start spinning at the same moment
+(started one after the other, the first ran alone for a while and the split looked wrong); and the load
+check compares containers with each other rather than expecting a fixed rise, because earlier sections
+leave the load elevated.
+
+Break it further: `--cpus 2`, and a 10 ms quota period; zero burners at `--cpus 1`; the weight test on
+two different CPUs; eight `vfork()` parents in `D` state and the load average.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -51,3 +76,5 @@ Nothing to do: every container is started with `--rm` or removed by the script.
 - Why PID 1 in a container ignores SIGTERM without a handler, and three ways to fix it.
 - Why 137 and 143 mean SIGKILL and SIGTERM.
 - How threads and processes differ in `clone()`, and why threads count against PID limits.
+- Why a CPU limit stalls a multi-threaded process inside each 100 ms period, how weights split a
+  contended CPU, and why load average inside a container is the host's.

@@ -226,3 +226,23 @@ signal actions, so without a handler it ignores SIGTERM. Exit code = 128 + signa
 ```text
 ps -eo pid,ppid,stat,comm --forest    grep -E 'SigCgt|SigIgn' /proc/1/status    docker run --init    CMD ["app"]
 ```
+
+## A2 CPU scheduling and load
+
+**The 60-second version.** Weights (nice, `cpu.weight`, requests) split contended CPU; quotas
+(`cpu.max`, limits) cap it per 100 ms period and throttle bursts. Load average = runnable + `D`,
+host-wide and slow. Prefer throttling counters and PSI.
+
+| | |
+|---|---|
+| nice | 0 = 1024, 10 = 110: 90% / 10% on one CPU |
+| cpu.weight | default 100; shares 1024 → 100, 512 → 59 (runc 1.3.2+); split 1.68:1 |
+| Throttling (measured) | `--cpus 1`, 3 busy + task: 5 ms task p50 49.7, p99 62.1 ms, 59/59 periods throttled |
+| Evidence | `cpu.stat` `nr_throttled`, `throttled_usec`; `cpu.pressure` |
+| Load average | runnable + D; host-wide in containers |
+| Context switches | voluntary = waiting; involuntary = preempted |
+| Kubernetes | request → weight; limit → `cpu.max`; static CPU manager → exclusive cores |
+
+```text
+cat /sys/fs/cgroup/{cpu.max,cpu.weight,cpu.stat,cpu.pressure}    vmstat 1    pidstat -w 1    mpstat -P ALL 1
+```

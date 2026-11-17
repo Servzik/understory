@@ -122,3 +122,92 @@ signal to a process goes to one thread that does not block it, and `top -H` or `
 **Chapter:** [A1](../01-foundations/01-processes-signals.md#threads-are-tasks-in-a-thread-group).
 
 </details>
+
+---
+
+### LIN-05 Why is load average not the same as CPU usage?
+
+`SRE · fundamental · CPU`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing exactly what load average counts.
+
+**Strong spoken answer.** Load average is the exponentially damped average, over 1, 5 and 15 minutes,
+of the number of tasks that are runnable (running or waiting for a CPU) or in uninterruptible sleep.
+CPU usage is the share of time the CPUs were busy. They diverge in three ways: tasks stuck in `D` state on
+slow storage or NFS raise load while the CPUs idle; a machine at 100% CPU can have a load of 1 or 100,
+depending on how many tasks wait; and load moves slowly, since eight busy processes for 30 seconds raised
+the 1-minute figure by only about 2 in a lab. In containers it is also misleading because `/proc/loadavg`
+is host-wide: two containers read identical values. For saturation I look at the run queue, PSI and,
+in containers, throttling.
+
+**Follow-up chain.**
+
+1. *How do you tell CPU load from I/O load?* `vmstat`: `r` runnable versus `b` blocked; `D` tasks in `ps`.
+2. *What should you compare load to?* The number of CPUs.
+
+**Weak answer and red flags.** "Load is the percentage of CPU used."
+
+**Chapter:** [A2](../01-foundations/02-cpu-scheduling.md#load-average-what-it-counts-and-where).
+
+</details>
+
+---
+
+### LIN-06 What is CPU throttling in containers, and how do you detect it?
+
+`Platform, SRE · senior · CPU, cgroups, Kubernetes`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The CFS bandwidth mechanism behind CPU limits.
+
+**Strong spoken answer.** A CPU limit sets `cpu.max`: a quota of CPU time per period, by default 100 ms.
+All threads of the container share it across all CPUs. When they use it up, the whole container is
+paused until the next period, even if the node is idle. A service with many threads can burn a one-CPU
+quota in 25 ms of wall time and then stall for 75 ms. In a lab, a 5 ms task in a container with three
+other busy processes and a one-CPU limit took 50 to 62 ms and the container was throttled in all 59
+periods, while its average use stayed at the limit. To detect it: `nr_throttled` and `throttled_usec` in
+the cgroup's `cpu.stat` (cAdvisor exports them), and `cpu.pressure`. Fixes: raise or remove the limit,
+size the runtime's threads to the limit, or give the pod exclusive CPUs.
+
+**Follow-up chain.**
+
+1. *Why does average CPU look fine?* Throttling happens inside 100 ms windows.
+2. *Does Go handle this?* Programs built with Go 1.25 or later set `GOMAXPROCS` from the cgroup limit.
+
+**Weak answer and red flags.** "Throttling only happens when the node runs out of CPU."
+
+**Chapter:** [A2](../01-foundations/02-cpu-scheduling.md#quotas-cpumax-and-throttling).
+
+</details>
+
+---
+
+### LIN-07 How do nice, cgroup cpu.weight and cpu.max interact?
+
+`SRE, Platform · senior · CPU`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Separating proportional sharing from hard caps.
+
+**Strong spoken answer.** `nice` and `cpu.weight` are weights: they only matter when CPUs are contended,
+and then CPU time is split in proportion. `nice` works between tasks (nice 0 has weight 1024, nice 10 has
+110: in a lab they split one CPU 90% to 10%); `cpu.weight` works between cgroups (Docker's
+`--cpu-shares` 1024 and 512 became weights 100 and 59 with a recent runc and split a CPU 1.68 to 1), and nice values then
+divide a group's share among its own tasks. `cpu.max` is a hard cap per period that applies even when
+the machine is idle. Kubernetes maps requests to weights and limits to `cpu.max`.
+
+**Follow-up chain.**
+
+1. *Does nice help an idle machine?* No; a task alone on a CPU gets all of it.
+2. *What does `SCHED_IDLE` do?* Gives a task the lowest weight, below nice 19, so it gets very little CPU
+   under contention (not strictly none). The cgroup equivalent is `cpu.idle`.
+
+**Weak answer and red flags.** "Nice sets a percentage of CPU."
+
+**Chapter:** [A2](../01-foundations/02-cpu-scheduling.md#the-scheduler-and-weights).
+
+</details>

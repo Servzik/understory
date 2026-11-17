@@ -75,7 +75,7 @@ bookkeeping: it is what frees the child's last trace in the process table.
 
 `D` deserves attention: processes stuck in `D` (often on a hung NFS mount or a failing disk) usually
 cannot be killed until the I/O returns or fails (since Linux 2.6.25 some waits are "killable" and give
-way to SIGKILL, but they still show as `D`), and they count towards the load average ([A2](index.md)), so load can be high while the CPUs
+way to SIGKILL, but they still show as `D`), and they count towards the load average ([A2](02-cpu-scheduling.md)), so load can be high while the CPUs
 are idle.
 
 ### Zombies: dead, but not yet collected
