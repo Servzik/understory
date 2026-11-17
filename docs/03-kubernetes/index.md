@@ -1,14 +1,12 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part C: Containers and Kubernetes
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapter C1 is written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| C1 | Container images: OCI spec, layers, overlayfs | P0 | planned |
+| C1 | [Container images: OCI spec, layers, overlayfs](01-container-images.md) | P0 | written |
 | C2 | Runtimes: runc, containerd, CRI, rootless | P0 | planned |
 | C3 | Image builds, distroless and hardening | P1 | planned |
 | C4 | API server: request path, admission, watch | P0 | planned |

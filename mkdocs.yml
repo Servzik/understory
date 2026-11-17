@@ -105,6 +105,7 @@ nav:
       - B9 Interview, cheat sheet, self-check: 02-life-of-a-request/09-interview.md
   - C. Containers and Kubernetes:
       - 03-kubernetes/index.md
+      - C1 Container images: 03-kubernetes/01-container-images.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -131,6 +132,7 @@ nav:
   - Interview bank:
       - interview-bank/index.md
       - Linux: interview-bank/linux.md
+      - Containers: interview-bank/containers.md
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md
@@ -141,4 +143,5 @@ nav:
       - Networking fundamentals: labs/networking-fundamentals.md
       - Life of a request: labs/life-of-a-request.md
       - Supply chain: labs/supply-chain.md
+      - Containers: labs/containers.md
   - Glossary: glossary.md
