@@ -75,6 +75,15 @@ nav:
       - 01-foundations/index.md
   - B. Life of a Request:
       - 02-life-of-a-request/index.md
+      - B1 Client and DNS: 02-life-of-a-request/01-client-and-dns.md
+      - B2 TCP, TLS and HTTP: 02-life-of-a-request/02-tcp-tls-http.md
+      - B3 Edge and load balancer: 02-life-of-a-request/03-edge-and-load-balancer.md
+      - B4 Cluster entry and Services: 02-life-of-a-request/04-cluster-entry-and-services.md
+      - B5 Pod network and container: 02-life-of-a-request/05-pod-network-and-container.md
+      - B6 Failure and timing catalogue: 02-life-of-a-request/06-failures-and-timing.md
+      - B7 AWS variant: 02-life-of-a-request/07-aws-variant.md
+      - B8 Egress: 02-life-of-a-request/08-egress.md
+      - B9 Interview, cheat sheet, self-check: 02-life-of-a-request/09-interview.md
   - C. Containers and Kubernetes:
       - 03-kubernetes/index.md
   - D. Cloud:
@@ -101,6 +110,11 @@ nav:
       - 14-interview-ops/index.md
   - Interview bank:
       - interview-bank/index.md
+      - Life of a request: interview-bank/life-of-a-request.md
+      - Supply chain: interview-bank/supply-chain.md
+      - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
+      - Life of a request: labs/life-of-a-request.md
+      - Supply chain: labs/supply-chain.md
   - Glossary: glossary.md

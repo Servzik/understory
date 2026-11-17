@@ -25,6 +25,7 @@ IMAGE_RE = re.compile(r"!\[(?:[^\]\\]|\\.)*?\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
+AUTOLINK_RE = re.compile(r"<(https?://[^>\s]+)>")
 
 
 def md_files() -> list[Path]:
@@ -46,8 +47,12 @@ def slugify(text: str) -> str:
     return re.sub(r"[-\s]+", "-", text)
 
 
-def strip_code(lines: list[str]) -> list[tuple[int, str]]:
-    """Return (line_number, text) for lines outside fenced code, with inline code removed."""
+def strip_code(lines: list[str], keep_inline: bool = False) -> list[tuple[int, str]]:
+    """Return (line_number, text) for lines outside fenced code.
+
+    Inline code is removed unless keep_inline is set (headings keep it, because the
+    toc extension includes inline code text in the generated anchor).
+    """
     out, in_fence = [], False
     for i, line in enumerate(lines, 1):
         if FENCE_RE.match(line):
@@ -55,7 +60,7 @@ def strip_code(lines: list[str]) -> list[tuple[int, str]]:
             continue
         if in_fence:
             continue
-        out.append((i, INLINE_CODE_RE.sub("", line)))
+        out.append((i, line if keep_inline else INLINE_CODE_RE.sub("", line)))
     return out
 
 
@@ -63,7 +68,7 @@ def anchors_of(path: Path, cache: dict[Path, set[str]]) -> set[str]:
     if path not in cache:
         seen: dict[str, int] = {}
         found: set[str] = set()
-        for _, line in strip_code(path.read_text(encoding="utf-8").splitlines()):
+        for _, line in strip_code(path.read_text(encoding="utf-8").splitlines(), keep_inline=True):
             m = HEADING_RE.match(line)
             if not m:
                 continue
@@ -89,6 +94,7 @@ def main() -> int:
     for f in files:
         lines = f.read_text(encoding="utf-8").splitlines()
         for lineno, text in strip_code(lines):
+            external.update(AUTOLINK_RE.findall(text))
             for target in LINK_RE.findall(text) + IMAGE_RE.findall(text):
                 if target.startswith(("http://", "https://", "mailto:")):
                     external.add(target)

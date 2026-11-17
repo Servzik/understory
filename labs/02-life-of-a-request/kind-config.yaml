@@ -1,0 +1,16 @@
+# Three-node cluster for the life-of-a-request lab.
+# kube-proxy runs in nftables mode (GA since Kubernetes 1.33) so that you inspect the
+# mode the project is moving to. To compare with iptables mode, change the value and
+# recreate the cluster.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lor
+networking:
+  kubeProxyMode: nftables
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
