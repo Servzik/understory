@@ -1,6 +1,6 @@
 # Night before: Foundations (Part A)
 
-Sections are added as each Part A chapter is written. Written so far: A1 to A8 and A10 to A18.
+Sections are added as each Part A chapter is written. Written so far: all of Part A, A1 to A18.
 
 ## A10 IP, CIDR, ARP, routing and NAT
 
@@ -362,4 +362,24 @@ programs it cannot prove safe.
 
 ```text
 strace -f -tt -T -e trace=openat,connect -p PID    perf record -F 99 -g -p PID -- sleep 30    bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); }'
+```
+
+## A9 Kernel tuning with sysctl and limits
+
+**The 60-second version.** Find the error, then the limit. EMFILE is the process's soft `RLIMIT_NOFILE`,
+set by whoever starts it (systemd `LimitNOFILE=`, not `limits.conf`; containers inherit the daemon's, 1024 soft on current systemd hosts); ENFILE is
+`fs.file-max`. The accept queue is min(backlog, `somaxconn`). Ports run out per destination. The conntrack
+limit's value is global, checked per namespace. Networking sysctls are mostly per namespace; pods may set the safe ones.
+
+| | |
+|---|---|
+| Open files (measured) | soft 64: EMFILE after 61; soft → hard allowed; hard needs `CAP_SYS_RESOURCE` |
+| Accept queue (measured) | asked 4096, `somaxconn` 16 → `Send-Q 16`; full queue drops SYNs, `ListenOverflows` |
+| Ports | 28,232 per destination by default; `EADDRNOTAVAIL`; `TIME_WAIT` 60 s; `tcp_tw_reuse` 0/1/2 |
+| conntrack | max value global (read-only in a namespace), enforced per namespace count; timeouts per namespace; "table full, dropping packet" |
+| Pods | safe: port range, syncookies, ping_group_range, unprivileged_port_start, reserved ports, keepalive timers, fin_timeout, tcp_rmem/wmem (1.32), slow_start_after_idle and notsent_lowat (1.37), shm_rmid_forced; others need `allowedUnsafeSysctls` |
+| Node only (for pods) | `fs.file-max`, `vm.max_map_count` (262144 for Elasticsearch), `fs.inotify.*`, `kernel.pid_max` |
+
+```text
+grep 'open files' /proc/PID/limits    ss -lnt    nstat -az TcpExtListenOverflows    conntrack -C; conntrack -S    sysctl --system
 ```

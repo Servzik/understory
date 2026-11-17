@@ -763,3 +763,105 @@ noisy neighbour) needs the histogram.
 **Chapter:** [A8](../01-foundations/08-performance-ebpf.md#ebpf-small-programs-inside-the-kernel).
 
 </details>
+
+---
+
+### LIN-26 You raised the open-files limit in limits.conf, but the service still fails at 1024. Why?
+
+`SRE, Platform · fundamental · limits`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing that limits are inherited from whoever starts the process.
+
+**Strong spoken answer.** `limits.conf` is applied by `pam_limits` when a session is opened through PAM,
+such as an SSH login. A systemd service is started by systemd, not through a login, so it gets
+`LimitNOFILE=` from its unit or systemd's default: since systemd 240, soft 1024 and hard 524288. The fix is
+a drop-in (`systemctl edit <unit>`, `[Service] LimitNOFILE=65536`) and a restart, then I check the
+running process in `/proc/<pid>/limits`, because that is the only place that shows what it really got.
+Containers are the same story one level up: they inherit the runtime's limit, which with Docker 29 or
+containerd 2.x on a systemd host is the same 1024 soft, unless `--ulimit` or the runtime's configuration
+raises it. In a lab a process with
+a soft limit of 64 failed after 61 files, since stdin, stdout and stderr already used three.
+
+**Follow-up chain.**
+
+1. *Could the program raise it itself?* Its soft limit up to the hard limit, yes; many servers do at
+   startup. Not the hard limit, without `CAP_SYS_RESOURCE`.
+2. *What else could cause "too many open files"?* Too few inotify instances
+   (`fs.inotify.max_user_instances`) gives the same message (too few watches gives ENOSPC); `ENFILE` for the system-wide `fs.file-max`.
+3. *How do you know it is a leak?* The descriptor count grows with time, not with load.
+
+**Weak answer and red flags.** "Put `ulimit -n` in `.bashrc`."
+
+**Chapter:** [A9](../01-foundations/09-sysctl-tuning.md#too-many-open-files-three-limits).
+
+</details>
+
+---
+
+### LIN-27 What happens when the conntrack table fills up, and how do you size it?
+
+`SRE, Network · senior · conntrack`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Stateful NAT and filtering as a finite resource.
+
+**Strong spoken answer.** With NAT or stateful rules in use (Docker, kube-proxy in iptables or nftables
+mode), the kernel keeps an entry per flow. When `nf_conntrack_count` reaches `nf_conntrack_max`, packets
+that would create a new entry are dropped, so new connections fail at random while existing ones work;
+`dmesg` shows "nf_conntrack: table full, dropping packet" and `conntrack -S` shows drops. The maximum's value is
+global and set from the initial namespace (in a lab it was read-only inside a container), but it is checked
+against each namespace's own count; timeouts are per namespace, and all share one table's memory. For other
+namespaces the message reads "table full in netns N".
+Sizing: peak flows times their lifetime, with headroom; each entry costs about 300 bytes. Lifetimes are
+set by timeouts: the default TCP established timeout is 5 days, kube-proxy lowers it to 24 hours and
+sizes the table per CPU. Short UDP flows such as DNS fill it fastest, which NodeLocal DNSCache reduces.
+
+**Follow-up chain.**
+
+1. *Why might `conntrack -C` mislead?* Expired entries stay counted until garbage collection or a lookup
+   frees them; in one lab run the count stayed at 200 with every entry expired.
+2. *Can you avoid conntrack?* `notrack` rules for traffic that needs no NAT or state, or a data path
+   that does not use it.
+3. *What to alert on?* `node_nf_conntrack_entries` divided by `node_nf_conntrack_entries_limit`.
+
+**Weak answer and red flags.** "Restart the node."
+
+**Chapter:** [A9](../01-foundations/09-sysctl-tuning.md#connection-tracking).
+
+</details>
+
+---
+
+### LIN-28 Which kernel settings would you review on a new high-traffic proxy host, and why?
+
+`SRE, Platform · staff · tuning`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Tuning with a reason for each value, not a copied list.
+
+**Strong spoken answer.** Only the limits a proxy actually hits, each with the counter that proves it.
+File descriptors: two per proxied connection, so `LimitNOFILE` well above peak connections times two, and
+`fs.file-max` above the sum. Accept queues: `somaxconn` and the proxy's own backlog together, watched
+with `ListenOverflows`. Ephemeral ports toward upstreams: connection reuse first, then a wider
+`ip_local_port_range` with `ip_local_reserved_ports` for listeners, watching `TIME_WAIT` and errors per
+upstream address. Conntrack, if the host does NAT or stateful filtering: size and timeouts, or `notrack`
+for proxied traffic. Socket buffers for long-distance clients, if measurements show window-limited
+transfers. Each value goes into the host image with its reason and an alert on usage relative to the limit;
+anything I cannot justify with a metric stays at the default.
+
+**Follow-up chain.**
+
+1. *What would you not change?* Values from tuning blogs with no measured problem; `tcp_tw_recycle` no
+   longer exists.
+2. *How do you test a change?* Load test to the old failure point, compare counters and latency.
+3. *In Kubernetes?* Namespaced values per pod where allowed; global ones in the node image.
+
+**Weak answer and red flags.** A long list of sysctls with no reasons.
+
+**Chapter:** [A9](../01-foundations/09-sysctl-tuning.md).
+
+</details>

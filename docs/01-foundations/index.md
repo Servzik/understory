@@ -1,6 +1,6 @@
 # Part A: Foundations
 
-Chapters A1 to A8 and A10 to A18 are written; A9 is in progress. The outline, learning objectives and the questions each
+All chapters, A1 to A18, are written. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -14,7 +14,7 @@ are in `PROGRESS.md`.
 | A6 | [systemd and the boot process](06-systemd-boot.md) | P0 | written |
 | A7 | [Filesystems and I/O](07-filesystems-io.md) | P0 | written |
 | A8 | [Performance tooling and eBPF basics](08-performance-ebpf.md) | P0 | written |
-| A9 | Kernel tuning with sysctl | P0 | planned |
+| A9 | [Kernel tuning with sysctl](09-sysctl-tuning.md) | P0 | written |
 | A10 | [IP, CIDR, ARP, routing and NAT](10-ip-routing-nat.md) | P0 | written |
 | A11 | [TCP in depth](11-tcp.md) | P0 | written |
 | A12 | [UDP and DNS in depth](12-udp-dns.md) | P0 | written |

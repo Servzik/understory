@@ -82,6 +82,7 @@ nav:
       - A6 systemd and the boot process: 01-foundations/06-systemd-boot.md
       - A7 Filesystems and I/O: 01-foundations/07-filesystems-io.md
       - A8 Performance tooling and eBPF: 01-foundations/08-performance-ebpf.md
+      - A9 Kernel tuning with sysctl: 01-foundations/09-sysctl-tuning.md
       - A10 IP, CIDR, ARP, routing, NAT: 01-foundations/10-ip-routing-nat.md
       - A11 TCP in depth: 01-foundations/11-tcp.md
       - A12 UDP and DNS in depth: 01-foundations/12-udp-dns.md

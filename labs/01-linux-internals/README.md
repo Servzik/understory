@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) part A6 (`run-a6.sh`, 6 checks) part A7 (`run-a7.sh`, 7 checks) and part A8 (`run-a8.sh`, 8 checks) ran end to end on 2026-11-17 and 2026-11-18 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) part A6 (`run-a6.sh`, 6 checks) part A7 (`run-a7.sh`, 7 checks), part A8 (`run-a8.sh`, 8 checks) and part A9 (`run-a9.sh`, 7 checks) ran end to end on 2026-11-17 and 2026-11-18 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). The part for A9 is added with that chapter.
+strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2).
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1 to A8.
+**Teaches:** A1 to A9.
 
 ## Prerequisites
 
@@ -224,6 +224,33 @@ kernel's BTF (`/sys/kernel/btf/vmlinux`). Results:
 Break it further: `strace -c` for the overhead test; perf without frame pointers (compare `perf report -g caller`); a histogram of
 `args.ret` from `sys_exit_read`; a bounded loop in bpftrace.
 
+## Part A9: resource limits and sysctls
+
+```bash
+bash labs/01-linux-internals/run-a9.sh
+```
+
+`tuning.Dockerfile` builds a Debian 13 image with nftables, conntrack, iproute2 and Python. Sections 1 to
+6 run in one privileged container; every sysctl they write is in the container's own network namespace.
+Section 7 asks Docker which sysctls and limits a container may set. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Open files | `prlimit --nofile=64:256` as uid 1000: 61 files opened, then `[Errno 24] Too many open files`; soft raised to 256; raising the hard limit refused |
+| 2. Backlog | `listen(8)` and no `accept()`: 9 of 14 clients connected, 5 timed out; `Recv-Q 9`, `Send-Q 8`; `TcpExtListenOverflows` 23 |
+| 3. somaxconn | with `somaxconn=16`, `listen(4096)` got `Send-Q 16` |
+| 4. Ports | 10-port range: 10 connections to 127.0.0.1, then `[Errno 99] Cannot assign requested address`; 10 more to 127.0.0.2 on the same ports |
+| 5. TIME_WAIT | 10 ports all in `TIME_WAIT`: `tcp_tw_reuse=0` refused a new connection, `2` (default, loopback) reused one |
+| 6. conntrack | `nf_conntrack_max` 262144 and read-only in the container; 200 UDP flows made 200 entries; 7 s later (UDP timeout 5 s) `conntrack -L` listed 0 while `conntrack -C` still said 200, then 0 after the listing |
+| 7. Docker | default nofile 1048576/1048576; `--sysctl net.core.somaxconn=1024` and a port range accepted; `--sysctl fs.file-max` refused as not allowed; `--ulimit nofile=4096:8192` applied |
+
+First-run lessons kept in the script: the TIME_WAIT test waits 4 s because its server closes connections
+one at a time, and the conntrack check uses `conntrack -L` because the count includes expired entries
+until they are collected.
+
+Break it further: `prlimit --nofile=64:64`; `tcp_abort_on_overflow=1`; three destinations with the 10-port
+range; `conntrack -C` once a second without listing.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -244,6 +271,8 @@ Nothing to do: every container is started with `--rm` or removed by the script.
   blocks.
 - Why strace slows a process by orders of magnitude while an eBPF counter barely does, what perf needs
   to show stacks, and what the eBPF verifier refuses.
+- Which limit produces "Too many open files", why an application's backlog is capped by `somaxconn`,
+  why ephemeral ports run out per destination, and which sysctls a container or pod may set.
 - How systemd orders, restarts, limits and stops services, and where it logs why they failed.
 - Why `df` and `du` disagree, why ENOSPC can mean inodes or reserved blocks, what `fsync` costs, and
   why `%util` misleads on parallel devices.

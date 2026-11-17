@@ -1,14 +1,14 @@
 # Progress
 
-**Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C next. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** A9 (kernel tuning with sysctl), which completes Part A. Lab
-`labs/01-linux-internals/run-a9.sh` + `a9-tuning.sh` + `tuning.Dockerfile` is written; first run passed 4 of
-7 (three check bugs fixed since: a grep pattern, a server that closes connections 0.2 s apart, and
-`conntrack -C` still counting expired entries, so the check now uses `conntrack -L`). Next: rerun, save the
-output as `$TEMP/a9-good.txt`, write `docs/01-foundations/09-sysctl-tuning.md`, wire, bank, flashcards,
-review, commit. Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe`
+**Next exact step:** C1 (container images), the first Part C chapter. Lab `labs/04-containers/run-c1.sh`
+passes 6/6 (output saved as `$TEMP/c1-good.txt`); chapter `docs/03-kubernetes/01-container-images.md`, lab
+README, `docs/labs/containers.md`, `docs/interview-bank/containers.md` (CON-01 to 03),
+`flashcards/part-c-kubernetes.csv` (20) and `cheatsheets/part-c-kubernetes.md` are drafted but not wired
+(nav, Part C index, LABS.md, interview-bank index) or reviewed. Next: wire, sceptical review, fixes, commit;
+then C2 (runtimes). Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe`
 if `docker info` fails).
 
 ## Done
@@ -24,6 +24,7 @@ if `docker info` fails).
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | A9 Kernel tuning with sysctl and limits | Chapter, lab **tested** (7/7; namespaced sysctls only, inside a privileged container, plus `docker run --sysctl/--ulimit` checks): EMFILE after 61 files at a soft limit of 64, hard limit not raisable; `listen(8)` queue held 9, `ListenOverflows` 23; `listen(4096)` capped to 16 by `somaxconn`; 10-port range exhausted per destination; `tcp_tw_reuse` 0 vs 2 with ports in `TIME_WAIT`; conntrack max read-only in the namespace, `conntrack -C` lagged expiry until a listing; Docker accepted namespaced sysctls and refused `fs.file-max`. 3 bank entries + 5 in chapter, 25 flashcards. Reviewer findings (15) applied: conntrack max is a global value checked per namespace count, Kubernetes safe sysctls now include tcp_rmem/wmem (1.32) and two more (1.37), kube-proxy flag names, Docker 29/containerd 2.x containers get 1024:524288 on systemd hosts. Part A complete |
 | 3 | A8 Performance tooling and eBPF | Chapter, lab **tested** (8/8; bpftrace 0.23.2 with BTF, perf 6.12, strace 6.13 in a privileged container): `dd bs=1` (about 400,000 system calls) 0.035 s plain, 20.7 s under strace (591×), 0.043 s while bpftrace counted every call; strace found `ENOENT` config paths; `perf record` put 99.8% of samples in one function; hardware counters `<not supported>` in the VM; a bimodal sleep histogram from the kernel; the verifier rejected `while (1)` and a NULL read failed safely. 3 bank entries + 5 in chapter, 23 flashcards. Reviewer findings (16) applied: about 400,000 calls not 200,000, `-e trace=` filters still stop every call without `--seccomp-bpf`, the Netflix list includes `top` and not PSI, no histogram map type, the NULL read's helper fails and zero-fills, and the lab now checks `@x: 0` |
 | 3 | A7 Filesystems and I/O | Chapter, lab **tested** (7/7; loop-mounted ext4 in direct-I/O mode, fio, iostat): deleted-but-open file (du 1 MiB, df 201 MiB), inode exhaustion at 1% space, reserved blocks, hard links, fsync 4.3 ms per call, dd modes, queue depth 1 vs 32 with Little's law holding (0.95 and 31.4 in flight) and `%util` 91% at one request. 3 bank entries + 5 in chapter, 18 flashcards. Reviewer findings (12) applied; the first run's buffered loop device was re-measured with `--direct-io=on` |
 | 3 | A6 systemd and the boot process | Chapter, lab **tested** (6/6; systemd 257 as PID 1 in a privileged container): a service's own cgroup, `Requires=` without `After=` started an app 2 s early, start limit refused the 3rd restart (Result stayed exit-code), `MemoryMax=` became `memory.max` and ended in `oom-kill`, SIGKILL after `TimeoutStopSec=3`, trusted journal fields. 3 bank entries + 5 in chapter, 17 flashcards. Reviewer findings (13) applied, notably the packaged kubelet unit restarting forever and the real stop sequence |
@@ -42,10 +43,10 @@ if `docker info` fails).
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 28 pages (A1 to A8, A10 to A18, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 188 | 600+ |
+| Chapters written | 29 pages (Part A complete: A1 to A18; Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 196 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 439 | about 1,500 |
+| Flashcards | 464 (plus 20 drafted for C1) | about 1,500 |
 | Labs tested | 4 lab folders (Linux internals A1, networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
