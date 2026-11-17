@@ -1,6 +1,6 @@
 # Part A: Foundations
 
-Chapters A10 to A14 are written; the rest of this part is in progress. The outline, learning objectives and the questions each
+Chapters A10 to A15 are written; the rest of this part is in progress. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -20,7 +20,7 @@ are in `PROGRESS.md`.
 | A12 | [UDP and DNS in depth](12-udp-dns.md) | P0 | written |
 | A13 | [TLS, PKI and mutual TLS](13-tls-pki.md) | P0 | written |
 | A14 | [HTTP/1.1, HTTP/2, HTTP/3 and QUIC](14-http.md) | P0 | written |
-| A15 | Load balancing, proxies, CDNs and anycast | P0 | planned |
+| A15 | [Load balancing, proxies, CDNs and anycast](15-load-balancing.md) | P0 | written |
 | A16 | VPNs and firewalls | P0 | planned |
 | A17 | Packet capture with tcpdump and Wireshark | P0 | planned |
 | A18 | Numbers: capacity maths, latency, queueing, percentiles | P0 | planned |

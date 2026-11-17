@@ -22,12 +22,12 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 
 | File | Entries | Status |
 |---|---|---|
-| [Networking fundamentals](networking.md) | 23, plus 26 in chapters A10 to A14 | in progress |
+| [Networking fundamentals](networking.md) | 27, plus 31 in chapters A10 to A15 | in progress |
 | [Life of a request](life-of-a-request.md) | 14, plus 6 in chapter B9 | pilot |
 | [Supply chain and signed-image admission](supply-chain.md) | 12, plus 6 in chapter F8 | pilot |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 6 | pilot |
 
-Total so far: 87 full-format entries and 6 scenarios. The target for the finished handbook is in
+Total so far: 96 full-format entries and 6 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

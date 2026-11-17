@@ -739,3 +739,128 @@ QUIC by connection ID.
 **Chapter:** [A14](../01-foundations/14-http.md#http3-and-quic).
 
 </details>
+
+---
+
+### NET-24 How does a load balancer decide a backend is unhealthy, and what happens to requests in the meantime?
+
+`SRE, Platform · fundamental · load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** That health checking is a detection delay, not a guarantee.
+
+**Strong spoken answer.** Two ways. Active checks: the balancer probes each backend every `inter`
+seconds and marks it down after `fall` consecutive failures and up after `rise` successes, so a crash
+is noticed after roughly `inter × fall` plus the check timeout. Passive checks: the balancer watches
+real traffic and ejects a backend after errors, like nginx's `max_fails` or Envoy's outlier detection.
+Until detection, the dead backend keeps receiving its share; requests to it fail unless the balancer
+retries them elsewhere, which is only safe for idempotent requests. In a lab with checks every second
+and `fall 2`, HAProxy marked a killed backend down after 1.3 s and one request failed; nginx retried
+GETs on a healthy server but returned 502 for POSTs it had already sent.
+
+**Follow-up chain.**
+
+1. *What should a health endpoint check?* The instance's own ability to serve, not shared
+   dependencies, or one database blip takes out the whole fleet.
+2. *Why `rise` greater than 1?* So a flapping server does not receive full traffic after one success.
+
+**Weak answer and red flags.** "Health checks mean users never hit a dead server."
+
+**Chapter:** [A15](../01-foundations/15-load-balancing.md#noticing-a-dead-backend-active-health-checks).
+
+</details>
+
+---
+
+### NET-25 Why is round robin a poor default when one backend becomes slow?
+
+`SRE, Platform · senior · load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Linking algorithm choice to tail latency.
+
+**Strong spoken answer.** Round robin gives every backend the same number of requests regardless of
+how fast it answers, so a slow backend keeps receiving a full share and its latency becomes the
+service's tail. Least connections (or least outstanding requests) uses in-flight requests as a free
+signal: the slow backend accumulates them and stops being chosen. I measured it with one backend 300 ms
+slow: round robin sent it 200 of 600 requests and p95 was 306 ms; least connections sent it 7 and p95
+was 23 ms. With many balancer instances, two random choices avoids them all piling onto the same
+server and still sent the slow one only 54 to 81. On top, outlier detection ejects a backend whose
+error rate or latency stands out.
+
+**Follow-up chain.**
+
+1. *When is round robin right?* Identical servers and uniform, cheap requests.
+2. *What does kube-proxy do?* It picks a backend at random per connection, with no load signal.
+
+**Weak answer and red flags.** "Add more replicas so the slow one matters less."
+
+**Chapter:** [A15](../01-foundations/15-load-balancing.md#choosing-a-backend-algorithms-measured-with-one-slow-server).
+
+</details>
+
+---
+
+### NET-26 What is consistent hashing, and when would you use it?
+
+`SRE, Platform · senior · load balancing, caching`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Understanding why `hash mod N` fails when N changes.
+
+**Strong spoken answer.** When requests for the same key should go to the same server (a cache node,
+a shard, in-memory session state), you hash the key. With `hash mod N`, changing the number of servers
+changes the answer for most keys; removing one of three servers in a lab moved 101 of the 201 keys that
+lived on the surviving servers, which for a cache is a miss storm on the database. Consistent hashing
+puts servers and keys on a ring, usually with many virtual points per server, and gives each key to the
+next server on the ring, so removing a server moves only that server's keys: 0 of 207 in the same lab.
+Maglev and rendezvous hashing get the same property with better balance. It does not fix hot keys,
+which bounded-load variants address, and it makes servers stateful, so use it when locality is the
+point.
+
+**Follow-up chain.**
+
+1. *What do virtual nodes fix?* Uneven arcs on the ring, and spreading a removed server's keys over
+   all remaining servers instead of one neighbour.
+2. *Where is it built in?* nginx `hash $key consistent`, HAProxy `hash-type consistent`, Envoy ring
+   hash and Maglev.
+
+**Weak answer and red flags.** "It is a hash that always gives the same result."
+
+**Chapter:** [A15](../01-foundations/15-load-balancing.md#hashing-keeping-a-key-on-the-same-server).
+
+</details>
+
+---
+
+### NET-27 A user complains your rate limiter blocks them although they sent few requests, while an attacker gets through. What might be wrong?
+
+`Security, Platform · senior · proxies`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Client identity behind proxies, and trusting headers.
+
+**Strong spoken answer.** The limiter probably keys on the wrong address. If it uses the TCP peer, every
+client behind the same proxy, load balancer or corporate NAT shares one bucket, so innocent users are
+blocked together. If it uses the leftmost `X-Forwarded-For` value, an attacker sets that header to a new
+random address on every request and is never limited, because proxies append to the header rather
+than replace it. The fix is to take the client address from the entry appended by the outermost proxy
+you control, counting from the right, or to receive it through the PROXY protocol from known balancer
+addresses only, and to key limits on authenticated identity where possible.
+
+**Follow-up chain.**
+
+1. *How do you test it?* Send a request with a forged `X-Forwarded-For` and check what the application
+   logs.
+2. *What about IPv6 and NAT?* Limit per /64 for IPv6, and expect many users per IPv4 address behind
+   carrier NAT.
+
+**Weak answer and red flags.** "Use the first IP in X-Forwarded-For."
+
+**Chapter:** [A15](../01-foundations/15-load-balancing.md#who-is-the-client-x-forwarded-for-and-the-proxy-protocol).
+
+</details>

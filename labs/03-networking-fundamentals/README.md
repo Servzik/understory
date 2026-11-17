@@ -1,13 +1,13 @@
 # Lab: networking fundamentals with network namespaces
 
 **Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) part A12
-(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) and part A14 (`run-a14.sh`, 7 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) and part A15 (`run-a15.sh`, 9 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
 WSL2 kernel 6.18; A10, A11 and A13 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy and OpenSSL 3.0.8, A12 in a locally
 built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41; A14 in a second local Debian 13
 image with nginx 1.26.3, curl 8.14.1 (OpenSSL 3.5.7, nghttp3; HTTP/3 on OpenSSL's QUIC stack, which curl
-labels experimental) and nghttp 1.64). Parts for A15 to A17 are added with those
+labels experimental) and nghttp 1.64; A15 in a third local Debian 13 image with HAProxy 3.0.11 and nginx 1.26.3). Parts for A16 and A17 are added with those
 chapters. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10, A11, A12, A13, A14.
+**Teaches:** A10 to A15.
 
 ## Goal
 
@@ -193,6 +193,39 @@ because nginx's HTTP/3 was slower than HTTP/2 even without loss (V-024).
 Break it further (predict first): `http2_max_concurrent_streams 4;` and the thirty-object test; block
 UDP 443 on the server and repeat the Alt-Svc test; `keepalive_timeout 0;` and the reuse test; 5% loss.
 
+## Part A15: load balancing and proxies
+
+```bash
+bash labs/03-networking-fundamentals/run-a15.sh     # builds handbook-lb-lab:1 once (Debian, HAProxy, nginx)
+```
+
+Five namespaces: `client` 10.7.0.1, `lb` 10.7.0.2 / 10.7.1.1 running HAProxy (one frontend port per
+experiment) and nginx, and backends `b1` to `b3` (10.7.1.11 to .13) running `lb_backend.py`, which
+reports the TCP peer and `X-Forwarded-For` it saw and can be slow, drop requests or expect the PROXY
+protocol. `loadgen.py` sends concurrent requests and counts them per backend. Results from the tested
+run (9 checks):
+
+| Section | Measured |
+|---|---|
+| 1. Round robin | b1, b2, b3, b1, b2, b3; backend's peer `10.7.1.1`, `X-Forwarded-For: 10.7.0.1` |
+| 2. Slow backend (b3 +300 ms), 600 requests, 20 concurrent | round robin b3=200, p95 0.31 s; least connections b3=7, p95 0.02 s; `random(2)` b3=54 to 81 |
+| 3. Active health check, `inter 1s fall 2 rise 2` | b2 killed: DOWN after 1.3 s, one failed request; restarted: UP after 1.8 s |
+| 4. nginx passive checks and retries | Defaults: one request reached the broken server, all 10 GETs 200. Marking off: GETs all 200 (retried), POSTs alternate 200 and 502 |
+| 5. Drain | 12 new requests went 6 to b2, 6 to b3, none to the draining b1 |
+| 6. Hashing, remove 1 of 3 | consistent: 0 of 207 other keys moved; map-based: 101 of 201 |
+| 7. One kept-alive connection | layer 4: b1=60; layer 7: 20/20/20 |
+| 8. PROXY protocol | `PROXY TCP4 10.7.0.1 10.7.0.2 37628 87` |
+
+First-run lessons kept in the script: a backend started through a shell function cannot be killed by
+`$!` (it is the subshell's PID), so backends are started with `ip netns exec` directly; and nginx's
+default passive check (`max_fails=1`) took the broken server out after one failure, hiding the POST
+behaviour until a second upstream with `max_fails=0` was added. Separately verified: the 44 ms per
+request over one kept-alive layer-4 connection was Nagle and delayed ACK in the toy backend (0.01 s for
+60 requests with `TCP_NODELAY`).
+
+Break it further (predict first): `inter 5s fall 3`; `retries 3` with `option redispatch`; section 2
+with 2 concurrent requests; PROXY protocol sent to a backend that does not expect it.
+
 ## Teardown
 
 Nothing to do: the container and every namespace in it are removed when the script ends.
@@ -210,3 +243,5 @@ Nothing to do: the container and every namespace in it are removed when the scri
   TLS 1.3 appear on the client's first read.
 - Why HTTP/3 saves a round trip, why one HTTP/2 connection suffers under loss, and why idle timeouts
   must be shorter on the sending side.
+- Why least connections protects the tail from a slow server, what fails during health-check
+  detection, and why a balancer will not retry a POST.

@@ -127,3 +127,21 @@ connections; line up idle timeouts; balance HTTP/2 per request.
 curl -w 'v=%{http_version} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} new=%{num_connects}\n'
 curl --http3-only -sI https://H/    curl -sI https://H/ | grep -i alt-svc    nghttp -nv https://H/
 ```
+
+## A15 Load balancing, proxies, CDNs and anycast
+
+**The 60-second version.** L4 picks per connection; L7 per request. Least connections or two random
+choices beat round robin when cost varies. Health checks limit failures to about `inter × fall`;
+retries cover only idempotent requests. Consistent hashing moves only the removed server's keys.
+Pass the client address with `X-Forwarded-For` (trust from the right) or the PROXY protocol.
+
+| | |
+|---|---|
+| Slow backend, 600 requests | round robin 200 to it, p95 0.31 s; least connections 7, p95 0.02 s; random(2) 54 to 81 |
+| Health check 1 s × 2 | down after 1.3 s, 1 failed request; up after 1.8 s |
+| nginx defaults | `max_fails=1 fail_timeout=10s`; retries GET, never a sent POST (502) |
+| Hashing, remove 1 of 3 | consistent 0 of 207 others moved; map-based 101 of 201 |
+| Kept-alive connection | L4: 60/0/0; L7: 20/20/20 |
+| PROXY v1 | `PROXY TCP4 src dst sport dport` |
+| CDN | `s-maxage`, `private`, `stale-while-revalidate`, cache key + `Vary`, origin shield |
+| Global | anycast (BGP, fast failover) vs DNS GSLB (per resolver, TTL-bound) |
