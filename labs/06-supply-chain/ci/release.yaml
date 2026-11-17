@@ -1,0 +1,53 @@
+# Keyless signing from GitHub Actions. Copy to .github/workflows/release.yaml in a repository
+# whose packages live at ghcr.io/<owner>/<repo>. UNTESTED in this handbook (no repository was
+# available). Checked on 2026-11-16/17: sigstore/cosign-installer v4.1.3 (release page), the
+# cosign flags (cosign 3.1.4 --help) and the required permissions (cosign-installer README).
+# NOT checked: the current major versions of actions/checkout and anchore/sbom-action.
+# Pin every third-party action to a full commit SHA before real use: tags can be moved, which is
+# exactly how the tj-actions (2025) and trivy-action (2026) compromises worked.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}            # nothing by default; grant per job
+
+jobs:
+  build-sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write      # push to ghcr.io
+      id-token: write      # request the OIDC token Fulcio exchanges for a signing certificate
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: sigstore/cosign-installer@v4.1.3        # installs Cosign v3.1.4
+      - uses: anchore/sbom-action/download-syft@v0    # installs Syft
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push, capture the digest
+        id: build
+        run: |
+          docker build -t "$IMAGE:${GITHUB_REF_NAME}" .
+          docker push "$IMAGE:${GITHUB_REF_NAME}"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:${GITHUB_REF_NAME}" | cut -d@ -f2)
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: SBOM
+        run: syft "registry:$IMAGE@${{ steps.build.outputs.digest }}" -o cyclonedx-json=sbom.cdx.json
+
+      - name: Sign by digest, keyless
+        run: cosign sign --yes "$IMAGE@${{ steps.build.outputs.digest }}"
+
+      - name: Attest the SBOM, keyless
+        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$IMAGE@${{ steps.build.outputs.digest }}"
+
+      - name: Verify what we just published (fails the job if identity is wrong)
+        run: |
+          cosign verify "$IMAGE@${{ steps.build.outputs.digest }}" \
+            --certificate-identity "https://github.com/${{ github.workflow_ref }}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com

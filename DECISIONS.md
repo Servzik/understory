@@ -38,6 +38,23 @@ Consequences:
 To unlock the cluster labs: install WSL2 and Docker Desktop (needs admin and a reboot), then ask for the
 labs to be run; `LABS.md` will be updated with real results.
 
+Update 2026-11-17: Git Bash (installed with Git for Windows) runs the bash lab scripts that need no
+containers, so the static supply-chain lab was run end to end as a real script, not just command by
+command. Container images are assembled without Docker using `go build`, a small tarball helper and
+`crane append`, and served by `crane registry serve` on `localhost:5000`.
+
+## D-013 Labs never publish to public transparency logs
+Lab signing uses a lab key pair and a Cosign signing configuration with no transparency log, so
+running a lab never writes repository names, digests or keys to the public Rekor instance. The keyless
+path, which does publish, is confined to the GitHub Actions workflow the reader runs in their own
+repository.
+
+## D-014 Observed tool behaviour is reported as observed
+Where the labs revealed behaviour that the documentation does not describe (Checkov's synthetic Pod
+resources, the attestation-only image passing `cosign verify`, Grype applying VEX to registry scans
+but not SBOM scans), chapters say what was run, with versions and date, state the design implication,
+and add an entry to `VERIFY.md`. They do not speculate about whether the behaviour is a bug.
+
 ## D-005 Lab scripts are bash
 Lab scripts target bash on Linux, macOS or WSL2, because the tools they drive (`tcpdump`, `nsenter`,
 `iptables-save`, `nft`, `conntrack`) are Linux tools that run inside the kind node container.

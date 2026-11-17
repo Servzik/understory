@@ -1,0 +1,15 @@
+# Cluster for the admission half of the supply-chain lab.
+# containerd is pointed at /etc/containerd/certs.d so setup.sh can register the plain-HTTP lab
+# registry `kind-registry:5000` (the pattern from the kind "local registry" guide).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: sc
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0

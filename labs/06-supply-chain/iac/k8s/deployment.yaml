@@ -1,0 +1,29 @@
+# Deliberately misconfigured Deployment for the Checkov and Kyverno exercises.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart
+  namespace: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cart
+  template:
+    metadata:
+      labels:
+        app: cart
+    spec:
+      hostNetwork: true
+      containers:
+        - name: app
+          image: docker.io/library/nginx:latest
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: host
+              mountPath: /host
+      volumes:
+        - name: host
+          hostPath:
+            path: /

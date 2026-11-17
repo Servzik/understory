@@ -1,0 +1,19 @@
+# Custom Checkov policy (YAML, attribute-based): workloads must not mount host paths.
+# The built-in Kubernetes checks did not flag `hostPath: /` in the lab's Deployment.
+#
+# Why resource_types is Pod and the path starts at spec.volumes: Checkov's Kubernetes
+# runner extracts the pod template of every Deployment, StatefulSet, DaemonSet, Job and
+# CronJob into a synthetic Pod resource (named like Pod.shop.cart.app-cart), so that
+# pod-level checks are written once. Targeting Deployment with spec.template.spec.volumes
+# silently matches nothing. (Found by experiment with Checkov 3.4.5, 2026-11-17.)
+metadata:
+  id: "CKV2_SHOP_1"
+  name: "Workloads must not mount hostPath volumes"
+  category: "KUBERNETES"
+  severity: "HIGH"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "Pod"
+  attribute: "spec.volumes.*.hostPath.path"
+  operator: "not_exists"

@@ -29,7 +29,9 @@ The handbook is being built in phases. Finished so far:
 - [Part B: The Life of a Request](02-life-of-a-request/index.md) (pilot chapter)
 - [F8: Signed-image admission end to end](06-devsecops-supply-chain/08-signed-image-admission.md) (pilot chapter)
 
-Everything else is outlined in `CONTENT_PLAN.md` and tracked in `PROGRESS.md`.
+Also finished for those two topics: their [interview-bank](interview-bank/index.md) entries,
+[labs](labs/index.md), flashcards and cheat sheets. Everything else is outlined in `CONTENT_PLAN.md`
+and tracked in `PROGRESS.md`.
 
 ## How far to trust it
 

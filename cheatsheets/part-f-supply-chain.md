@@ -1,0 +1,71 @@
+# Night before: Supply chain and signed-image admission
+
+## The chain (say it in 60 seconds)
+
+PR: Checkov on IaC + `kyverno test` on policies → CI: build, Syft SBOM, Grype gate (fixable
+critical/KEV) → Cosign sign **by digest**, keyless (OIDC token → Fulcio 10-minute cert naming the
+workflow → Rekor) + SBOM as a signed attestation → cluster: Kyverno ImageValidatingPolicy resolves tag
+to digest, admits only images signed by the exact release workflow identity with an SBOM attestation.
+Proves who built which bytes, not that the code is safe. Audit before enforce. Exclude system
+namespaces.
+
+## Attack → control → what it does not stop
+
+| Attack | Control | Gap |
+|---|---|---|
+| Misconfigured IaC | Checkov in PR | Console changes; unknown rules |
+| Dangerous pod spec | Admission policy | Whoever can edit or exempt policy |
+| Known CVE | SBOM + scan gate | Unknown vulns; undetected packages |
+| Tag moved / image replaced | Sign + admit by digest | Attacker who can sign |
+| Image built off-pipeline | Keyless identity pinned to workflow | Malicious change merged into the workflow |
+| Stolen key | Keyless (no long-lived key) + log | Stolen OIDC token during a job |
+| Tampered build step | SLSA L3 builder, pinned actions | Compromised build platform |
+| Malicious upstream release | Lock files, minimal deps, review | Not fully stoppable |
+
+## Facts
+
+| | |
+|---|---|
+| Fulcio cert | 10 minutes |
+| GitHub issuer | `https://token.actions.githubusercontent.com` |
+| Identity | `https://github.com/OWNER/REPO/.github/workflows/FILE@REF` |
+| CI permission | `id-token: write` |
+| Cosign v3 | bundles, OCI 1.1 referrers (fallback tag `sha256-<digest>`), TUF signing config |
+| Signature payload type (v3) | `https://sigstore.dev/cosign/sign/v1` |
+| SLSA v1.2 | Build L0-L3; Source L1-L4 |
+| Provenance type | `https://slsa.dev/provenance/v1` |
+| OpenVEX | not_affected, affected, fixed, under_investigation |
+| Kyverno 1.20 | ClusterPolicy not executed; `policies.kyverno.io/v1` CEL types |
+| Kyverno webhook | failurePolicy Fail, 10 s timeout, excludes kube-system + kyverno |
+| VAP / MAP | GA 1.30 / 1.36 |
+| Grype `--fail-on` | exit 2 |
+
+## Things only people who ran it know
+
+- Checkov treats a Deployment's pod template as a synthetic `Pod`; custom rules targeting
+  `Deployment` silently match nothing. Its built-ins missed `hostPath: /` and a secret `ARG`.
+- A Python checks directory without `__init__.py` is silently ignored (Checkov 3.4.5).
+- A Kyverno ValidatingPolicy reports only the first failing validation.
+- Kyverno's own provenance is signed by the SLSA generator's reusable workflow: pin the repository too.
+- Cosign 3.1.4: an attestation-only image passed `cosign verify` and Kyverno `verifyImageSignatures`.
+  Separate identities per claim; check specific attestation types.
+- `--tlog-upload=false` is refused in Cosign v3 with a signing config.
+- 136 findings, 48 fixable, on alpine 3.14.0: gate on fixable.
+
+## Debug order when verification fails in-cluster
+
+1. Read the denial: not found, identity mismatch, fetch error, timeout?
+2. Reproduce exactly outside the cluster with the same identity, issuer, key, registry.
+3. Fails outside → signature or policy. Passes outside → egress, credentials, mirror without
+   signatures, trust root, timeout.
+
+## Commands
+
+```text
+checkov -d iac/ --compact ; --create-baseline ; --baseline FILE ; -o sarif ; --external-checks-dir DIR -c ID
+kyverno test policies/ ; kyverno apply POLICY -r RESOURCES
+syft registry:IMG -o cyclonedx-json=sbom.json ; grype sbom:sbom.json --fail-on high --only-fixed --vex F
+cosign sign --yes IMG@sha256:... ; cosign attest --yes --type cyclonedx --predicate sbom.json IMG@sha256:...
+cosign verify IMG@sha256:... --certificate-identity URI --certificate-oidc-issuer URL
+cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workflow-repository owner/repo
+```

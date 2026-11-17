@@ -1,0 +1,26 @@
+# Requires the settings that keep one workload from hurting others and from dropping traffic.
+# CPU limits are deliberately not required: they cause throttling below the requested level of
+# usage on bursty services (chapter C9). Memory limits are required because memory is not
+# compressible and an unbounded container can push the node into OOM.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: workload-hygiene
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.requests) &&
+          has(c.resources.requests.cpu) && has(c.resources.requests.memory) &&
+          has(c.resources.limits) && has(c.resources.limits.memory))
+      message: Every container needs CPU and memory requests and a memory limit.
+    - expression: >-
+        object.spec.containers.all(c, has(c.readinessProbe))
+      message: Every container needs a readinessProbe.

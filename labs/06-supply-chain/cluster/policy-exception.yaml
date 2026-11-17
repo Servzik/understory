@@ -1,0 +1,20 @@
+# A narrow, reviewable exception: the platform team's break-glass debug pod in namespace `ops`
+# may use a public netshoot image, but only that pod name, and only for the image policies.
+# Exceptions must live in the namespace Kyverno is configured to read them from
+# (features.policyExceptions.namespace, set to `kyverno` by setup.sh).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: ops-debug-pod
+  namespace: kyverno
+  annotations:
+    shop.example/ticket: OPS-1234
+    shop.example/expires: "2026-12-31"
+spec:
+  policyRefs:
+    - name: image-hygiene
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: only-the-debug-pod
+      expression: >-
+        object.metadata.namespace == 'ops' && object.metadata.name == 'debug'

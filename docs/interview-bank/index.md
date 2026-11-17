@@ -22,9 +22,12 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 
 | File | Entries | Status |
 |---|---|---|
-| [Life of a request](life-of-a-request.md) | 20 | pilot |
-| [Supply chain and signed-image admission](supply-chain.md) | 16 | pilot |
+| [Life of a request](life-of-a-request.md) | 14, plus 6 in chapter B9 | pilot |
+| [Supply chain and signed-image admission](supply-chain.md) | 12, plus 6 in chapter F8 | pilot |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 6 | pilot |
+
+Pilot total: 38 full-format entries and 6 scenarios. The target for the finished handbook is in
+`CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written
 alongside the chapters that feed them.

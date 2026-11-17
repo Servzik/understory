@@ -96,8 +96,8 @@ Three `resolv.conf` settings matter in production:
 | `search` and `options ndots:n` | `ndots:1` | A name with fewer dots than `ndots` is tried with each search domain appended first. Kubernetes sets `ndots:5`; see [B6](06-failures-and-timing.md#5-ndots5-and-dns-storms). |
 
 **The recursive resolver.** This is the server that does the work: your ISP's, your company's, a
-public one such as `1.1.1.1` or `8.8.8.8`, or in a cloud VPC the address at the base of the VPC range
-plus two. It answers from cache if it can. Otherwise it resolves **iteratively**: it asks a root server,
+public one such as `1.1.1.1` or `8.8.8.8`, or the cloud provider's resolver (in an AWS VPC, the
+address at the base of the VPC range plus two). It answers from cache if it can. Otherwise it resolves **iteratively**: it asks a root server,
 which does not know the answer but refers it to the servers for `.com`; those refer it to the servers
 for `example.com`; those give the answer. The resolver caches every referral and answer along the
 way, so in practice it almost never talks to a root server. Roots and TLD referrals have TTLs of a

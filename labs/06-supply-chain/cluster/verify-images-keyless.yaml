@@ -1,0 +1,45 @@
+# Production-shaped keyless verification for images built by ci/release.yaml. UNTESTED here:
+# it needs a real repository and the public Sigstore instance. Field names are from the Kyverno
+# 1.20 ImageValidatingPolicy CRD and the keyless example in the Kyverno docs.
+#
+# Pin BOTH the issuer and the exact workflow identity. The subject below accepts only the release
+# workflow on version tags of one repository. A regexp such as `https://github.com/shop-example/.*`
+# would accept any workflow in any repository of the organisation, including a pull-request
+# workflow an attacker can edit.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-shop-images-keyless
+spec:
+  validationActions: [Audit]          # switch to [Deny] after a clean audit period
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "ghcr.io/shop-example/*"
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github\.com/shop-example/cart/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://cyclonedx.org/bom
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.release])).all(e, e > 0)
+      message: Images must be signed by the cart release workflow on a version tag.
+    - expression: >-
+        images.containers.map(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.release])).all(e, e > 0)
+      message: Images must carry an SBOM attestation from the cart release workflow.

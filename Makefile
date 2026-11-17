@@ -56,7 +56,7 @@ lab-supply-chain-static:
 	bash $(LABS)/06-supply-chain/run-static.sh
 
 lab-supply-chain-up:
-	bash $(LABS)/06-supply-chain/setup.sh
+	bash $(LABS)/06-supply-chain/cluster/setup.sh
 
 lab-supply-chain-down:
-	bash $(LABS)/06-supply-chain/teardown.sh
+	bash $(LABS)/06-supply-chain/cluster/teardown.sh

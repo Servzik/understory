@@ -1,0 +1,44 @@
+# Regression tests for the admission policies. Run: kyverno test labs/06-supply-chain/policies
+# A failing test means a policy change altered behaviour: either the change is wrong or the
+# expected result here needs a reviewed update.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: shop-admission-policies
+policies:
+  - pod-security.yaml
+  - workload-hygiene.yaml
+  - image-hygiene.yaml
+resources:
+  - resources/pods.yaml
+results:
+  - isValidatingPolicy: true
+    policy: pod-security
+    kind: Pod
+    resources: [shop/good, shop/bad-no-limits-no-probe, shop/bad-image]
+    result: pass
+  - isValidatingPolicy: true
+    policy: pod-security
+    kind: Pod
+    resources: [shop/bad-privileged, shop/bad-host, shop/bad-root-caps]
+    result: fail
+  - isValidatingPolicy: true
+    policy: workload-hygiene
+    kind: Pod
+    resources: [shop/good, shop/bad-privileged, shop/bad-host, shop/bad-root-caps, shop/bad-image]
+    result: pass
+  - isValidatingPolicy: true
+    policy: workload-hygiene
+    kind: Pod
+    resources: [shop/bad-no-limits-no-probe]
+    result: fail
+  - isValidatingPolicy: true
+    policy: image-hygiene
+    kind: Pod
+    resources: [shop/good, shop/bad-privileged, shop/bad-host, shop/bad-root-caps, shop/bad-no-limits-no-probe]
+    result: pass
+  - isValidatingPolicy: true
+    policy: image-hygiene
+    kind: Pod
+    resources: [shop/bad-image]
+    result: fail
