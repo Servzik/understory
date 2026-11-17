@@ -32,7 +32,7 @@ each.
 2. **DNS.** Stub, recursive, authoritative; TTL caching; ECS for geo routing. *Failure:* caches hold
    old answers; failover is detection time plus TTL plus live connections.
 3. **TCP.** Handshake, SYN and accept queues, slow start from 10 segments. *Failure:* a lost SYN costs
-   exactly one second; a full accept queue gives stepped latency.
+   exactly one second; a full accept queue gives whole-second delays or connect timeouts.
 4. **TLS.** One round trip in 1.3; key exchange for forward secrecy, certificate and signature for
    identity. *Failure:* missing intermediate, no SNI, expiry.
 5. **Edge.** Anycast, DDoS absorption, WAF, cache key. *Failure:* caching a personalised response.
@@ -297,7 +297,7 @@ Service NAT, pod network, container, and back.
 |---|---|
 | First byte on a new TLS 1.3 connection | 3 round trips + DNS (TLS 1.2: 4; HTTP/3: 2) |
 | Initial congestion window | 10 segments, about 14.6 KB |
-| SYN retransmit | 1 s, then 2 s, 4 s, 8 s |
+| SYN retransmit | first retry after 1 s; current Linux: 1,1,1,1,1,2,4 s; older: 1,2,4,8 s |
 | Minimum retransmission timeout | 200 ms |
 | `TIME_WAIT` | 60 s |
 | Ephemeral ports | 32768 to 60999 = 28,232; about 470 new connections/s to one destination |
@@ -365,9 +365,10 @@ that resolved once at start-up.
 
 <details markdown="1"><summary>3. What does the client observe when a server's accept queue is full, and why?</summary>
 
-Latency in steps of about one, three and seven seconds, with no error. The server drops the final
-ACK of the handshake, so the client believes it is connected and sends its request, while the server
-keeps retransmitting the SYN-ACK on a backoff timer.
+Requests slower by whole seconds with no error, or connect timeouts if the queue stays full. The
+kernel drops new SYNs (the client retries after a second) and drops final ACKs that arrive while the
+queue is full (the client thinks it is connected while the server keeps resending its SYN-ACK).
+`TcpExtListenOverflows` counts the drops.
 
 </details>
 

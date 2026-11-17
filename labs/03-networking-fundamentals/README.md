@@ -1,9 +1,10 @@
 # Lab: networking fundamentals with network namespaces
 
-**Status: tested.** Part A10 (`run-a10.sh`) ran end to end on 2026-11-17 with all 11 checks passing
-(Docker Desktop 29.9.3, WSL2 kernel 6.18, `nicolaka/netshoot:v0.9`, iptables 1.8.9 legacy backend).
-Parts for A11 to A17 are added with those chapters.
-**Time:** 30 minutes to run and read; 1 hour with the break-it exercises. **Teaches:** A10.
+**Status: tested.** Part A10 (`run-a10.sh`, 11 checks) and part A11 (`run-a11.sh`, 14 checks) ran end to
+end on 2026-11-17 with every check passing (Docker Desktop 29.9.3, WSL2 kernel 6.18,
+`nicolaka/netshoot:v0.9`, iptables 1.8.9 legacy backend). Parts for A12 to A17 are added with those
+chapters. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
+**Teaches:** A10, A11.
 
 ## Goal
 
@@ -74,6 +75,33 @@ Then try, predicting each result first:
    keep working? Why (hint: conntrack)?
 5. From client1, try `curl http://192.0.2.1/` (the DNAT address). Does hairpin NAT work here? What would
    you add to make it work?
+
+## Part A11: TCP, measured
+
+```bash
+bash labs/03-networking-fundamentals/run-a11.sh
+```
+
+Two namespaces, `client` 10.1.0.1 and `server` 10.1.0.2, on one veth link; `netem` adds 50 ms of delay
+each way (100 ms round trip) and loss where a section needs it. Results from the tested run:
+
+| Section | Measured |
+|---|---|
+| 1. Handshake | SYN options `mss 1460, sackOK, TS, wscale 10`; the client's `win 63` means 63 x 1024 bytes |
+| 2. Refused vs dropped | Closed port: refused in 0 ms. Filtered port: `Connection timeout after 3001 ms` |
+| 3. SYN retransmissions | Gaps `[1.02, 1.02, 1.02, 1.02, 1.02, 2.02]` s with `tcp_syn_linear_timeouts = 4` |
+| 4. Slow start and reuse | Sender's cwnd 10, 20, 40, 80, 146 at 100 ms intervals. 200 KB: 0.603 s on a new connection (4 round trips after the first byte), 0.503 s (3 round trips) when the client's receive buffer is raised to 1 MB; 0.201 s on a reused connection. Ignore the first cwnd sample if it shows a large value: it belongs to the previous connection |
+| 5. Loss | 3% loss each way: 200 KB took 0.71 to 1.43 s instead of 0.60 s across runs; 2 to 5 segments retransmitted |
+| 6. Accept queue | Backlog 2, no `accept()`: 3 connected, 5 timed out; `Recv-Q 3`, `Send-Q 2`; 35 listen overflows |
+| 7. TIME_WAIT | 10 ports allowed 10 connections, then `[Errno 99] Address not available`; `tcp_tw_reuse=1` recovered after 1.5 s |
+| 8. Zero window | A receiver that stops reading advertises `win 0` |
+| 9. Keepalive | Idle 2 s, 3 probes 1 s apart: dead peer detected in 4.6 s; defaults would take 7,875 s |
+| 10. Nagle | Server without `TCP_NODELAY`: 2 KB in 0.304 s, the body sent 101 ms after the 202-byte header segment; with `TCP_NODELAY`: 0.203 s |
+
+Break it further (predict first): raise the loss to 10% and time the 200 KB download; set
+`net.ipv4.tcp_slow_start_after_idle=0` and compare two requests 2 s apart on one connection; give the
+accept-queue server a backlog of 128 and repeat section 6; set `tcp_syn_linear_timeouts` to 0 and
+re-time section 3.
 
 ## Teardown
 

@@ -20,7 +20,9 @@ claim is used. Entries are removed when confirmed and the chapter's "Last verifi
 | V-012 | Why Grype 0.121.3 applied an OpenVEX statement to a registry scan but not to a scan of the saved CycloneDX SBOM of the same image. | Tried three product identifier forms; none matched for the SBOM input. Possibly by design (product identity comes from the image source). | F8, lab 06 |
 | V-017 | Whether Kyverno removing its resource webhook configurations on graceful shutdown is intended and configurable. | Observed once on 2026-11-17 by scaling the admission controller to zero; not found in the docs reviewed. | F8, lab 06 cluster part |
 | V-018 | systemd's default sysctl files set `rp_filter` to 2 (loose). | From the A10 reviewer; the kernel docs only say "some distributions enable it in startup scripts". | A10 |
-| V-019 | The Linux release that introduced `net.ipv4.tcp_syn_linear_timeouts` (believed 6.5). | The kernel docs describe the setting and its default of 4, and the lab kernel 6.18 measured it; the first version was not checked. | A11, B2 |
+| V-019 | `net.ipv4.tcp_syn_linear_timeouts` arrived in Linux 6.5. | The A11 reviewer cites commit ccce324dabfe (May 2023); not checked against a release changelog. The behaviour itself was measured on 6.18. | A11, B2 |
+| V-020 | The second round trip of the warm 200 KB transfer in the A11 lab is TCP pacing spreading the window over the RTT. | Plausible from how Linux paces without an fq qdisc; not measured separately. | A11 |
+| V-021 | Linux's `tcp_slow_start_after_idle` halves cwnd per idle RTO down to the initial window. | From the reviewer and `tcp_cwnd_restart` as remembered; the kernel docs only say the window is timed out. | A11, B2 |
 | V-015 | Current major versions of `actions/checkout` and `anchore/sbom-action`. | Not checked. | `labs/06-supply-chain/ci/release.yaml` |
 
 ## Confirmed and closed

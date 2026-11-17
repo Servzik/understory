@@ -2,5 +2,5 @@
 
 ---
 
-Source files: `labs/03-networking-fundamentals/` (`run-a10.sh`, `a10-routing-nat.sh`). The chapter it
-supports is [A10: IP, CIDR, ARP, routing and NAT](../01-foundations/10-ip-routing-nat.md).
+Source files: `labs/03-networking-fundamentals/` (`run-a10.sh`, `a10-routing-nat.sh`, `run-a11.sh`,
+`a11-tcp.sh`). Chapters: [A10](../01-foundations/10-ip-routing-nat.md) and [A11](../01-foundations/11-tcp.md).

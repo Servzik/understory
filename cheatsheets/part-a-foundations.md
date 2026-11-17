@@ -1,6 +1,6 @@
 # Night before: Foundations (Part A)
 
-Sections are added as each Part A chapter is written. Written so far: A10.
+Sections are added as each Part A chapter is written. Written so far: A10, A11.
 
 ## A10 IP, CIDR, ARP, routing and NAT
 
@@ -28,3 +28,28 @@ tcpdump -eni IF arp     arping -D -I IF IP     iptables -t nat -S     conntrack 
 ```
 
 Debug order: route → neighbour → filter → translation → return path.
+
+## A11 TCP in depth
+
+**The 60-second version.** Handshake agrees sequence numbers and options (MSS, window scale, SACK,
+timestamps). Full accept queue → SYNs dropped → whole-second delays or timeouts. Loss: fast retransmit
+or a backing-off timer. Two windows: receive (receiver) and congestion (network; starts at 10 segments,
+doubles per RTT). New connections are slow, reused ones fast. The first closer holds TIME_WAIT for
+60 s, which exhausts ports. Default keepalive needs over two hours.
+
+| | |
+|---|---|
+| Measured (100 ms RTT) | 200 KB: 0.60 s new (0.50 s with a 1 MB receive buffer), 0.20 s reused; cwnd 10→20→40→80 |
+| SYN retries, Linux 6.5+ | 1, 1, 1, 1, 1, 2, 4... s (6 retries + 4 linear); connect gives up at ~131 s. Older kernels: 1, 2, 4, 8 |
+| Min RTO; established give-up | 200 ms; ≥ 924.6 s modelled (`tcp_retries2` = 15); `TCP_USER_TIMEOUT` per socket |
+| Listen backlog | min(backlog, somaxconn 4096) bounds SYN and accept queues; full accept queue drops SYNs; `TcpExtListenOverflows` |
+| CLOSE_WAIT | application bug: not closing |
+| TIME_WAIT | first closer; 60 s; `tcp_tw_reuse=1` for outgoing after `tcp_tw_reuse_delay` (1000 ms) |
+| Throughput ceiling | window / RTT (1 Gbit/s × 100 ms ≈ 12.5 MB in flight) |
+| Nagle / delayed ACK | +1 RTT on split writes (`TCP_NODELAY`); delayed ACK 40-200 ms (`TCP_QUICKACK`) |
+| Keepalive defaults | 7200 / 75 / 9 = 7875 s |
+
+```text
+ss -tan state time-wait     ss -tan state close-wait     ss -ltn     ss -tin dst IP
+nstat -az TcpRetransSegs TcpExtListenOverflows
+```

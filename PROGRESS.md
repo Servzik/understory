@@ -3,10 +3,11 @@
 **Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** finish A10 by applying the sceptical-reviewer findings, commit, then start A11
-(TCP in depth): extend `labs/03-networking-fundamentals` with an A11 script (netem delay and loss,
-`ss -ti` congestion window, SYN and accept-queue overflow, refused vs dropped, TIME_WAIT and port
-exhaustion, keepalive), run it, write the chapter around its output, review, bank entries, flashcards.
+**Next exact step:** apply the A11 sceptical-reviewer findings and commit A11 together with the B2
+corrections it triggered. Then A12 (DNS in depth): design a Docker-only lab with an authoritative
+server, a caching recursive resolver and a stub client (TTL expiry, negative caching, `ndots` and
+search domains, truncation and TCP fallback, a dead first nameserver giving the 5-second delay),
+run it, write the chapter around its output, review, bank entries, flashcards.
 
 ## Done
 
@@ -18,22 +19,30 @@ exhaustion, keepalive), run it, write the chapter around its output, review, ban
 | 2 | Pilot (b): F8 Signed-image admission | Chapter; static and cluster labs **tested**; findings on Kyverno failure modes folded in |
 | 2 | Site fixes | Includes resolve from any directory; `.claude/launch.json` serves the site in the app's browser pane |
 | 3 | A10 IP, CIDR, ARP, routing and NAT | Chapter, namespace lab **tested** (11/11), 6 bank entries + 5 in chapter, 29 flashcards, cheat sheet section; sceptical-reviewer findings (16) applied |
+| 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 12 pages (A10, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 49 | 600+ |
+| Chapters written | 13 pages (A10, A11, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 60 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 105 | about 1,500 |
-| Labs tested | 3 (networking A10, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 132 | about 1,500 |
+| Labs tested | 3 lab folders (networking A10 + A11, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
-Part A networking (A11 TCP, A12 DNS, A13 TLS, A14 HTTP, A15 load balancing, A16 VPN and firewalls,
-A17 packet capture, A18 numbers), then Part A Linux (A1 to A9), then Part C Kubernetes (P0 chapters),
-then E, G, D, K, M, N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
+Part A networking (A12 DNS, A13 TLS, A14 HTTP, A15 load balancing, A16 VPN and firewalls, A17 packet
+capture, A18 numbers), then Part A Linux (A1 to A9), then Part C Kubernetes (P0 chapters), then E, G,
+D, K, M, N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
+
+## Lessons that apply to every later chapter
+
+- Measure before asserting. Real runs overturned three handbook claims so far (SYN retry timing, what
+  a full accept queue drops, Kyverno's behaviour when stopped).
+- Check that a passing test is passing for the right reason: the first A11 run had three false passes.
+- Avoid long shell heredocs for content: write files with the editor tool, then run scripts.
 
 ## Known weak spots (read critically)
 

@@ -23,7 +23,7 @@ socket, accept queue, app → back the same way, each NAT reversed where it was 
 |---|---|
 | First byte, new TLS 1.3 connection | 3 RTT + DNS (TLS 1.2: 4, HTTP/3: 2) |
 | Initial cwnd | 10 segments ≈ 14.6 KB |
-| SYN retransmit | 1, 2, 4, 8 s |
+| SYN retransmit | first after 1 s; Linux now 1,1,1,1,1,2,4 s (older 1,2,4,8) |
 | TIME_WAIT | 60 s; 28,232 ports → ~470 new conns/s per destination |
 | somaxconn | 4096 |
 | glibc resolver | timeout 5 s, 2 attempts; pod ndots:5 |

@@ -45,15 +45,16 @@ A listening socket has two kernel queues, and both can overflow.
 | Queue | Holds | Size | When full |
 |---|---|---|---|
 | **SYN queue** | Half-open connections: SYN received, SYN-ACK sent, final ACK not yet seen | Related to `net.ipv4.tcp_max_syn_backlog` | With `net.ipv4.tcp_syncookies=1` (the default) the kernel stops storing state and encodes it in the SYN-ACK's sequence number instead. This is the defence against SYN floods. |
-| **Accept queue** | Fully established connections that the application has not yet picked up with `accept()` | The smaller of the `listen()` backlog argument and `net.core.somaxconn` (default 4096 since Linux 5.4, 128 before) | The final ACK is dropped (default) or the connection is reset (`net.ipv4.tcp_abort_on_overflow=1`) |
+| **Accept queue** | Fully established connections that the application has not yet picked up with `accept()` | The smaller of the `listen()` backlog argument and `net.core.somaxconn` (default 4096 since Linux 5.4, 128 before) | New SYNs are dropped; a final ACK arriving while it is full is dropped too (or the connection reset, with `net.ipv4.tcp_abort_on_overflow=1`) |
 
 The accept-queue case deserves a second "why". The application is slow to call `accept()`, usually
-because its event loop is blocked or all workers are busy. The queue fills. A new client completes
-its handshake from its own point of view: it sent the final ACK, so it believes the connection is
-open and sends its request. The server kernel dropped that ACK, so it still thinks the handshake is
-incomplete and retransmits the SYN-ACK after a second. The client sees no error at all, just a
-request that takes one, three or seven seconds longer than usual. That stepped latency pattern is the
-signature.
+because its event loop is blocked or all workers are busy. The queue fills, and the kernel starts
+dropping. A client whose SYN is dropped retries after a second; a client whose final ACK is dropped
+believes it is connected and sends its request while the server keeps retransmitting its SYN-ACK.
+Either way the client sees no error, just a request that is slower by whole seconds; if the queue stays
+full, connects time out. In the A11 lab, a server with a backlog of 2 that never called `accept()`
+admitted 3 connections and left 5 clients timing out, with `TcpExtListenOverflows` counting every
+dropped attempt ([A11](../01-foundations/11-tcp.md#the-server-side-two-queues)).
 
 ```bash
 ss -ltn                       # for LISTEN sockets: Recv-Q = current accept queue, Send-Q = its limit
@@ -64,8 +65,8 @@ nstat -az TcpExtListenOverflows TcpExtListenDrops   # counters that rise when th
 
 | You observe | It means |
 |---|---|
-| Connect takes about 1 s, 3 s or 7 s longer than normal | A SYN or SYN-ACK was lost. The initial retransmission timeout is 1 s and doubles: retries at 1, 2, 4, 8 s. |
-| Occasional extra 200 ms on a fast LAN | A lost segment at the tail of a response waited for the retransmission timeout, whose minimum on Linux is 200 ms. |
+| Connect takes about 1 s, 2 s or 3 s longer than normal | One, two or three SYNs (or SYN-ACKs) were lost. The first retry is always after 1 s. Current Linux clients retry SYNs at 1-second intervals five times before doubling (measured in [A11](../01-foundations/11-tcp.md#retransmission-and-timers)); older kernels and other systems double straight away (1, 2, 4 s), giving +1, +3, +7 s. |
+| Occasional extra 200 ms on a fast LAN | A lost segment at the tail of a response was recovered by a tail-loss probe or the retransmission timeout; on a fast LAN both are about 200 ms on Linux. |
 | Immediate "connection refused" | A RST came back: nothing is listening on that port, or a firewall rejected it. |
 | Connect hangs for the full timeout | Packets are being dropped silently: a firewall, security group or routing problem. |
 | "Connection reset by peer" mid-request | The other end, or a middlebox, sent RST: process crashed, idle timeout fired, or state was lost. |
@@ -104,8 +105,10 @@ congestion signal and cuts the window. **BBR** builds a model of the path's band
 time instead and does not react to isolated loss, which helps on lossy long-haul links.
 
 One setting that surprises people: `net.ipv4.tcp_slow_start_after_idle` defaults to 1, so a
-connection that sits idle for about one retransmission timeout has its window reset. A keep-alive
-connection that is used once every few seconds therefore never stays warm.
+connection that sits idle for longer than one retransmission timeout has its window halved for each
+such period, down to the initial window. A keep-alive connection that is used once every few seconds
+therefore never stays warm. The window measurements behind this are in
+[A11](../01-foundations/11-tcp.md#congestion-control-the-congestion-window).
 
 ### Closing, and TIME_WAIT
 
@@ -299,7 +302,7 @@ tcpdump -ni any 'host 203.0.113.10 and tcp[tcpflags] & (tcp-syn|tcp-fin|tcp-rst)
 | Symptom | Hypotheses, most likely first | Check |
 |---|---|---|
 | Connect time is high, TLS and TTFB normal | Lost SYNs (drops, overloaded accept path), distant server | `curl -w` breakdown; `nstat` on the server; capture SYN retransmits |
-| Stepped latency (+1 s, +3 s) under load | Accept queue overflow | `nstat -az TcpExtListenOverflows`; `ss -ltn`; fix the slow accept loop before raising backlog |
+| Latency in whole-second steps, or connect timeouts, under load | Accept queue overflow | `nstat -az TcpExtListenOverflows`; `ss -ltn`; fix the slow accept loop before raising backlog |
 | TLS error only from some clients | Missing intermediate; no SNI; client too old for the server's TLS versions | `openssl s_client -showcerts`; test without `-servername` |
 | Certificate error on all clients, suddenly | Expired certificate; clock skew on the client | `openssl x509 -noout -dates`; check NTP |
 | High TTFB, fast connect and TLS | The server or something behind it is slow | Move one hop inward and measure again |

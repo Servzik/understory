@@ -1,7 +1,8 @@
 # Interview bank: Networking fundamentals
 
-Entries for Part A, chapters A10 to A17, added as each chapter is written. A10 entries are below;
-five more are worked inside [A10](../01-foundations/10-ip-routing-nat.md#interview-section).
+Entries for Part A, chapters A10 to A17, added as each chapter is written. NET-01 to NET-06 cover A10
+(five more are worked inside [A10](../01-foundations/10-ip-routing-nat.md#interview-section));
+NET-07 to NET-11 cover A11 (six more inside [A11](../01-foundations/11-tcp.md#interview-section)).
 Tags use the format `track · level · topic`.
 
 ---
@@ -191,5 +192,161 @@ pass some firewalls better.
 **What a senior answer adds.** Stars are not failures, and ECMP effects.
 
 **Chapter:** [A10](../01-foundations/10-ip-routing-nat.md#the-sending-decision-two-questions-in-order).
+
+</details>
+
+---
+
+### NET-07 Your p99 latency histogram has a bump at exactly +1 second. What is it?
+
+`SRE, Network · senior · TCP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Recognising a retransmission timer from its signature.
+
+**Strong spoken answer.** A spike at one second is almost always a lost SYN or SYN-ACK: the first
+retransmission of a connection attempt happens after the initial retransmission timeout of one second.
+It points at connection setup, so the first questions are whether these requests open new connections
+(a missing or broken connection pool) and where SYNs are being dropped: a full accept queue on the
+server, a conntrack table that is full, packet loss, or a rate limiter. I would check
+`TcpExtListenOverflows` and `ListenDrops` on the servers, conntrack occupancy on nodes and NAT devices,
+and compare with retransmit counters. A second bump at +2 s on current Linux, or +3 s on older kernels,
+confirms it: current Linux retries SYNs at 1-second intervals before backing off.
+
+**Follow-up chain.**
+
+1. *What if the bump is at +200 ms on a LAN?* A lost segment in an established connection that waited
+   for the minimum retransmission timeout.
+2. *At +5 s?* The glibc resolver's DNS timeout, not TCP.
+3. *How do you make this rare?* Reuse connections, so few requests pay for setup.
+
+**Weak answer and red flags.** "The service is slow sometimes."
+**What a senior answer adds.** Mapping exact delays to specific timers.
+
+**Chapter:** [A11](../01-foundations/11-tcp.md#retransmission-and-timers).
+
+</details>
+
+---
+
+### NET-08 Explain flow control versus congestion control.
+
+`Network, SRE · fundamental · TCP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Two windows, two purposes.
+
+**Strong spoken answer.** Flow control protects the receiver: it advertises a receive window, the free
+space in its buffer, and the sender may not have more unacknowledged data in flight than that. If the
+application stops reading, the window drops to zero and the sender waits. Congestion control protects
+the network: the sender keeps its own congestion window, an estimate of what the path can carry,
+starting at ten segments and growing until loss or delay signals congestion. The sender is limited by
+the smaller of the two, so throughput is at most the effective window divided by the round-trip time.
+
+**Follow-up chain.**
+
+1. *How do you tell which one is limiting?* `ss -ti` shows `cwnd` and the windows; a capture shows zero
+   windows.
+2. *Why does a long-distance transfer need big buffers?* The bandwidth-delay product: 1 Gbit/s at
+   100 ms needs about 12.5 MB in flight.
+
+**Weak answer and red flags.** Treating them as the same thing.
+
+**Chapter:** [A11](../01-foundations/11-tcp.md#flow-control-the-receive-window).
+
+</details>
+
+---
+
+### NET-09 A load-test client fails with "Cannot assign requested address" at 600 requests per second, but the server is fine. Explain.
+
+`SRE, DevOps · senior · TCP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** `TIME_WAIT` ownership and port arithmetic.
+
+**Strong spoken answer.** The client opens a new connection per request and closes it first, so each
+closed connection sits in `TIME_WAIT` on the client for 60 seconds holding its source port. To one
+destination IP and port the client has about 28,000 ephemeral ports, so it can sustain roughly 470 new
+connections per second before every port is held. Beyond that, `connect()` fails with `EADDRNOTAVAIL`.
+The fix is to reuse connections (keep-alive), which also makes the test more realistic; failing that,
+enable `tcp_tw_reuse` for outgoing connections, widen the port range, or spread the load over more
+client IPs or destination ports.
+
+**Follow-up chain.**
+
+1. *Why not on the server?* The server keeps one listening port; its sockets are identified by the
+   client's address and port, so it does not run out the same way.
+2. *Is the load test valid?* Probably not: real clients reuse connections, so it is measuring
+   handshake cost.
+
+**Weak answer and red flags.** "Increase the file descriptor limit."
+**What a senior answer adds.** The 60-second arithmetic and doubting the test design.
+
+**Chapter:** [A11](../01-foundations/11-tcp.md#closing-time_wait-and-source-ports).
+
+</details>
+
+---
+
+### NET-10 What is the bandwidth-delay product and when does it matter?
+
+`Network, SRE · senior · TCP performance`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Translating a formula into real decisions.
+
+**Strong spoken answer.** It is the amount of data that must be in flight to keep a path full:
+bandwidth times round-trip time. A single TCP connection can have at most one window outstanding per
+round trip, so if its window is smaller than the bandwidth-delay product it cannot fill the path, no
+matter how much bandwidth there is. It matters for cross-region replication, backups and large object
+transfers: 1 Gbit/s at 80 ms needs about 10 MB in flight, while default buffer maximums or an
+application that pins `SO_RCVBUF` can cap the window far lower. The remedies are larger buffer limits,
+parallel streams, or reducing loss so the congestion window can grow.
+
+**Follow-up chain.**
+
+1. *Why does setting `SO_RCVBUF` explicitly often hurt?* It disables receive-buffer autotuning.
+2. *Would moving to BBR help?* Only if loss is what keeps the window small.
+
+**Weak answer and red flags.** Quoting the formula with no example of where it bites.
+
+**Chapter:** [A11](../01-foundations/11-tcp.md#flow-control-the-receive-window).
+
+</details>
+
+---
+
+### NET-11 Should every service set TCP_NODELAY?
+
+`Platform, SRE · staff · TCP tuning`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Judgement on a classic default.
+
+**Strong spoken answer.** For request-response traffic, yes, and most RPC frameworks, proxies and HTTP
+servers already do. Nagle's algorithm holds a small write while earlier data is unacknowledged; when an
+application writes headers and body separately, or a request in pieces, the second piece waits a full
+round trip, and combined with delayed ACK on the other side it can wait tens of milliseconds more. In
+the A11 lab a 2 KB response took one extra round trip, gone with `TCP_NODELAY`. Nagle still helps for
+streams of tiny writes, such as interactive terminals over slow links, but there the better fix is to
+buffer in the application and write once. So: `TCP_NODELAY` on by default in shared client and server
+libraries, and applications write complete messages.
+
+**Follow-up chain.**
+
+1. *What is delayed ACK and why does it interact badly?* The receiver waits briefly to piggyback ACKs;
+   the sender is waiting for that ACK to release its held data.
+2. *Is there a middle ground?* `TCP_CORK` on Linux: the application corks while assembling a response
+   and uncorks to send.
+
+**Weak answer and red flags.** "Nagle is always bad," or not knowing what it does.
+
+**Chapter:** [A11](../01-foundations/11-tcp.md#small-writes-nagle-and-delayed-ack).
 
 </details>
