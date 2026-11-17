@@ -324,3 +324,22 @@ the start limit. Stop = SIGTERM, then SIGKILL after `TimeoutStopSec`.
 ```text
 systemctl status U    journalctl -u U -b    systemd-analyze critical-chain    systemctl edit U    systemctl reset-failed U
 ```
+
+## A7 Filesystems and I/O
+
+**The 60-second version.** Inodes are files, names point to them; space is freed only with no names and
+no open descriptors. ENOSPC can be inodes or reserved blocks. `write()` reaches the page cache; `fsync`
+reaches stable storage, at a price. In `iostat`, trust await and queue size, not `%util`.
+
+| | |
+|---|---|
+| Deleted but open (measured) | du 1 MiB vs df 201 MiB; `lsof +L1`; truncate via `/proc/PID/fd/N` |
+| Inodes (measured) | 128/128 used at 1% space: ENOSPC; `df -i` |
+| Reserved | 5% for root |
+| Write path (measured) | 200 MiB buffered 0.06 s; fsync 4.3 ms each; O_DIRECT still needs fsync |
+| Durable new file | fsync file, rename, fsync directory |
+| iostat | await includes queue; aqu-sz = IOPS × await; %util 91% at one request in flight, 100% at 40× IOPS |
+
+```text
+df -h; df -i    lsof +L1    stat F    grep -E '^(Dirty|Writeback):' /proc/meminfo    iostat -x 1    fio ...
+```

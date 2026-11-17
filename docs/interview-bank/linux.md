@@ -577,3 +577,93 @@ missing drivers in the initramfs.
 **Chapter:** [A6](../01-foundations/06-systemd-boot.md#units-targets-and-the-boot).
 
 </details>
+
+---
+
+### LIN-20 The disk is full according to df, but du finds much less. What is going on?
+
+`SRE · fundamental · filesystems`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Inodes, names and open file descriptors.
+
+**Strong spoken answer.** `du` sums files it can reach through directory names; `df` reports blocks the
+file system has allocated. A file deleted while a process still has it open has no name, so `du` misses
+it, but its blocks stay allocated until the last descriptor closes. In a lab, a deleted 200 MiB log held
+open by a process left `du` at 1 MiB and `df` at 201 MiB. I find such files with `lsof +L1` or `(deleted)`
+entries in `/proc/*/fd`, then restart or signal the process to reopen its logs, or truncate the file
+through `/proc/<pid>/fd/<n>`, which freed the space immediately in the lab. Other causes: files hidden under
+a mount point, and `du` not crossing mounts.
+
+**Follow-up chain.**
+
+1. *How do you stop it recurring?* Rotation that reopens logs on a signal, `copytruncate`, or logs to stdout.
+2. *Why does truncation not break the process?* The descriptor stays valid; only the data goes. A writer
+   without `O_APPEND` continues at its old offset, so the file becomes sparse.
+
+**Weak answer and red flags.** "Run fsck."
+
+**Chapter:** [A7](../01-foundations/07-filesystems-io.md#df-and-du-disagree-deleted-files-that-are-still-open).
+
+</details>
+
+---
+
+### LIN-21 What does fsync guarantee, and what does it cost?
+
+`SRE, Platform · senior · I/O, durability`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The write path and durability.
+
+**Strong spoken answer.** A successful `write()` means the data is in the page cache, not on disk; the
+kernel writes it back later. `fsync` writes the file's dirty data and metadata, asks the device to flush
+its volatile cache, and waits. In a lab, 2,000 small writes took 3 ms without it and 8.6 s with an
+`fsync` after each, 4.3 ms per call, which is why databases batch commits. It covers one file: a new or
+renamed file's name lives in the directory, which needs its own `fsync` (write temp, fsync, rename, fsync
+directory). If writeback fails, the error may be reported only once, so PostgreSQL treats an `fsync`
+failure as fatal. And it depends on storage that honours flushes.
+
+**Follow-up chain.**
+
+1. *fdatasync?* Skips metadata not needed to read the data back.
+2. *O_DIRECT?* Bypasses the page cache, not the device cache; still needs a flush for durability.
+
+**Weak answer and red flags.** "fsync writes the file to disk immediately and that is all."
+
+**Chapter:** [A7](../01-foundations/07-filesystems-io.md#the-write-path-page-cache-dirty-pages-and-fsync).
+
+</details>
+
+---
+
+### LIN-22 How do you read iostat -x to decide whether a disk is the bottleneck?
+
+`SRE · senior · I/O`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Which columns mean what, and the `%util` trap.
+
+**Strong spoken answer.** `r/s` and `w/s` are IOPS, `rkB/s` and `wkB/s` throughput, `r_await` and
+`w_await` the average time per request including time queued in the kernel, and `aqu-sz` the average
+number of requests in the queue or in service, which by Little's law is IOPS times await. `%util` is only
+the share of time with at least one request in flight: on SSDs, NVMe and cloud volumes that serve many
+requests in parallel it says little. In a lab, `%util` was 91% with one request in flight and 100% while IOPS
+grew about 40-fold at queue depth 32, and IOPS times latency matched the requests in flight at both
+depths. A disk is the bottleneck when latency rises with load while IOPS or
+throughput flatten, typically at the device's or cloud volume's published limits.
+
+**Follow-up chain.**
+
+1. *What happens at a cloud volume's IOPS cap?* IOPS flat at the cap, await and queue growing.
+2. *Why does queue depth raise IOPS?* Parallel devices need several requests in flight to use their internal
+   parallelism.
+
+**Weak answer and red flags.** "100% util means the disk is saturated."
+
+**Chapter:** [A7](../01-foundations/07-filesystems-io.md#reading-iostat-x-and-queue-depth).
+
+</details>

@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) and part A6 (`run-a6.sh`, 6 checks) ran end to end on 2026-11-17 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) part A6 (`run-a6.sh`, 6 checks) and part A7 (`run-a7.sh`, 7 checks) ran end to end on 2026-11-17 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). Parts for A7 to A9 are added with those chapters.
+strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). Parts for A8 and A9 are added with those chapters.
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1 to A6.
+**Teaches:** A1 to A7.
 
 ## Prerequisites
 
@@ -171,6 +171,35 @@ start-limit case as `Result=exit-code`, so the check uses the journal message an
 Break it further: `Restart=always` and repeated kills; a longer `RestartSec=`; `Wants=` with a failing
 dependency; `ExecStartPre=/bin/false`.
 
+## Part A7: file systems and I/O
+
+```bash
+bash labs/01-linux-internals/run-a7.sh
+```
+
+`io.Dockerfile` adds e2fsprogs 1.47.2, fio 3.39 and sysstat 12.7.5. The script creates small ext4 file
+systems in loop devices inside a privileged container, with the images on a throwaway Docker volume (the
+VM's virtual disk, which the host can cache: absolute speeds are not representative). Loop devices are
+set up with `--direct-io=on`. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Deleted but open | after `rm`: `du` 1 MiB, `df` 201 MiB; found in `/proc/<pid>/fd` as `(deleted)`; truncating it there: `df` 1 MiB |
+| 2. Inodes | file system with 128 inodes: 116 files created, then `No space left on device` with 1% of space used and 100% of inodes |
+| 3. Reserved blocks | 3,276 of 65,536 blocks reserved; user 1000 got ENOSPC at "100%" with 204K avail; root still wrote 2 MiB |
+| 4. Links | hard link kept the data after `rm` (same inode 13); symlink dangled |
+| 5. Write path | 200 MiB buffered in 0.06 s, `Dirty` 2 → 202 MiB, `sync` 0.10 s; 2,000 × 4 KiB: 0.003 s without fsync, 8.6 s with fsync after each (4.3 ms each) |
+| 6. dd modes | buffered 1.8 GB/s, O_DIRECT 1.3 GB/s, `conv=fsync` 1.7 GB/s |
+| 7. Queue depth | iodepth 1: 3,725 IOPS, 256 µs, `%util` 91; iodepth 32: 157,968 IOPS, 199 µs, `aqu-sz` 28.8, `%util` 100; IOPS × latency = 0.95 and 31.4 requests in flight |
+
+First-run lessons kept in the script: `df -i` cannot be combined with `--output`, so the inode check
+uses `df --output=ipcent`; a loop device without `--direct-io=on` reads and writes its backing file through
+the page cache, so the first run's O_DIRECT and fio numbers (5.5 GB/s, 744,000 IOPS) measured memory one
+layer down; and the holder process must be seen holding the file before it is deleted.
+
+Break it further: one inode per MiB and a source tree; `fdatasync`; fio random writes with `--fsync=1`;
+`SIGHUP` instead of truncation.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -190,3 +219,5 @@ Nothing to do: every container is started with `--rm` or removed by the script.
 - What root in a container may do, why `no_new_privs` stops setuid escalation, and what seccomp
   blocks.
 - How systemd orders, restarts, limits and stops services, and where it logs why they failed.
+- Why `df` and `du` disagree, why ENOSPC can mean inodes or reserved blocks, what `fsync` costs, and
+  why `%util` misleads on parallel devices.

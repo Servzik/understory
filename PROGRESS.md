@@ -3,12 +3,11 @@
 **Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** A7 (filesystems and I/O). Lab `labs/01-linux-internals/run-a7.sh` + `a7-io.sh` +
-`io.Dockerfile` (loop-mounted ext4 in a privileged container, fio 3.39, sysstat) passes 7/7 (output in
-`$TEMP/a7-good.txt`) and `docs/01-foundations/07-filesystems-io.md` is drafted. Next: wire it, bank
-entries, flashcards, cheat sheet, sceptical review, commit. Then A8 (performance tooling and eBPF) and
-A9 (sysctl tuning), which complete Part A. Note: Docker Desktop must be running (start
-`C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
+**Next exact step:** A8 (performance tooling and eBPF). Lab `labs/01-linux-internals/run-a8.sh` +
+`a8-perf.sh` + `perf.Dockerfile` (bpftrace 0.23.2 with the kernel's BTF, perf 6.12, strace 6.13) passes
+8/8; output saved as `$TEMP/a8-good.txt`. Next: write `docs/01-foundations/08-performance-ebpf.md`
+around it, wire, bank, flashcards, review, commit. Then A9 (sysctl tuning) completes Part A. Docker
+Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
 
 ## Done
 
@@ -23,6 +22,7 @@ A9 (sysctl tuning), which complete Part A. Note: Docker Desktop must be running 
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | A7 Filesystems and I/O | Chapter, lab **tested** (7/7; loop-mounted ext4 in direct-I/O mode, fio, iostat): deleted-but-open file (du 1 MiB, df 201 MiB), inode exhaustion at 1% space, reserved blocks, hard links, fsync 4.3 ms per call, dd modes, queue depth 1 vs 32 with Little's law holding (0.95 and 31.4 in flight) and `%util` 91% at one request. 3 bank entries + 5 in chapter, 18 flashcards. Reviewer findings (12) applied; the first run's buffered loop device was re-measured with `--direct-io=on` |
 | 3 | A6 systemd and the boot process | Chapter, lab **tested** (6/6; systemd 257 as PID 1 in a privileged container): a service's own cgroup, `Requires=` without `After=` started an app 2 s early, start limit refused the 3rd restart (Result stayed exit-code), `MemoryMax=` became `memory.max` and ended in `oom-kill`, SIGKILL after `TimeoutStopSec=3`, trusted journal fields. 3 bank entries + 5 in chapter, 17 flashcards. Reviewer findings (13) applied, notably the packaged kubelet unit restarting forever and the real stop sequence |
 | 3 | A5 Capabilities, seccomp and LSMs | Chapter, lab **tested** (4/4): default container root has 14 of 41 capabilities, user 1000 none effective; `NET_ADMIN`/`CHOWN`/`SYS_ADMIN` effects; setuid `id` gave euid 0 except with `no-new-privileges`; default seccomp blocked `unshare --user`; custom profiles gave EPERM and SIGSYS (159). LSMs explained, not measured (none on this kernel). 3 bank entries + 5 in chapter, 19 flashcards. Reviewer findings (14) applied |
 | 3 | A4 cgroups v2 and namespaces | Chapter, lab **tested** (7/7): a container built by hand with `unshare` and a busybox root; kernel version, meminfo, loadavg, swappiness and clock identical inside and out; `EBUSY` from the no-internal-processes rule; `pids.max`, `cpu.max` (0.61 s CPU in 3 s); `memory.max` OOM vs `memory.high` with no swap unfinished after 60 s. 3 bank entries + 5 in chapter, 18 flashcards. Reviewer findings (14) applied |
@@ -39,10 +39,10 @@ A9 (sysctl tuning), which complete Part A. Note: Docker Desktop must be running 
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 26 pages (A1 to A6, A10 to A18, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 172 | 600+ |
+| Chapters written | 27 pages (A1 to A7, A10 to A18, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 180 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 398 | about 1,500 |
+| Flashcards | 416 | about 1,500 |
 | Labs tested | 4 lab folders (Linux internals A1, networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
