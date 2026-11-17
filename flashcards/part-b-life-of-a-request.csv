@@ -30,7 +30,7 @@
 "Pods always take exactly 30 s to terminate. Why?","The app never receives SIGTERM, usually because a shell is PID 1 and does not forward signals. exec the app or use an init.","part-b kubernetes senior"
 "Readiness vs liveness failure consequences?","Readiness: removed from endpoints, container left running. Liveness: container killed and restarted. Never check dependencies in liveness.","part-b probes fundamental"
 "Why does one external lookup from a pod produce eight DNS queries?","ndots:5 with three cluster search domains: four names tried, each for A and AAAA.","part-b dns senior"
-"Exactly 5 s DNS delay, intermittently: cause?","glibc resolver timeout after a dropped query, classically the conntrack race on parallel A/AAAA over one UDP socket. Fix with NodeLocal DNSCache or single-request-reopen.","part-b dns senior"
+"Exactly 5 s DNS delay, intermittently: cause?","glibc resolver timeout after a dropped query, classically the conntrack race on parallel A/AAAA over one UDP socket. Fix with NodeLocal DNSCache, or options single-request (serialises A and AAAA); single-request-reopen only softens it.","part-b dns senior"
 "Symptom and evidence of conntrack table exhaustion?","Random connect timeouts for all pods on one node; dmesg 'nf_conntrack: table full'; conntrack -S drop/insert_failed rising.","part-b networking senior"
 "AWS VPC CNI max pods formula (no prefix delegation)?","ENIs x (IPs per ENI - 1) + 2. m5.large: 3 x 9 + 2 = 29.","part-b aws senior"
 "What does an ALB 502 with target_status_code '-' mean?","The ALB generated it: the target closed or reset the connection or sent an invalid response (often keep-alive shorter than the ALB idle timeout).","part-b aws senior"

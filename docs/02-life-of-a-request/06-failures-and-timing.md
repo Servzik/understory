@@ -268,7 +268,9 @@ four dots. The setting makes in-cluster names convenient at the expense of exter
 1. Reuse connections so that lookups are rare.
 2. Write external names fully qualified with a trailing dot: `api.stripe.com.` is tried as written,
    once.
-3. Lower `ndots` for pods that mostly call external names:
+3. Lower `ndots` for pods that mostly call external names. This removes the waste for names that
+   resolve; with glibc, a name that does **not** resolve still walks the whole search list
+   ([A12](../01-foundations/12-udp-dns.md#the-stub-resolver-where-most-of-the-latency-is)):
 
     ```yaml
     spec:
@@ -421,9 +423,12 @@ node shows `insert_failed` increasing.
 **Fix.** Kernel fixes have removed most instances of this race on current kernels, so first check
 how old the nodes' kernel is. The durable fix is **NodeLocal DNSCache**: pods query a cache on their
 own node at a link-local address, with no DNAT and no conntrack entry, and the cache talks to
-CoreDNS over TCP. Alternatives: the resolver option `single-request-reopen` (glibc only), which sends
-the two queries one after the other; or `use-vc` to force TCP. Images based on musl libc (Alpine)
-do not support those options, which is one reason this problem was long associated with Alpine.
+CoreDNS over TCP. Alternatives (glibc only): `options single-request`, which sends the two queries one
+after the other and so avoids the race at the cost of a round trip; `single-request-reopen`, which keeps
+them parallel and only switches to a fresh socket after a reply goes missing, so it softens the race
+rather than avoiding it; or `use-vc` to force TCP. Images based on musl libc (Alpine) do not support
+those options, which is one reason this problem was long associated with Alpine. Details and
+measurements of the stub resolver's timeouts are in [A12](../01-foundations/12-udp-dns.md#the-stub-resolver-where-most-of-the-latency-is).
 
 ## Common misconceptions
 

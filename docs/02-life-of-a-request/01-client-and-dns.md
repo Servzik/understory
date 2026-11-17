@@ -91,8 +91,8 @@ Three `resolv.conf` settings matter in production:
 
 | Setting | Default (glibc) | Effect |
 |---|---|---|
-| `nameserver` | up to 3 | Tried in order. The second is only tried after the first times out. |
-| `options timeout:n attempts:n` | 5 seconds, 2 attempts | A dead first nameserver costs 5 seconds per lookup. This is where "exactly 5 seconds slower" comes from. |
+| `nameserver` | up to 3 | Tried in order. The second is only tried after the first times out or returns an error. |
+| `options timeout:n attempts:n` | 5 seconds, 2 attempts | A first nameserver that is reachable but silent costs 5 seconds per lookup; one that returns an error (ICMP unreachable, failed ARP) costs 0 to 3 seconds (measured in [A12](../01-foundations/12-udp-dns.md#the-stub-resolver-where-most-of-the-latency-is)). This is where "exactly 5 seconds slower" comes from. |
 | `search` and `options ndots:n` | `ndots:1` | A name with fewer dots than `ndots` is tried with each search domain appended first. Kubernetes sets `ndots:5`; see [B6](06-failures-and-timing.md#5-ndots5-and-dns-storms). |
 
 **The recursive resolver.** This is the server that does the work: your ISP's, your company's, a
@@ -209,7 +209,7 @@ Two A records and no AAAA: the client tries them in order and the second is a fa
 |---|---|---|---|
 | Change made, some users see old target | Cached answer not yet expired, or pooled connections | `dig` at several resolvers shows old value with falling TTL | Wait out the TTL; lower TTL a day *before* planned changes; make clients reconnect |
 | New name "does not exist" for a few minutes | Negative caching of an earlier NXDOMAIN | `dig` shows NXDOMAIN with SOA in the authority section | Create records before anything looks them up; keep SOA minimum modest |
-| Lookups take exactly 5 s, then succeed | First nameserver unreachable; stub waits `timeout` then tries the next | `dig @first-nameserver` hangs | Fix or remove the dead resolver; `options timeout:1 attempts:2 rotate` |
+| Lookups take exactly 5 s, then succeed | First nameserver reachable but silent; stub waits `timeout` then tries the next | `dig @first-nameserver` hangs | Fix or remove the dead resolver; `options timeout:1 attempts:2 rotate` |
 | Fails only for some names, usually big ones | Truncated UDP answer and TCP 53 blocked | `dig +notcp` shows `tc` flag; `dig +tcp` times out | Allow TCP 53 |
 | SERVFAIL for one domain everywhere | DNSSEC validation failure or broken delegation | `dig +cd` (checking disabled) succeeds; `dig +trace` stops at a referral | Fix DS/DNSKEY mismatch or NS records |
 | Users sent to a distant region | Resolver far from user and no ECS | `dig +subnet=` gives a different answer | Use anycast for proximity, or accept and measure |

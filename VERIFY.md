@@ -29,6 +29,7 @@ claim is used. Entries are removed when confirmed and the chapter's "Last verifi
 
 | Claim | How it was confirmed |
 |---|---|
+| The doubled absolute query in the A12 lab came from glibc retrying a SERVFAIL. | Re-run on 2026-11-17 with answer codes captured: the SERVFAIL name was asked twice, a real NXDOMAIN name once (was V-022). |
 | Kyverno 1.20.0 `--allowInsecureRegistry` does not let the ImageValidatingPolicy verifier fetch signatures from a plain-HTTP registry (it resolves tags but fetches referrer manifests over HTTPS). | Cluster lab run on 2026-11-17; controller log `server gave HTTP response to HTTPS client`. (Was V-010.) |
 | Real admission denial text for ValidatingPolicy and ImageValidatingPolicy. | Captured in the cluster lab on 2026-11-17; quoted in F8. (Was V-013.) |
 | Signatures pushed through one registry hostname verify under another hostname for the same registry. | Signed via `localhost:5001`, verified by Kyverno as `kind-registry:5000` on 2026-11-17. (Was V-014.) |

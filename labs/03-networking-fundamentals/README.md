@@ -1,10 +1,11 @@
 # Lab: networking fundamentals with network namespaces
 
-**Status: tested.** Part A10 (`run-a10.sh`, 11 checks) and part A11 (`run-a11.sh`, 14 checks) ran end to
-end on 2026-11-17 with every check passing (Docker Desktop 29.9.3, WSL2 kernel 6.18,
-`nicolaka/netshoot:v0.9`, iptables 1.8.9 legacy backend). Parts for A12 to A17 are added with those
+**Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) and part A12
+(`run-a12.sh`, 15 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+WSL2 kernel 6.18; A10 and A11 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy, A12 in a locally
+built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41). Parts for A13 to A17 are added with those
 chapters. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10, A11.
+**Teaches:** A10, A11, A12.
 
 ## Goal
 
@@ -102,6 +103,32 @@ Break it further (predict first): raise the loss to 10% and time the 200 KB down
 `net.ipv4.tcp_slow_start_after_idle=0` and compare two requests 2 s apart on one connection; give the
 accept-queue server a backlog of 128 and repeat section 6; set `tcp_syn_linear_timeouts` to 0 and
 re-time section 3.
+
+## Part A12: UDP and DNS, offline
+
+```bash
+bash labs/03-networking-fundamentals/run-a12.sh     # builds handbook-dns-lab:1 once (Debian, BIND, Unbound)
+```
+
+Three namespaces on a bridge: `auth` (BIND 9.20, authoritative for `lab.test`, recursion off),
+`resolver` (Unbound 1.26, recursive and caching, sending `lab.test` questions to `auth`) and `client`
+(glibc 2.41 stub resolver configured through `/etc/netns/client/resolv.conf`). Results from the tested
+run (15 checks):
+
+| Section | Measured |
+|---|---|
+| 1. Authoritative | `flags: qr aa`, TTL 60 |
+| 2. Cache | Through the resolver `qr rd ra`, TTL 60 then 57 three seconds later, 0 ms query time |
+| 3. Stale after a change | Resolver kept the old `www` (TTL 60) after the source changed; a 5-second record updated within 6 s |
+| 4. Negative caching | NXDOMAIN kept for 20.4 s after the name was created (SOA negative TTL 20) |
+| 5. NODATA vs NXDOMAIN | AAAA for an A-only name: `NOERROR`, 0 answers; missing name: `NXDOMAIN` |
+| 6. Search path | `ndots:5`: three queries for `www.lab.test`; `ndots:1`: one. With `ndots:1`, `nope.lab.test` (NXDOMAIN) still tried both search domains; `api.partner.test` (SERVFAIL, outside the lab) was asked twice, then the search domains: glibc retries SERVFAIL |
+| 7. Dead first nameserver | Silent: 5.01 s. Address nobody owns on the subnet: 3.07 s (ARP gives up). ICMP refusal: 0.00 s. Silent with `timeout:1`: 1.01 s |
+| 8. Truncation | 2 KB TXT over 512-byte UDP: `tc`; with TCP 53 blocked the big name fails and small names still work |
+
+First-run lessons kept in the script: Unbound answers the special-use `.test` domain itself unless
+configured with `local-zone: "test." nodefault`; and a "dead" nameserver address on the local subnet
+fails in 3 seconds (ARP), not 5, so the 5-second case needs a host that silently drops.
 
 ## Teardown
 

@@ -2,7 +2,7 @@
 
 Entries for Part A, chapters A10 to A17, added as each chapter is written. NET-01 to NET-06 cover A10
 (five more are worked inside [A10](../01-foundations/10-ip-routing-nat.md#interview-section));
-NET-07 to NET-11 cover A11 (six more inside [A11](../01-foundations/11-tcp.md#interview-section)).
+NET-07 to NET-11 cover A11 (six more inside [A11](../01-foundations/11-tcp.md#interview-section)); NET-12 to NET-15 cover A12 (five more inside [A12](../01-foundations/12-udp-dns.md#interview-section)).
 Tags use the format `track · level · topic`.
 
 ---
@@ -348,5 +348,128 @@ libraries, and applications write complete messages.
 **Weak answer and red flags.** "Nagle is always bad," or not knowing what it does.
 
 **Chapter:** [A11](../01-foundations/11-tcp.md#small-writes-nagle-and-delayed-ack).
+
+</details>
+
+---
+
+### NET-12 How would you debug "DNS is slow" in a containerised service?
+
+`SRE, Platform · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** A method that separates the stub, the resolver and the path.
+
+**Strong spoken answer.** First I would measure the shape: a fixed extra delay (5 s, 3 s, 1 s) points at
+timeouts; a general slowdown points at load. Then I would compare `getent ahosts name` inside the
+container with `dig @resolver name`: if `dig` is fast and `getent` is slow, the stub is the problem: the
+search list and `ndots` turning one lookup into several, or a dead first nameserver. A capture on port 53
+shows exactly which names are queried and which go unanswered. If the resolver itself is slow, I check
+its CPU, cache hit ratio and upstream latency, and on Kubernetes nodes the conntrack `insert_failed`
+counter for the parallel A/AAAA race. Fixes range from a trailing dot or lower `ndots`, through
+`timeout:1`, to a node-local caching resolver, and above all connection reuse so lookups are rare.
+
+**Follow-up chain.**
+
+1. *Why might Alpine-based images behave differently?* musl queries all servers in parallel, ignores
+   most options and lacked TCP fallback before 1.2.4.
+2. *What exactly does `ndots:5` cost for an external name?* With three search domains, up to eight
+   queries (four names, A and AAAA) instead of two.
+
+**Weak answer and red flags.** "Add more CoreDNS replicas" as the first step.
+**What a senior answer adds.** Distinguishing stub from resolver with `getent` versus `dig`.
+
+**Chapter:** [A12](../01-foundations/12-udp-dns.md#the-stub-resolver-where-most-of-the-latency-is).
+
+</details>
+
+---
+
+### NET-13 Why does DNS use UDP, and when does it use TCP?
+
+`Network · fundamental · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Protocol trade-offs, and a classic firewall mistake.
+
+**Strong spoken answer.** A typical query and answer each fit in one small packet, so UDP avoids a
+handshake and connection state on servers that answer millions of queries; the client handles loss by
+retrying after a timeout. TCP is used when an answer is too big for the advertised UDP size (the server
+sets the truncation flag and the client retries over TCP), for zone transfers, and for encrypted DNS
+(DoT, and DoH over HTTPS). TCP support is mandatory, so firewalls must allow TCP 53 as well; blocking it
+breaks only the names with large answers, which makes it hard to diagnose.
+
+**Follow-up chain.**
+
+1. *Why ~1232 bytes rather than larger UDP answers?* Larger datagrams are fragmented, and fragments are
+   often dropped or exploited.
+2. *What risk does UDP create?* Spoofed source addresses enable reflection and amplification attacks.
+
+**Weak answer and red flags.** "DNS only uses UDP."
+
+**Chapter:** [A12](../01-foundations/12-udp-dns.md#big-answers-truncation-and-tcp).
+
+</details>
+
+---
+
+### NET-14 What is negative caching, and how has it bitten teams?
+
+`SRE, DevOps · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing that "does not exist" is cached too.
+
+**Strong spoken answer.** Resolvers cache NXDOMAIN and NODATA answers for the zone's negative TTL, the
+smaller of the SOA record's TTL and its minimum field. The usual incident: a deployment creates a DNS
+record and a client looks the name up a moment too early, gets NXDOMAIN, and keeps getting it for the
+negative TTL even though the record now exists; with a large SOA minimum that can be an hour. In my lab a
+20-second negative TTL kept a newly created name invisible for 20.4 seconds. Prevention: create records
+before anything resolves them (make the deploy wait), keep the negative TTL modest, and do not have
+health checks resolve names that do not exist yet.
+
+**Follow-up chain.**
+
+1. *How do you see the negative TTL?* The SOA record in the authority section of the NXDOMAIN answer.
+2. *Can you flush it?* On resolvers you control (`unbound-control flush`, `rndc flushname`); not in
+   anyone else's.
+
+**Weak answer and red flags.** "DNS takes time to propagate."
+
+**Chapter:** [A12](../01-foundations/12-udp-dns.md#caching-ttls-and-why-changes-are-slow).
+
+</details>
+
+---
+
+### NET-15 A domain works from your laptop but returns SERVFAIL from the corporate resolver. Walk me through it.
+
+`Network, Security · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Telling DNSSEC failures from delegation problems.
+
+**Strong spoken answer.** SERVFAIL means the resolver could not produce an answer. Two broad causes:
+it could not reach or understand the authoritative servers (broken delegation, missing glue, servers
+down, a firewall blocking the resolver's queries or TCP fallback), or it is a validating resolver and
+the DNSSEC chain fails while my laptop's resolver does not validate. I would run `dig @corporate name
++cd`: if checking-disabled succeeds, it is DNSSEC (an expired signature or a DS record that no longer
+matches the key). If it still fails, `dig +trace` from the resolver's network shows where the referral
+chain breaks. The owner of the zone fixes DNSSEC; we can only add a temporary negative trust anchor on
+our resolver, with a ticket to remove it.
+
+**Follow-up chain.**
+
+1. *What is a negative trust anchor?* A resolver setting that skips validation for one domain.
+2. *Why is DNSSEC breakage so total?* Validating resolvers refuse to return unverifiable data, so the
+   whole zone disappears for their users.
+
+**Weak answer and red flags.** "Their DNS is down."
+
+**Chapter:** [A12](../01-foundations/12-udp-dns.md#dnssec-in-one-section).
 
 </details>

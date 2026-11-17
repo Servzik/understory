@@ -1,6 +1,6 @@
 # Night before: Foundations (Part A)
 
-Sections are added as each Part A chapter is written. Written so far: A10, A11.
+Sections are added as each Part A chapter is written. Written so far: A10, A11, A12.
 
 ## A10 IP, CIDR, ARP, routing and NAT
 
@@ -52,4 +52,26 @@ doubles per RTT). New connections are slow, reused ones fast. The first closer h
 ```text
 ss -tan state time-wait     ss -tan state close-wait     ss -ltn     ss -tin dst IP
 nstat -az TcpRetransSegs TcpExtListenOverflows
+```
+
+## A12 UDP and DNS in depth
+
+**The 60-second version.** A cached database with no invalidation: stub (resolv.conf, search, ndots) →
+recursive resolver (walks root → TLD → authoritative, caches answers and NXDOMAINs) → authoritative.
+Changes wait for TTLs. UDP means the client retries: glibc 5 s per silent server. Big answers set `tc`
+and need TCP 53. `aa` = from the source; `ra` = resolver. DNSSEC fails as SERVFAIL (`+cd` to check).
+
+| | |
+|---|---|
+| Measured cache | TTL 60 → 57 after 3 s; NXDOMAIN kept 20.4 s (SOA negative TTL 20) |
+| Negative TTL | min(SOA TTL, SOA minimum) |
+| Dead first server (measured) | silent 5.0 s; unowned address on subnet 3.1 s (ARP); refused 0 s; `timeout:1` 1.0 s; no memory between lookups |
+| ndots | `ndots:5` → 3 queries for `www.lab.test`; `ndots:1` → 1; in glibc names that do not resolve walk the list anyway (musl does not) |
+| UDP size | ~1232 bytes (glibc stub: 512 unless `edns0`); `tc` → TCP; allow TCP 53; dropped fragments time out |
+| NODATA vs NXDOMAIN | NOERROR + 0 answers vs name does not exist |
+| musl | all servers in parallel, first reply wins (even NXDOMAIN); TCP fallback from 1.2.4 |
+| Encrypted | DoT 853, DoH 443 |
+
+```text
+dig name   dig @auth name +norecurse   dig +trace name   dig name +cd   getent ahosts name   tcpdump port 53
 ```

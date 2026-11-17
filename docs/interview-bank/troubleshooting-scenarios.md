@@ -56,8 +56,8 @@ deploy-under-load test to prove it. Chapter [B6](../02-life-of-a-request/06-fail
 **Root causes, most likely first.** The parallel A/AAAA conntrack race on older kernels; a dead or
 overloaded upstream; CoreDNS CPU-throttled; packet loss on the path to CoreDNS.
 
-**Fix.** NodeLocal DNSCache (removes DNAT and conntrack from the path); `single-request-reopen` for
-glibc images; reduce query volume with connection reuse and `ndots`; give CoreDNS enough replicas
+**Fix.** NodeLocal DNSCache (removes DNAT and conntrack from the path); `options single-request` for
+glibc images (`single-request-reopen` only softens the race); reduce query volume with connection reuse and `ndots`; give CoreDNS enough replicas
 and CPU. Chapter [B6](../02-life-of-a-request/06-failures-and-timing.md#10-the-five-second-dns-delay).
 
 </details>

@@ -1,6 +1,6 @@
 # Part A: Foundations
 
-Chapters A10 and A11 are written; the rest of this part is in progress. The outline, learning objectives and the questions each
+Chapters A10 to A12 are written; the rest of this part is in progress. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -17,7 +17,7 @@ are in `PROGRESS.md`.
 | A9 | Kernel tuning with sysctl | P0 | planned |
 | A10 | [IP, CIDR, ARP, routing and NAT](10-ip-routing-nat.md) | P0 | written |
 | A11 | [TCP in depth](11-tcp.md) | P0 | written |
-| A12 | UDP and DNS in depth | P0 | planned |
+| A12 | [UDP and DNS in depth](12-udp-dns.md) | P0 | written |
 | A13 | TLS, PKI and mTLS | P0 | planned |
 | A14 | HTTP/1.1, HTTP/2, HTTP/3 and QUIC | P0 | planned |
 | A15 | Load balancing, proxies, CDNs and anycast | P0 | planned |
