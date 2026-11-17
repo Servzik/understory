@@ -208,22 +208,24 @@ run (9 checks):
 | Section | Measured |
 |---|---|
 | 1. Round robin | b1, b2, b3, b1, b2, b3; backend's peer `10.7.1.1`, `X-Forwarded-For: 10.7.0.1` |
-| 2. Slow backend (b3 +300 ms), 600 requests, 20 concurrent | round robin b3=200, p95 0.31 s; least connections b3=7, p95 0.02 s; `random(2)` b3=54 to 81 |
-| 3. Active health check, `inter 1s fall 2 rise 2` | b2 killed: DOWN after 1.3 s, one failed request; restarted: UP after 1.8 s |
+| 2. Slow backend (b3 +300 ms), 600 requests, 20 concurrent | round robin b3=200, p95 0.31 s; least connections b3=7, p95 0.03 s; `random(2)` b3=54 to 81 across five runs, p95 unchanged |
+| 3. Active health check, `inter 1s fall 2 rise 2` | b2 killed: DOWN after 1.1 to 1.7 s. In the window, default config: 11 of 33 requests got 503 after 3.0 s (3 retries to the same server); `option redispatch`: 0 of 23 failed. UP again after 2.1 s |
 | 4. nginx passive checks and retries | Defaults: one request reached the broken server, all 10 GETs 200. Marking off: GETs all 200 (retried), POSTs alternate 200 and 502 |
 | 5. Drain | 12 new requests went 6 to b2, 6 to b3, none to the draining b1 |
 | 6. Hashing, remove 1 of 3 | consistent: 0 of 207 other keys moved; map-based: 101 of 201 |
 | 7. One kept-alive connection | layer 4: b1=60; layer 7: 20/20/20 |
-| 8. PROXY protocol | `PROXY TCP4 10.7.0.1 10.7.0.2 37628 87` |
+| 8. PROXY protocol | `PROXY TCP4 10.7.0.1 10.7.0.2 53014 87` |
 
 First-run lessons kept in the script: a backend started through a shell function cannot be killed by
 `$!` (it is the subshell's PID), so backends are started with `ip netns exec` directly; and nginx's
 default passive check (`max_fails=1`) took the broken server out after one failure, hiding the POST
-behaviour until a second upstream with `max_fails=0` was added. Separately verified: the 44 ms per
+behaviour until a second upstream with `max_fails=0` was added; and the first health-check probe sent
+requests one after another, so a request stuck in HAProxy's 3-second retry blocked the probe and hid
+how many requests the window really affects (now each probe request runs independently). Separately verified: the 44 ms per
 request over one kept-alive layer-4 connection was Nagle and delayed ACK in the toy backend (0.01 s for
 60 requests with `TCP_NODELAY`).
 
-Break it further (predict first): `inter 5s fall 3`; `retries 3` with `option redispatch`; section 2
+Break it further (predict first): `inter 5s fall 3`; `retries 0` on the `:80` backend; section 2
 with 2 concurrent requests; PROXY protocol sent to a backend that does not expect it.
 
 ## Teardown

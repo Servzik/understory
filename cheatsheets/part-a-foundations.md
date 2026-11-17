@@ -137,11 +137,11 @@ Pass the client address with `X-Forwarded-For` (trust from the right) or the PRO
 
 | | |
 |---|---|
-| Slow backend, 600 requests | round robin 200 to it, p95 0.31 s; least connections 7, p95 0.02 s; random(2) 54 to 81 |
-| Health check 1 s × 2 | down after 1.3 s, 1 failed request; up after 1.8 s |
+| Slow backend, 600 requests | round robin 200 to it, p95 0.31 s; least connections 7, p95 0.03 s; random(2) 54 to 81, p95 unchanged |
+| Health check 1 s × 2 | down after 1.1 to 1.7 s; window: 11/33 got 503 after 3 s (retries to same server), 0 with `option redispatch` |
 | nginx defaults | `max_fails=1 fail_timeout=10s`; retries GET, never a sent POST (502) |
 | Hashing, remove 1 of 3 | consistent 0 of 207 others moved; map-based 101 of 201 |
 | Kept-alive connection | L4: 60/0/0; L7: 20/20/20 |
 | PROXY v1 | `PROXY TCP4 src dst sport dport` |
-| CDN | `s-maxage`, `private`, `stale-while-revalidate`, cache key + `Vary`, origin shield |
+| CDN | `s-maxage`, `private` (no shared cache) vs `no-store` (none), `stale-while-revalidate`, cache key + `Vary` (CDN-specific), origin shield |
 | Global | anycast (BGP, fast failover) vs DNS GSLB (per resolver, TTL-bound) |

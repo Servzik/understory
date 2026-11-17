@@ -69,6 +69,17 @@ backend be_rr
   server s1 10.7.1.11:8080 check inter 1s fall 2 rise 2
   server s2 10.7.1.12:8080 check inter 1s fall 2 rise 2
   server s3 10.7.1.13:8080 check inter 1s fall 2 rise 2
+frontend redisp
+  bind 10.7.0.2:88
+  option forwardfor
+  default_backend be_redisp
+backend be_redisp
+  balance roundrobin
+  option redispatch
+  option httpchk GET /health
+  server s1 10.7.1.11:8080 check inter 1s fall 2 rise 2
+  server s2 10.7.1.12:8080 check inter 1s fall 2 rise 2
+  server s3 10.7.1.13:8080 check inter 1s fall 2 rise 2
 frontend slow_rr
   bind 10.7.0.2:81
   option forwardfor
@@ -188,27 +199,39 @@ b3rr=$(grep -o 'b3=[0-9]*' lg.roundrobin | cut -d= -f2); b3lc=$(grep -o 'b3=[0-9
   || bad "expected leastconn to send fewer requests to b3 (rr=$b3rr lc=$b3lc)"
 
 section "3. Active health checks: a backend dies (check every 1 s, 2 failures to mark DOWN)"
+echo "  Independent probes every 50 ms to :80 (default retries 3, no redispatch) and :88 (option redispatch)."
 : > probe
-( for n in $(seq 1 120); do
-    printf '%s %s\n' "$(date +%s.%N)" "$(nsx client curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://10.7.0.2/)"
-    sleep 0.05
-  done > probe ) &
-probe_pid=$!
-sleep 1.5
-kill_t=$(date +%s.%N); kill "${PID[b2:8080]}"
-down_t=""
+for n in $(seq 1 90); do
+  for port in 80 88; do
+    ( printf '%s %s %s\n' "$(date +%s.%N)" $port \
+        "$(nsx client curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 8 http://10.7.0.2:$port/)" >> probe ) &
+  done
+  sleep 0.05
+  [ $n = 30 ] && { date +%s.%N > kill_t; kill "${PID[b2:8080]}"; }
+done &
+probe_loop=$!
+sleep 1.4
+down_t=""; down_r=""
 for n in $(seq 1 100); do
-  [ "$(status_of be_rr s2)" = DOWN ] && { down_t=$(date +%s.%N); break; }
+  [ -z "$down_t" ] && [ "$(status_of be_rr s2)" = DOWN ] && down_t=$(date +%s.%N)
+  [ -z "$down_r" ] && [ "$(status_of be_redisp s2)" = DOWN ] && down_r=$(date +%s.%N)
+  [ -n "$down_t" ] && [ -n "$down_r" ] && break
   sleep 0.1
 done
-wait $probe_pid
-printf '  b2 killed; HAProxy marked it DOWN after %.1f s\n' "$(awk -v a="$kill_t" -v b="$down_t" 'BEGIN{print b-a}')"
-awk -v k="$kill_t" -v d="$down_t" '{ if ($1<k) b="before"; else if ($1<d) b="kill->DOWN"; else b="after DOWN";
-     c[b" "$2]++ } END { for (x in c) print "  " x ": " c[x] }' probe | sort
-nfail=$(awk '$2!=200' probe | wc -l)
-[ -n "$down_t" ] && [ "$nfail" -ge 1 ] \
-  && ok "failures happened only in the window before the health check marked the server DOWN ($nfail requests)" \
-  || bad "expected some failures before DOWN (down_t='$down_t', failures=$nfail)"
+wait $probe_loop; sleep 8.5     # let the last probes finish (they run detached from the loop)
+kill_t=$(cat kill_t)
+for port in 80 88; do
+  [ $port = 80 ] && d=$down_t || d=$down_r
+  printf '  :%s  b2 killed; HAProxy marked it DOWN after %.1f s
+' $port "$(awk -v a="$kill_t" -v b="$d" 'BEGIN{print b-a}')"
+  awk -v p=$port -v k="$kill_t" -v d="$d" '$2==p { if ($1<k) w="1 before kill"; else if ($1<d) w="2 kill->DOWN"; else w="3 after DOWN";
+       n[w]++; if ($3!="200") { e[w]++; if (index(c[w], $3)==0) c[w]=c[w] " " $3 } if ($4>m[w]) m[w]=$4 }
+       END { for (w in n) printf "%s|      %-14s requests %3d  non-200 %2d%s  slowest %.3f s\n", substr(w,1,1), substr(w,3), n[w], e[w]+0, (c[w]==""?"":" (codes" c[w] ")"), m[w] }' probe | sort | cut -d'|' -f2
+done | tee hc
+win80=$(awk '$2==80 && $1>=k && $1<d' k="$kill_t" d="$down_t" probe)
+slow80=$(echo "$win80" | awk '$4>0.9 || $3!="200"' | grep -c .)
+bad88=$(awk '$2==88 && $3!="200"' probe | grep -c .)
+[ -n "$down_t" ] && [ "$slow80" -ge 1 ] && [ "$bad88" = 0 ]   && ok "without redispatch, requests in the detection window hit the dead server ($slow80 slow or failed); with redispatch all succeeded"   || bad "health-check window not as expected (down_t='$down_t', slow80=$slow80, bad88=$bad88)"
 start b2 8080; up_t0=$(date +%s.%N)
 for n in $(seq 1 100); do [ "$(status_of be_rr s2)" = UP ] && break; sleep 0.1; done
 printf '  b2 restarted; back UP after %.1f s (rise 2)\n' "$(awk -v a="$up_t0" -v b="$(date +%s.%N)" 'BEGIN{print b-a}')"

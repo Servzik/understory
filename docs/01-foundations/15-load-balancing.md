@@ -54,9 +54,9 @@ Backend b3 adds 300 ms to every request; b1 and b2 answer in about a millisecond
 time, a new connection each (real output):
 
 ```text
-  roundrobin   per backend: b1=200 b2=200 b3=200  errors: none  p50=0.003s p95=0.306s p99=0.343s  total 3.15s
-  leastconn    per backend: b1=298 b2=295 b3=7  errors: none  p50=0.004s p95=0.023s p99=0.304s  total 1.22s
-  random-2     per backend: b1=266 b2=253 b3=81  errors: none  p50=0.002s p95=0.302s p99=0.306s  total 2.00s
+  roundrobin   per backend: b1=200 b2=200 b3=200  errors: none  p50=0.003s p95=0.305s p99=0.312s  total 3.11s
+  leastconn    per backend: b1=289 b2=304 b3=7  errors: none  p50=0.004s p95=0.026s p99=0.324s  total 1.20s
+  random-2     per backend: b1=288 b2=253 b3=59  errors: none  p50=0.002s p95=0.301s p99=0.304s  total 1.37s
 ```
 
 - **Round robin** gives each server its turn regardless of how it is doing, so a third of all
@@ -66,31 +66,48 @@ time, a new connection each (real output):
   without measuring latency, which is why it (or "least outstanding requests") is the better default
   for request-response traffic with uneven cost.
 - **Random with two choices** ("power of two choices") picks two servers at random and sends to the
-  less loaded one. It got most of the benefit (81 to b3 instead of 200) with no global view, which
-  matters when many balancer instances each see only their own traffic: if they all ran "least
-  connections" on stale data, they would all pick the same idle server at once. Envoy's
-  `LEAST_REQUEST` works this way by default.
-- **Weights** scale any of these for servers of different size; **slow start** ramps a new server's
-  weight up so it is not flooded while its caches are cold.
+  less loaded one. Here it sent b3 54 to 81 requests across five runs instead of 200 and cut the total
+  time, but not the p95 (0.30 s): about a tenth of requests still landed on the slow server, more than
+  the 5% the p95 ignores. With only three servers, two draws cover most of the pool, so this is a weak
+  test of it. Its real advantage is with many balancer instances that each see only their own traffic:
+  if they all ran "least connections" on stale data, they would all pick the same idle server at once.
+  That part is reasoning, not measured here. Envoy's `LEAST_REQUEST` works this way by default
+  (two choices, when weights are equal).
+- **Weights** scale any of these for servers of different size; **slow start** (HAProxy `slowstart`,
+  Envoy's slow-start mode, AWS target-group slow start) ramps a new server's weight up so it is not
+  flooded while its caches are cold.
+- **Outlier detection** ejects a backend whose errors or latency stand out from real traffic, for a
+  growing ejection time (Envoy `outlier_detection`, for example after 5 consecutive 5xx).
 
 ### Noticing a dead backend: active health checks
 
 HAProxy checked `GET /health` every second and needed 2 failures to mark a server down
-(`check inter 1s fall 2 rise 2`). A probe sent a request every 50 ms while b2 was killed:
+(`check inter 1s fall 2 rise 2`). Independent requests every 50 ms went to two frontends with the same
+servers and checks: one with HAProxy's defaults, one with `option redispatch`. Then b2 was killed:
 
 ```text
-  b2 killed; HAProxy marked it DOWN after 1.3 s
-  after DOWN 200: 94
-  before 200: 24
-  kill->DOWN 000: 1
-  kill->DOWN 200: 1
-  b2 restarted; back UP after 1.8 s (rise 2)
+  :80  b2 killed; HAProxy marked it DOWN after 1.7 s
+      before kill    requests  30  non-200  0  slowest 0.003 s
+      kill->DOWN     requests  33  non-200 11 (codes 503)  slowest 3.007 s
+      after DOWN     requests  27  non-200  0  slowest 0.002 s
+  :88  b2 killed; HAProxy marked it DOWN after 1.1 s
+      before kill    requests  30  non-200  0  slowest 0.004 s
+      kill->DOWN     requests  23  non-200  0  slowest 0.002 s
+      after DOWN     requests  37  non-200  0  slowest 0.002 s
+  b2 restarted; back UP after 2.1 s (rise 2)
 ```
 
-Detection takes between `(fall − 1) × inter` and `fall × inter` plus the check timeout, depending on
-where in the cycle the failure lands. In that window the balancer still sends traffic to the dead
-server; here one request failed (curl got no response at all), the others were sent to live servers by
-the rotation. The trade-off is direct: faster checks detect sooner but cost backend load and flap on a
+For a server that crashed (connections refused at once), detection takes between about
+`(fall − 1) × inter` and `fall × inter`, depending on where in the check cycle the crash lands: 1.1 to
+1.7 s here. For a server that hangs, each failed check also waits for its timeout (`timeout check`, or
+`inter` if unset), so the worst case is nearer `fall × (inter + timeout)`; `fastinter` and `downinter`
+change the interval while a server is changing state.
+
+In the window, round robin kept sending b2 its third of the requests: 11 of 33 failed. HAProxy's default
+is 3 connection retries **to the same server**, about a second apart, so each of those requests waited
+3 s and then got a 503. With `option redispatch` the retry went to another server and every request
+succeeded in milliseconds. Retrying on a different server is what turns detection delay into latency
+instead of errors. The trade-off is direct: faster checks detect sooner but cost backend load and flap on a
 single slow response. `rise` stops a recovering server from receiving full traffic after one lucky
 check.
 
@@ -129,8 +146,8 @@ Three behaviours in one table:
    the risk of doing the work twice). This is correct behaviour, and it is why "add retries at the
    load balancer" does not fix errors for writes: the client must retry with an idempotency key.
 
-**Retries multiply load.** If each of three layers retries three times, one user request can become 27
-backend requests exactly when the backends are already failing. Retry at one layer, with a budget (a
+**Retries multiply load.** If each of three layers makes up to three attempts, one user request can
+become 27 backend requests (with three *retries* each, four attempts, it is 64) exactly when the backends are already failing. Retry at one layer, with a budget (a
 cap on retries as a share of requests, as Envoy and gRPC support) and exponential back-off with jitter.
 
 ### Taking a server out gracefully: draining
@@ -141,11 +158,15 @@ cap on retries as a share of requests, as Envoy and gRPC support) and exponentia
 ```
 
 Through HAProxy's runtime API (`set server be_rr/s1 state drain`), s1 stopped receiving new requests
-while keeping the ones in progress. Every deployment needs this step: stop sending new work, let
+while keeping the ones in progress (in HAProxy, a draining server still receives requests pinned to it
+by persistence, and its health checks continue). Every deployment needs this step: stop sending new work, let
 in-flight work finish, then stop the process. In Kubernetes the same idea is the endpoint being marked
 terminating plus the pod's `preStop` delay, with the race between the two described in
 [B6](../02-life-of-a-request/06-failures-and-timing.md#3-graceful-shutdown-and-the-endpoint-removal-race).
-Cloud balancers call it deregistration delay or connection draining.
+Cloud balancers call it deregistration delay or connection draining: an AWS target group waits 300 s
+by default, which must be longer than your longest request but shorter than what your deployment
+tooling will tolerate. In Kubernetes the balancer's health check should follow the pod's *readiness*
+(remove it from endpoints) rather than liveness (restart it), so a pod being drained is not killed early.
 
 ### Hashing: keeping a key on the same server
 
@@ -175,8 +196,8 @@ and scaling harder. Prefer shared state (Redis, the database) unless the localit
 A client sent 60 requests over a single kept-alive connection:
 
 ```text
-  layer 4 (mode tcp):   per backend: b1=60  errors: none  p50=0.044s p95=0.048s p99=0.048s  total 2.61s
-  layer 7 (mode http):  per backend: b1=20 b2=20 b3=20  errors: none  p50=0.001s p95=0.045s p99=0.049s  total 0.88s
+  layer 4 (mode tcp):   per backend: b1=60  errors: none  p50=0.044s p95=0.048s p99=0.048s  total 2.62s
+  layer 7 (mode http):  per backend: b1=20 b2=20 b3=20  errors: none  p50=0.002s p95=0.046s p99=0.049s  total 0.90s
 ```
 
 The layer-4 balancer chose b1 when the connection opened, and all 60 requests followed it. The layer-7
@@ -186,7 +207,7 @@ Kubernetes Service ([A14](14-http.md#how-it-breaks-and-how-to-debug-it)).
 An aside on the 44 ms: it is not a cost of layer 4. The toy backend writes response headers and body
 in two writes, and over one kept-alive connection the second write waited for the client's delayed
 ACK (Nagle's algorithm, [A11](11-tcp.md)). Rerun against the backend with `TCP_NODELAY` set, the same
-60 requests took 0.01 s. Through the layer-7 proxy the median was 1 ms, but the p95 of 45 ms shows
+60 requests took 0.01 s. Through the layer-7 proxy the median was 2 ms, but the p95 of 46 ms shows
 some requests still waited; the lab did not trace which.
 
 ### Who is the client? X-Forwarded-For and the PROXY protocol
@@ -207,15 +228,36 @@ the proxy passes it:
   text) or a binary block (v2) before the client's bytes. Real output from the lab:
 
 ```text
-  backend received first line: PROXY TCP4 10.7.0.1 10.7.0.2 37628 87
+  backend received first line: PROXY TCP4 10.7.0.1 10.7.0.2 53014 87
 ```
 
   Source address, destination address, source port, destination port. Both sides must agree to use it:
   a backend not expecting it sees garbage before the request, and a backend that accepts it from
   anyone lets clients forge their address.
 - **Not proxying at all**: some layer-4 balancers forward packets without terminating TCP and keep the
-  client's address (AWS NLB with client IP preservation, kube-proxy for local traffic, Direct Server
-  Return designs where the backend replies straight to the client).
+  client's address: AWS NLB with client IP preservation; Kubernetes `externalTrafficPolicy: Local` for
+  NodePort and LoadBalancer Services (`Cluster`, the default, rewrites the source address; kube-proxy
+  only programs netfilter DNAT rules and is not itself a proxy); Direct Server Return designs, where
+  the backend replies straight to the client.
+
+### Running the balancers themselves
+
+- **Layer-4 fleets.** Large sites put many layer-4 balancers behind routers that spread packets with
+  ECMP (equal-cost multipath, a hash of the flow's addresses and ports). When a balancer is added or
+  removed, the router's hash changes and flows can land on a balancer that has never seen them. Designs
+  such as Google's Maglev and Meta's Katran use consistent hashing so every balancer picks the same
+  backend for a flow, plus a connection table for flows already in progress, and often encapsulate
+  packets to the backend and let it reply directly to the client (DSR).
+- **Zones.** Cross-zone balancing spreads load evenly but sends traffic between availability zones,
+  which costs latency and, in AWS, money per gigabyte. Options: cross-zone settings on ALB and NLB, and
+  Kubernetes `trafficDistribution: PreferClose` on a Service to keep traffic in the client's zone when
+  there are local endpoints.
+- **Reusing connections to backends.** A layer-7 proxy that opens a new backend connection per request
+  pays a TCP (and maybe TLS) handshake each time and fills backends with `TIME_WAIT`. HAProxy reuses
+  idle backend connections (`http-reuse`, safe by default); nginx needs an upstream `keepalive N` pool
+  plus `proxy_http_version 1.1` and an empty `Connection` header. (The lab's nginx config sets the last
+  two but not `keepalive`, so it does not reuse upstream connections.) The backend's keep-alive timeout
+  must then be longer than the proxy's idle timeout ([A14](14-http.md#idle-connections-and-the-stale-connection-race)).
 
 ### CDNs: a cache and a proxy close to users
 
@@ -224,9 +266,12 @@ TLS near the user (so the TCP and TLS round trips are short), serves the respons
 can, and otherwise fetches from your origin over a warm, long-lived connection. What controls caching:
 
 - `Cache-Control` from the origin: `max-age` for everyone, `s-maxage` for shared caches only,
-  `private` or `no-store` to forbid caching. `stale-while-revalidate` and `stale-if-error` let the CDN
+  `private` to keep it out of shared caches such as the CDN (the browser may still store it),
+  `no-store` to forbid every cache. `stale-while-revalidate` and `stale-if-error` let the CDN
   serve old content while it refreshes, or while the origin is down.
-- The **cache key**: by default host, path and query; `Vary` adds request headers to it. A `Vary` on a
+- The **cache key**: typically host, path and query, but it depends on the CDN and its cache-key
+  policy (some drop query strings by default, some ignore most of `Vary`), so check yours. `Vary` adds
+  request headers to the key. A `Vary` on a
   header with many values (`User-Agent`, a cookie) splits the cache until it is useless.
 - **Purge** for changes that cannot wait for expiry, and versioned file names for static assets so they
   can be cached for a year.
@@ -249,7 +294,7 @@ that has no state for it and is reset, which is why anycast suits short connecti
 **DNS-based global balancing (GSLB)** answers with a different address per user region or per
 health. Its limits come from DNS ([A12](12-udp-dns.md)): the decision is made per *resolver*, not per
 user (a user of a distant public resolver is sent to the wrong region unless the resolver sends EDNS
-Client Subnet), and failover waits for TTLs and for clients that ignore them.
+Client Subnet; Google Public DNS sends it, Cloudflare's 1.1.1.1 deliberately does not), and failover waits for TTLs and for clients that ignore them.
 
 ## Hands-on
 
@@ -262,7 +307,7 @@ Commands to know:
 ```bash
 echo "show stat" | socat stdio unix-connect:/run/haproxy/admin.sock | cut -d, -f1,2,18     # HAProxy status per server
 echo "set server be_app/s1 state drain" | socat stdio unix-connect:/run/haproxy/admin.sock  # drain one server
-curl -s -D - -o /dev/null https://H/ | grep -iE 'x-cache|age|cache-control'                 # is the CDN caching it?
+curl -s -D - -o /dev/null https://H/ | grep -iE '^(x-cache|age|cache-control):'           # is the CDN caching it?
 for i in $(seq 1 20); do curl -s https://H/whoami; done | sort | uniq -c                     # how requests spread
 ss -tni dst <backend>                                                                       # connections per backend
 ```
@@ -273,7 +318,8 @@ Break-it exercises (predict first; details on the [lab page](../labs/networking-
 
 1. Change `inter 1s fall 2` to `inter 5s fall 3` and repeat section 3. How long is the failure window,
    and how many requests fail?
-2. Add `retries 3` and `option redispatch` to HAProxy's defaults and repeat section 3.
+2. Set `retries 0` on the `:80` backend and repeat section 3. What do clients see in the window now,
+   and how fast?
 3. Run section 2 with 2 concurrent requests instead of 20. Does least connections still help?
 4. Send the PROXY-protocol port's traffic to a backend that does not expect it. What does it see?
 
@@ -311,9 +357,10 @@ backend (health state), **what the backend believes** about the client (peer add
 - **Client-side or proxy balancing.** Client libraries (gRPC, service mesh sidecars) remove a hop and
   balance per request, but every client must be configured and updated. Default: a proxy layer unless
   latency or scale demands otherwise.
-- **Anycast or DNS for global traffic.** Anycast: fast failover, per-packet path choice, needs BGP and
+- **Anycast or DNS for global traffic.** Anycast: failover at routing speed, needs BGP and
   your own network or a provider. DNS: works anywhere, but decides per resolver and fails over at TTL
-  speed. Most large platforms use anycast at the edge and DNS behind it.
+  speed. Many large platforms use anycast at the edge (Cloudflare, Google's front ends); others steer
+  users to edges mainly by DNS (Akamai, CloudFront).
 
 ## Production concerns
 
@@ -346,8 +393,8 @@ backend (health state), **what the backend believes** about the client (peer add
 > cost. For uneven request cost, least connections or two random choices beat round robin: in a lab
 > with one server 300 ms slow, round robin sent it a third of the requests and the p95 was 300 ms;
 > least connections sent it 7 of 600. Health checks limit failures to a detection window of about
-> interval times fall count; passive checks and retries cover the window, but only idempotent requests
-> can be retried. Consistent hashing keeps keys in place when servers change; map-based hashing moved
+> interval times fall count; passive checks and retries on a *different* server cover the window, but
+> only idempotent requests can be retried. Consistent hashing keeps keys in place when servers change; map-based hashing moved
 > half the other keys. Through a proxy the client address must be passed on, with X-Forwarded-For or
 > the PROXY protocol, and trusted only from your own proxies. CDNs are caching proxies near users;
 > anycast routes users to sites by BGP.
@@ -364,7 +411,7 @@ backend (health state), **what the backend believes** about the client (peer add
 a slow server keeps getting its share and the slow requests set the tail latency. Least connections
 uses in-flight requests as a free signal: a slow server accumulates them and stops being chosen. In a
 lab with one server 300 ms slow, round robin sent it 200 of 600 requests and p95 was 0.31 s; least
-connections sent it 7 and p95 was 0.02 s. With many independent balancers, two random choices gets most
+connections sent it 7 and p95 was 0.03 s. With many independent balancers, two random choices gets most
 of the benefit without them all piling onto the same idle server.
 
 **Follow-ups.** *When is round robin fine?* Uniform, short requests on identical servers. *What about
@@ -382,8 +429,10 @@ new servers?* Slow start, so a cold server is not flooded.
 
 **Strong answer.** Until the balancer notices, it keeps sending that backend its share: with active
 checks every `inter` seconds and `fall` failures needed, detection takes up to about `inter × fall`
-plus the check timeout. In a lab with 1 s and 2, HAProxy marked the server down after 1.3 s and one
-request failed. Requests in flight on the crashed server fail outright. Passive detection and retries
+(longer for a hung server, whose checks also wait for their timeout). In a lab with 1 s and 2, HAProxy
+marked a crashed server down after 1.1 to 1.7 s, and in that window a third of requests went to it:
+with HAProxy's default retries to the *same* server they waited 3 s and failed with 503, and with
+`option redispatch` they were retried on another server and all succeeded. Requests in flight on the crashed server fail outright. Passive detection and retries
 shrink the impact: nginx marked a failing server out after one failure and retried GETs on another
 server, so clients saw no errors, but POSTs that reached it returned 502.
 
@@ -405,7 +454,7 @@ safely?**
 
 **Strong answer.** The balancer terminates TCP, so the backend's peer is the balancer. At layer 7, the
 balancer adds `X-Forwarded-For`; at layer 4, the PROXY protocol prepends a line with the client address
-(in a lab the backend received `PROXY TCP4 10.7.0.1 10.7.0.2 37628 87`). The safe part: the header is a
+(in a lab the backend received `PROXY TCP4 10.7.0.1 10.7.0.2 53014 87`). The safe part: the header is a
 list and clients can send their own, so the application must only trust entries appended by proxies it
 controls, counting from the right, and only accept the PROXY protocol from the balancer's addresses.
 Otherwise anyone can bypass the rate limiter with one forged header.
@@ -470,8 +519,8 @@ More entries: [interview bank, networking](../interview-bank/networking.md).
 
 | Fact | Value |
 |---|---|
-| Slow backend (300 ms), 600 requests | round robin: b3 got 200, p95 0.31 s; least connections: 7, p95 0.02 s; random(2): 81 |
-| Health check `inter 1s fall 2 rise 2` | down after 1.3 s (one request failed), up after 1.8 s |
+| Slow backend (300 ms), 600 requests | round robin: b3 got 200, p95 0.31 s; least connections: 7, p95 0.03 s; random(2): 54 to 81, p95 unchanged |
+| Health check `inter 1s fall 2 rise 2` | down after 1.1 to 1.7 s; in the window 11 of 33 requests got 503 after 3 s (default retries, same server), 0 with `option redispatch`; up after 2.1 s |
 | nginx passive defaults | `max_fails=1`, `fail_timeout=10s`; retries `error timeout`; no retry of a sent `POST` |
 | Hashing, remove 1 of 3 | consistent: 0 of 207 other keys moved; map-based: 101 of 201 |
 | One kept-alive connection | layer 4: all 60 requests to one backend; layer 7: 20/20/20 |

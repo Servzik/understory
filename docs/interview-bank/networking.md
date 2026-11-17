@@ -752,12 +752,15 @@ QUIC by connection ID.
 
 **Strong spoken answer.** Two ways. Active checks: the balancer probes each backend every `inter`
 seconds and marks it down after `fall` consecutive failures and up after `rise` successes, so a crash
-is noticed after roughly `inter × fall` plus the check timeout. Passive checks: the balancer watches
+is noticed after roughly `inter × fall` (longer for a hung server, whose checks wait for their
+timeout). Passive checks: the balancer watches
 real traffic and ejects a backend after errors, like nginx's `max_fails` or Envoy's outlier detection.
 Until detection, the dead backend keeps receiving its share; requests to it fail unless the balancer
 retries them elsewhere, which is only safe for idempotent requests. In a lab with checks every second
-and `fall 2`, HAProxy marked a killed backend down after 1.3 s and one request failed; nginx retried
-GETs on a healthy server but returned 502 for POSTs it had already sent.
+and `fall 2`, HAProxy marked a killed backend down after 1.1 to 1.7 s; in that window a third of the
+requests went to it and, with the default retries to the same server, failed with 503 after 3 s. With
+`option redispatch` the retries went elsewhere and none failed. nginx retried GETs on a healthy server
+but returned 502 for POSTs it had already sent.
 
 **Follow-up chain.**
 
@@ -785,15 +788,16 @@ GETs on a healthy server but returned 502 for POSTs it had already sent.
 how fast it answers, so a slow backend keeps receiving a full share and its latency becomes the
 service's tail. Least connections (or least outstanding requests) uses in-flight requests as a free
 signal: the slow backend accumulates them and stops being chosen. I measured it with one backend 300 ms
-slow: round robin sent it 200 of 600 requests and p95 was 306 ms; least connections sent it 7 and p95
-was 23 ms. With many balancer instances, two random choices avoids them all piling onto the same
-server and still sent the slow one only 54 to 81. On top, outlier detection ejects a backend whose
+slow: round robin sent it 200 of 600 requests and p95 was 305 ms; least connections sent it 7 and p95
+was 26 ms. With many balancer instances, two random choices avoids them all piling onto the same
+server; in the three-server lab it sent the slow one 54 to 81 and did not improve the p95. On top, outlier detection ejects a backend whose
 error rate or latency stands out.
 
 **Follow-up chain.**
 
 1. *When is round robin right?* Identical servers and uniform, cheap requests.
-2. *What does kube-proxy do?* It picks a backend at random per connection, with no load signal.
+2. *What does kube-proxy do?* In iptables and nftables modes it picks a backend at random per
+   connection, with no load signal; IPVS mode (deprecated) defaults to round robin.
 
 **Weak answer and red flags.** "Add more replicas so the slow one matters less."
 
@@ -817,7 +821,8 @@ changes the answer for most keys; removing one of three servers in a lab moved 1
 lived on the surviving servers, which for a cache is a miss storm on the database. Consistent hashing
 puts servers and keys on a ring, usually with many virtual points per server, and gives each key to the
 next server on the ring, so removing a server moves only that server's keys: 0 of 207 in the same lab.
-Maglev and rendezvous hashing get the same property with better balance. It does not fix hot keys,
+Rendezvous hashing gets the same minimal movement; Maglev trades a little extra movement for
+near-perfect balance. It does not fix hot keys,
 which bounded-load variants address, and it makes servers stateful, so use it when locality is the
 point.
 
