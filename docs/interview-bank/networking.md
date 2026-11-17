@@ -473,3 +473,143 @@ our resolver, with a ticket to remove it.
 **Chapter:** [A12](../01-foundations/12-udp-dns.md#dnssec-in-one-section).
 
 </details>
+
+---
+
+### NET-16 Walk me through what a client checks before it trusts a server certificate.
+
+`SRE, Network, Security · fundamental · TLS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Whether you know validation as separate checks, each with its own
+failure message, rather than "the certificate is valid".
+
+**Strong spoken answer.** First it builds a chain: from the server's certificate, through the
+intermediates the server sent (or that the client already has), to a root in its own trust store.
+Each issuer must match the next certificate's subject, and each certificate above the leaf must be a
+CA within its path-length limit. Then it verifies every signature in the chain. Then the name: the
+hostname must match a Subject Alternative Name entry, and a wildcard covers exactly one label. Then
+dates on every certificate, so the client's clock matters, and the key usage: the leaf must allow
+`serverAuth`. Finally the server proves it owns the key by signing the handshake (CertificateVerify).
+Each check has a different error: "unable to get local issuer certificate" for the chain, "no
+alternative certificate subject name" for the name, "certificate has expired" for dates. I have
+reproduced all three in a lab with a private CA.
+
+**Follow-up chain.**
+
+1. *Does the client check the Common Name?* Browsers and Go never do; some OpenSSL-based clients fall
+   back to it only when there is no DNS SAN. Never rely on it.
+2. *Where does revocation fit?* After the chain; in practice it is soft-fail or list-based, so it is
+   the weakest check.
+3. *Why does the client's clock matter?* A clock far off makes valid certificates "not yet valid" or
+   "expired".
+
+**Weak answer and red flags.** "It checks the certificate is signed by a CA." No name check, no
+chain, no dates.
+
+**Chapter:** [A13](../01-foundations/13-tls-pki.md#what-the-client-checks).
+
+</details>
+
+---
+
+### NET-17 After a certificate renewal, half your API clients fail with "unable to get local issuer certificate", but browsers are fine. What happened?
+
+`SRE, Platform · senior · TLS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The missing-intermediate failure and why browsers hide it.
+
+**Strong spoken answer.** The renewal deployed the leaf certificate without its intermediate, or the
+new certificate comes from a different intermediate than the old chain file. Browsers often still
+succeed: Chrome and Safari fetch the missing one using the issuer URL in the certificate, and Firefox
+ships known public intermediates; curl, Java, Go and Python clients do not, so they cannot build a chain to a root. I would
+confirm with `openssl s_client -connect host:443 -servername host -showcerts`: a single certificate
+in the output, or an intermediate whose subject does not match the leaf's issuer. The fix is to serve
+the full chain, leaf then intermediates, without the root. "Half the clients" fits too: clients that
+already had the intermediate from an earlier connection or their own store succeed.
+
+**Follow-up chain.**
+
+1. *How do you stop it recurring?* A deployment check that verifies the served chain with a client
+   that has only the roots, for example `openssl verify` or a curl from a minimal image.
+2. *Could it be something else?* A private or new CA the clients do not trust gives the same message;
+   compare the chain's root with the client's trust store.
+
+**Weak answer and red flags.** "Tell clients to disable verification." That removes authentication.
+
+**Chapter:** [A13](../01-foundations/13-tls-pki.md#what-the-client-checks).
+
+</details>
+
+---
+
+### NET-18 How do you find out why mutual TLS between two services is failing?
+
+`Platform, SRE · senior · mTLS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Practical mTLS debugging, including the TLS 1.3 timing quirk.
+
+**Strong spoken answer.** I look at both sides, because the server decides and the client only sees
+an alert. On the client, the error often appears on the first read rather than in the handshake: in
+TLS 1.3 the client finishes its handshake before the server has judged its certificate, so curl
+reports error 56 with `alert certificate required` or `alert unknown ca` instead of a handshake
+failure. "Certificate required" means the client sent no certificate: wrong path, wrong key, or a
+library that only sends one when asked for a matching CA. "Unknown CA" means the server could not
+build a chain to a CA it trusts: commonly the client sent its leaf without the intermediate (fix on
+the client, or add the intermediate to the server's client-CA bundle), or the two sides use different
+roots. Then I check expiry and the key usage (`clientAuth`), and finally
+authorisation: the server may accept the certificate but reject the identity in its SAN. Commands:
+`openssl s_client -cert -key -CAfile` from the client host, and the server's handshake logs.
+
+**Follow-up chain.**
+
+1. *Why did adding the intermediate fix it?* The server trusted only the root; without the
+   intermediate it had no path from the leaf to the root.
+2. *How does a mesh hide this?* The sidecar handles certificates; failures show as proxy logs and
+   connection resets, so read the proxy's TLS error counters.
+
+**Weak answer and red flags.** "Turn off mTLS and see if it works." It may confirm the layer but
+tells you nothing about which side is wrong.
+
+**Chapter:** [A13](../01-foundations/13-tls-pki.md#mutual-tls).
+
+</details>
+
+---
+
+### NET-19 Why does TLS 1.3 take one round trip and TLS 1.2 two, and how would you measure it?
+
+`SRE, Network · senior · TLS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Understanding the handshake shape, and measuring honestly.
+
+**Strong spoken answer.** In TLS 1.3 the client guesses the key-exchange group and sends its key
+share in the ClientHello, so after one round trip both sides have the shared secret; the server sends
+its certificate, signature and Finished in the same flight, and the client can send data with its
+Finished. TLS 1.2 used one round trip to agree parameters and exchange the server's certificate and
+key material, and a second for the client's key exchange and both Finished messages. If the server
+does not support the guessed group, a HelloRetryRequest adds a round trip back. On top sits the TCP
+handshake, so a new HTTPS connection over TLS 1.3 costs two round trips before the request. To
+measure, I time from TCP connected to handshake complete in a client library, or read it from a packet
+capture. On a 100 ms path I measured 0.105 s for 1.3 and 0.207 s for 1.2. With curl, remember
+`time_appconnect` includes the TCP handshake, so subtract `time_connect`; and check any tool's timer
+against a capture once: curl 7.87 still reported an extra round trip that the wire did not show.
+
+**Follow-up chain.**
+
+1. *How do you get to zero?* Resumption with 0-RTT early data, only for idempotent requests because it
+   can be replayed; or avoid new connections with reuse.
+2. *What about QUIC?* It combines the transport and TLS 1.3 handshakes, so one round trip in total.
+
+**Weak answer and red flags.** "TLS 1.3 is faster because the ciphers are faster."
+
+**Chapter:** [A13](../01-foundations/13-tls-pki.md#the-handshake-what-each-piece-proves).
+
+</details>

@@ -22,6 +22,7 @@ claim is used. Entries are removed when confirmed and the chapter's "Last verifi
 | V-018 | systemd's default sysctl files set `rp_filter` to 2 (loose). | From the A10 reviewer; the kernel docs only say "some distributions enable it in startup scripts". | A10 |
 | V-019 | `net.ipv4.tcp_syn_linear_timeouts` arrived in Linux 6.5. | The A11 reviewer cites commit ccce324dabfe (May 2023); not checked against a release changelog. The behaviour itself was measured on 6.18. | A11, B2 |
 | V-020 | The second round trip of the warm 200 KB transfer in the A11 lab is TCP pacing spreading the window over the RTT. | Plausible from how Linux paces without an fq qdisc; not measured separately. | A11 |
+| V-023 | Why curl 7.87's `time_appconnect` reported one round trip more than the wire for both TLS 1.2 and 1.3 in the A13 lab. | Re-checked 2026-11-17 with a capture: the client's Finished and request left 1 RTT after the ClientHello, yet curl 7.87 gave `appconnect - connect` = 0.205 s (1.3) and 0.31 s (1.2), once even appconnect > ttfb. curl 8.14.1 with OpenSSL 3.5.7 gave 0.107 s. Probably a curl 7.87 timestamping quirk; not traced to a commit. | A13 |
 | V-021 | Linux's `tcp_slow_start_after_idle` halves cwnd per idle RTO down to the initial window. | From the reviewer and `tcp_cwnd_restart` as remembered; the kernel docs only say the window is timed out. | A11, B2 |
 | V-015 | Current major versions of `actions/checkout` and `anchore/sbom-action`. | Not checked. | `labs/06-supply-chain/ci/release.yaml` |
 

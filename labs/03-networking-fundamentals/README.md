@@ -1,11 +1,11 @@
 # Lab: networking fundamentals with network namespaces
 
-**Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) and part A12
-(`run-a12.sh`, 15 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
-WSL2 kernel 6.18; A10 and A11 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy, A12 in a locally
-built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41). Parts for A13 to A17 are added with those
+**Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) part A12
+(`run-a12.sh`, 15 checks) and part A13 (`run-a13.sh`, 12 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+WSL2 kernel 6.18; A10, A11 and A13 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy and OpenSSL 3.0.8, A12 in a locally
+built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41). Parts for A14 to A17 are added with those
 chapters. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10, A11, A12.
+**Teaches:** A10, A11, A12, A13.
 
 ## Goal
 
@@ -130,6 +130,38 @@ First-run lessons kept in the script: Unbound answers the special-use `.test` do
 configured with `local-zone: "test." nodefault`; and a "dead" nameserver address on the local subnet
 fails in 3 seconds (ARP), not 5, so the 5-second case needs a host that silently drops.
 
+## Part A13: TLS, PKI and mutual TLS
+
+```bash
+bash labs/03-networking-fundamentals/run-a13.sh
+```
+
+Two namespaces, `client` 10.5.0.1 and `server` 10.5.0.2, with 50 ms of `netem` delay each way. The
+script builds a private PKI with `openssl` (root CA, intermediate CA with `pathlen:0`, leaves for
+`shop.lab.test` and `other.lab.test`, an expired `shop.lab.test` dated January 2024 with
+`openssl ca -startdate/-enddate`, and a `clientAuth` certificate for `alice`), then starts small Python
+TLS servers (`tls_server.py`) on ports 8443 to 8447. Results from the tested run (12 checks):
+
+| Section | Measured |
+|---|---|
+| 1. PKI | `openssl verify` builds `shop.lab.test` ← `Lab Intermediate CA` ← `Lab Root CA` |
+| 3. Good case | Server sends two certificates (leaf, intermediate); `Verify return code: 0 (ok)` |
+| 4. Missing intermediate | `curl: (60) SSL certificate problem: unable to get local issuer certificate`; the same server works for a client that already holds the intermediate |
+| 5. Name and date | `no alternative certificate subject name matches target host name 'wrong.lab.test'`; `certificate has expired` |
+| 6. SNI | One port served `shop.lab.test` or `other.lab.test` by SNI, and `shop.lab.test` without SNI |
+| 7. Round trips | TLS 1.3 handshake 0.105 s, TLS 1.2 0.207 s on a 100 ms path, timed in Python's `ssl` from TCP connected to handshake complete |
+| 8. Resumption | Second connection `Reused, TLSv1.3`; the first client stays open 1 s so it receives the post-handshake tickets |
+| 9. mTLS | No certificate: `curl: (56) ... tlsv13 alert certificate required`; leaf only: `tlsv1 alert unknown ca`; leaf plus intermediate: `client_cert_cn=alice` |
+
+First-run lessons kept in the script: OpenSSL 3.0 `req` has no `-extfile`, so extensions come from a
+config section; `openssl s_client` must stay open (`sleep 1 |`) to receive TLS 1.3 tickets; and curl
+7.87's `time_appconnect`, even minus `time_connect`, showed one round trip more than the wire for both
+versions (V-023; curl 8.14 in the A14 lab does not), so the handshake is timed in Python instead.
+
+Break it further (predict first): issue a leaf with `extendedKeyUsage = clientAuth` only and serve it;
+put the root in the server's chain file; issue `*.lab.test` and try `a.lab.test`, `lab.test` and
+`a.b.lab.test`; start the mTLS server with `--max-tls 1.2` and compare where the rejection appears.
+
 ## Teardown
 
 Nothing to do: the container and every namespace in it are removed when the script ends.
@@ -143,3 +175,5 @@ Nothing to do: the container and every namespace in it are removed when the scri
 - How DNAT publishes a private server, and how that relates to a Kubernetes ClusterIP.
 - Why a duplicate IP causes flapping, and why failover needs gratuitous ARP.
 - Why asymmetric return paths break under strict reverse-path filtering.
+- Why a missing intermediate fails in curl but can work in a browser, and why mTLS rejections in
+  TLS 1.3 appear on the client's first read.

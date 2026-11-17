@@ -77,6 +77,7 @@ nav:
       - A10 IP, CIDR, ARP, routing, NAT: 01-foundations/10-ip-routing-nat.md
       - A11 TCP in depth: 01-foundations/11-tcp.md
       - A12 UDP and DNS in depth: 01-foundations/12-udp-dns.md
+      - A13 TLS, PKI and mutual TLS: 01-foundations/13-tls-pki.md
   - B. Life of a Request:
       - 02-life-of-a-request/index.md
       - B1 Client and DNS: 02-life-of-a-request/01-client-and-dns.md

@@ -75,3 +75,31 @@ and need TCP 53. `aa` = from the source; `ra` = resolver. DNSSEC fails as SERVFA
 ```text
 dig name   dig @auth name +norecurse   dig +trace name   dig name +cd   getent ahosts name   tcpdump port 53
 ```
+
+## A13 TLS, PKI and mutual TLS
+
+**The 60-second version.** Ephemeral key exchange gives secret keys and forward secrecy; the
+certificate chain says the key belongs to the name; CertificateVerify proves the server holds the key;
+Finished proves nobody altered the handshake. Clients check chain, signatures, SAN, dates, EKU. Most
+incidents are expiry, missing intermediate, wrong name, untrusted private CA, or a process that never
+reloaded.
+
+| | |
+|---|---|
+| Handshake (measured, 100 ms RTT) | TLS 1.3 0.105 s (1 RTT); TLS 1.2 0.207 s (2 RTT); HelloRetryRequest adds 1 |
+| Chain to serve | leaf + intermediates, not the root |
+| Missing intermediate | curl/Java/Go/Python fail (`unable to get local issuer certificate`); Chrome/Safari fetch it, Firefox preloads public ones |
+| Name | SAN (browsers ignore CN); `*.x.com` matches one label; IPs need an IP SAN |
+| No SNI | default certificate is served |
+| Resumption | 1.3 tickets arrive after the handshake; 0-RTT data is replayable |
+| mTLS rejection in 1.3 | on the client's first read: curl 56, `certificate required` / `unknown ca` |
+| Revocation | soft-fail OCSP, CRLs, browser lists; short lifetimes are the real control |
+| mTLS CA | private: public CAs no longer issue `clientAuth` |
+| curl timing | TLS time = `time_appconnect - time_connect` |
+
+```text
+openssl s_client -connect H:443 -servername H -showcerts </dev/null
+openssl x509 -noout -subject -issuer -dates -ext subjectAltName,extendedKeyUsage -in cert.pem
+openssl verify -CAfile root.pem -untrusted int.pem leaf.pem
+curl --cacert root.pem --cert client-chain.pem --key client.key https://H/
+```
