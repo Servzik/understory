@@ -31,6 +31,7 @@ claim is used. Entries are removed when confirmed and the chapter's "Last verifi
 
 | Claim | How it was confirmed |
 |---|---|
+| The A18 real server's p99 at 87% busy matches M/D/1 queueing (was V-025). | Re-run with the simulation fed the same arrival times: real 48.9 ms, simulated 47.5 ms; other random sequences give 73 to 161 ms, so the earlier gap was sampling variance, not the load generator. |
 | The doubled absolute query in the A12 lab came from glibc retrying a SERVFAIL. | Re-run on 2026-11-17 with answer codes captured: the SERVFAIL name was asked twice, a real NXDOMAIN name once (was V-022). |
 | Kyverno 1.20.0 `--allowInsecureRegistry` does not let the ImageValidatingPolicy verifier fetch signatures from a plain-HTTP registry (it resolves tags but fetches referrer manifests over HTTPS). | Cluster lab run on 2026-11-17; controller log `server gave HTTP response to HTTPS client`. (Was V-010.) |
 | Real admission denial text for ValidatingPolicy and ImageValidatingPolicy. | Captured in the cluster lab on 2026-11-17; quoted in F8. (Was V-013.) |

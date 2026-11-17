@@ -1,13 +1,13 @@
 # Lab: networking fundamentals with network namespaces
 
 **Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) part A12
-(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) part A15 (`run-a15.sh`, 9 checks) part A16 (`run-a16.sh`, 7 checks) and part A17 (`run-a17.sh`, 9 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) part A15 (`run-a15.sh`, 9 checks) part A16 (`run-a16.sh`, 7 checks) part A17 (`run-a17.sh`, 9 checks) and part A18 (`run-a18.sh`, 7 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
 WSL2 kernel 6.18; A10, A11 and A13 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy and OpenSSL 3.0.8, A12 in a locally
 built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41; A14 in a second local Debian 13
 image with nginx 1.26.3, curl 8.14.1 (OpenSSL 3.5.7, nghttp3; HTTP/3 on OpenSSL's QUIC stack, which curl
 labels experimental) and nghttp 1.64; A15 in a third local Debian 13 image with HAProxy 3.0.11 and nginx 1.26.3; A16 in a fourth with
-wireguard-tools, nftables 1.1.3 and conntrack-tools, using the host kernel's WireGuard module; A17 in a fifth with tcpdump 4.99.5 and tshark 4.4.19). Every part from A10 to A17 is here. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10 to A17.
+wireguard-tools, nftables 1.1.3 and conntrack-tools, using the host kernel's WireGuard module; A17 in a fifth with tcpdump 4.99.5 and tshark 4.4.19). Every part from A10 to A18 is here. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
+**Teaches:** A10 to A18.
 
 ## Goal
 
@@ -289,6 +289,36 @@ Break it further (predict first): capture section 6 on the server; download 5 MB
 offloads off; allow TLS 1.2 in nginx and capture a TLS 1.2 handshake; write a filter for TCP packets
 that carry payload.
 
+## Part A18: numbers, queueing and percentiles
+
+```bash
+bash labs/03-networking-fundamentals/run-a18.sh     # about 1 minute; reuses the A15 image (Python)
+```
+
+`a18-numbers.py`. Sections 1 to 6 are discrete-event **simulations** with fixed random seeds (fast and
+repeatable); section 7 runs a real single-worker HTTP server in its own process under open-loop Poisson
+load. Results from the tested run (7 checks):
+
+| Section | Result |
+|---|---|
+| 1. Load vs latency, M/M/1, 10 ms service (simulated) | mean 20.1 / 32.8 / 51.2 / 106.0 / 195.7 ms at 50 / 70 / 80 / 90 / 95% load (theory S/(1−ρ)); p99 149.5 ms at 70%, 947.4 ms at 95% |
+| 2. Pooling at 90% load (simulated) | 1 server p99 485.8 ms; 8 servers p99 72.5 ms |
+| 3. Little's law (simulated) | λ × W = 4.06; counted 4.07 |
+| 4. Percentiles (simulated) | average of 10 hosts' p99s 65 ms; true p99 116 ms |
+| 5. Fan-out (simulated) | 0.9%, 9.8%, 39.5%, 62.9% of requests slow at N = 1, 10, 50, 100 |
+| 6. Coordinated omission (simulated) | closed loop p99 2.0 ms; open loop p99 930 ms (1 s stall) |
+| 7. Real server, 5.11 ms busy per request | 49% busy: p50 6.6, p99 24.0 ms; 87% busy: p50 17.6, p99 48.9 ms. A simulation fed the same arrival times: p99 22.4 and 47.5 ms. Other 2,000-request sequences at 90%: p99 73 to 161 ms |
+
+First-run lessons kept in the script: the first real-server version ran client and server in one
+Python process (sharing the GIL) and estimated the service time from the client side, so "90% load"
+was really about 70%; the server now runs in its own process and reports its own busy time. A
+reviewer then showed that comparing with a simulation of *different* random arrivals was misleading: a
+p99 from 2,000 requests near saturation varies two-fold between sequences, so the lab now simulates
+the same arrival times (V-025, closed).
+
+Break it further: a bimodal service time in section 1; hedging in section 5; a 10-connection closed
+loop in section 6; 95% load in section 7.
+
 ## Teardown
 
 Nothing to do: the container and every namespace in it are removed when the script ends.
@@ -312,3 +342,5 @@ Nothing to do: the container and every namespace in it are removed when the scri
   firewall rule does not cut an established connection.
 - Why the same handshake looks 40 ms long at the client and 39 microseconds at the server, and why
   a receiver's capture under-counts retransmissions.
+- Why latency explodes near full utilisation, why percentiles cannot be averaged, and why a
+  closed-loop load test hides stalls.

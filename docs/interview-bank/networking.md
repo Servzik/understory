@@ -1113,3 +1113,122 @@ wire.
 **Chapter:** [A17](../01-foundations/17-packet-capture.md#captures-do-not-show-the-packets-on-the-wire).
 
 </details>
+
+---
+
+### NET-36 What is Little's law, and how do you use it in capacity planning?
+
+`SRE, Platform · fundamental · capacity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Turning a rate and a latency into resource needs.
+
+**Strong spoken answer.** The average number of requests inside a system equals the arrival rate
+times the average time each spends inside: L = λW. It holds for any stable system, whatever the
+distributions; in a simulation, λ × W came to 4.06 and the directly counted average to 4.07. I use it to
+size anything that holds a request: threads, connections, pool slots, queue lengths. 2,000 requests per
+second at 50 ms is 100 in flight. Its sharpest consequence is during incidents: if a dependency slows
+from 50 to 500 ms at the same traffic, ten times as many requests are in flight, which is why a slow
+database shows up as an exhausted thread pool in the web tier.
+
+**Follow-up chain.**
+
+1. *Average or peak?* Size for peak rate and a high-percentile latency, with margin.
+2. *How does it apply to a queue?* 1,000 messages drained at 100 per second wait 10 s.
+
+**Weak answer and red flags.** "It says queues are bad."
+
+**Chapter:** [A18](../01-foundations/18-numbers.md#littles-law).
+
+</details>
+
+---
+
+### NET-37 Why should a service not run at 90% utilisation?
+
+`SRE, Platform · senior · capacity, queueing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The non-linear queueing curve.
+
+**Strong spoken answer.** Waiting time grows like 1 / (1 − utilisation): for a simple queue, mean
+latency is twice the service time at 50% load, ten times at 90% and twenty times at 95%, and the tail
+grows with it. In a simulation with 10 ms of work per request, p99 went from 150 ms at 70% to 500 ms at
+90% and 950 ms at 95%; on a real single-worker server, going from 49% to 87% busy multiplied p50 by 2.7
+and p99 by 2, matching a simulation fed the same arrivals. Near the knee, a small traffic increase or one failed replica produces a large latency
+increase. So I plan for 50 to 70% at peak for latency-sensitive services; larger pools can run hotter,
+because a request waits only when every worker is busy.
+
+**Follow-up chain.**
+
+1. *Does it apply to batch jobs?* Less: queueing is acceptable when nobody waits interactively.
+2. *Why does pool size matter?* At 90% load, 8 pooled servers had a p99 of 73 ms against 486 ms for one:
+   a waiting request waits only for the first of eight to free up.
+
+**Weak answer and red flags.** "Because CPU at 100% crashes the server."
+
+**Chapter:** [A18](../01-foundations/18-numbers.md#utilisation-and-latency).
+
+</details>
+
+---
+
+### NET-38 What is coordinated omission?
+
+`SRE, Performance · senior · load testing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Whether you can trust a load test's percentiles.
+
+**Strong spoken answer.** A closed-loop load generator sends the next request only after the previous
+one returns. When the server stalls, the generator stops sending, so the stall is recorded once instead
+of for every request real users would have sent during it, and the percentiles look healthy. In a
+simulation with a one-second stall in a 10-second test, the closed-loop tool reported p99 of 2 ms and an
+open-loop schedule, measuring from each request's intended send time, reported 930 ms. The fix is an
+open-model, constant-arrival-rate tool (k6 arrival-rate executors, Vegeta, Gatling open injection) that
+keeps up (watch k6's `dropped_iterations`), or wrk2, which also measures from the intended send time;
+and suspicion of any test whose throughput dropped while latency stayed flat.
+
+**Follow-up chain.**
+
+1. *Do more connections fix a closed-loop tool?* They reduce the effect but do not remove it.
+2. *Where else does it appear?* Monitoring that measures from when work started rather than when the
+   request arrived.
+
+**Weak answer and red flags.** "When two load generators send at the same time."
+
+**Chapter:** [A18](../01-foundations/18-numbers.md#coordinated-omission-load-tests-that-hide-stalls).
+
+</details>
+
+---
+
+### NET-39 A request fans out to 100 backends. Each is slow 1% of the time. What does the user see?
+
+`SRE, Platform · staff · tail latency`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Tail at scale and the responses to it.
+
+**Strong spoken answer.** If the request waits for all of them, it is slow whenever any one is slow:
+1 − 0.99^100, about 63% of requests; a simulation gave 62.9%. The backends' p99 becomes the user's
+median. Responses: reduce fan-out; set per-call deadlines and return partial results; hedge idempotent
+requests (send a second copy to another replica after about the p95, costing a few percent of extra
+load);
+propagate deadlines so backends stop work nobody waits for; and remove sources of variance such as GC
+pauses, noisy neighbours and hot partitions. Then measure the user-facing latency, not each service's.
+
+**Follow-up chain.**
+
+1. *When is hedging harmful?* Under overload; disable it when the system is busy.
+2. *Sequential calls?* Latencies add, and the tail adds too.
+
+**Weak answer and red flags.** "Each backend's p99 is fine, so the page is fine."
+
+**Chapter:** [A18](../01-foundations/18-numbers.md#tail-latency-at-scale-fan-out).
+
+</details>

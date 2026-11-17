@@ -1,6 +1,6 @@
 # Part A: Foundations
 
-Chapters A10 to A17 are written; the rest of this part is in progress. The outline, learning objectives and the questions each
+Chapters A10 to A18 (the networking half of Part A) are written; the rest of this part is in progress. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -23,4 +23,4 @@ are in `PROGRESS.md`.
 | A15 | [Load balancing, proxies, CDNs and anycast](15-load-balancing.md) | P0 | written |
 | A16 | [VPNs and firewalls](16-vpn-firewalls.md) | P0 | written |
 | A17 | [Packet capture with tcpdump and Wireshark](17-packet-capture.md) | P0 | written |
-| A18 | Numbers: capacity maths, latency, queueing, percentiles | P0 | planned |
+| A18 | [Numbers: capacity maths, latency, queueing, percentiles](18-numbers.md) | P0 | written |

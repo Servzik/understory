@@ -3,11 +3,12 @@
 **Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** A18 (numbers). `a18-numbers.py` + `run-a18.sh` pass 7/7 and
-`docs/01-foundations/18-numbers.md` is drafted around the output. Remaining: wire it (nav, index, lab
-README, LABS, VERIFY V-025 for the real-vs-simulated tail at 87% load), bank entries, flashcards, cheat
-sheet, sceptical review, fix, commit. Part A networking (A10 to A18) is then complete; next is Part A
-Linux (A1 to A9).
+**Next exact step:** Part A Linux. A1 (processes, threads and signals): lab
+`labs/01-linux-internals/run-a1.sh` + `a1-processes.sh` + `linux.Dockerfile` passes 8/8 (6 inside one
+container, 2 measuring `docker stop -t 10` and zombie reaping with different PID 1 programs). Next:
+write `docs/01-foundations/01-processes-signals.md` around `$TEMP/a1-run.txt`, add V-026 (plain
+`docker stop` on Docker 29.9.3 killed after 3.5 s, not the documented 10 s), create
+`docs/interview-bank/linux.md`, wire, review, flashcards, commit. Then A2 to A9.
 
 ## Done
 
@@ -22,6 +23,7 @@ Linux (A1 to A9).
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | A18 Numbers: capacity, queueing, percentiles | Chapter, lab **tested** (7/7; six seeded simulations plus a real single-worker HTTP server), 4 bank entries + 5 in chapter, 22 flashcards, cheat sheet section. Real server matched an M/D/1 simulation of the same arrivals (p99 48.9 vs 47.5 ms); other sequences of 2,000 requests gave 73 to 161 ms. Reviewer findings (15) applied: M/M/1 percentiles scale together, pooling mechanism, Kingman, overload and load shedding, series availability wording, open-model load tools. Part A networking (A10 to A18) complete |
 | 3 | A17 Packet capture with tcpdump and Wireshark | Chapter, lab **tested** (9/9; tcpdump 4.99.5, tshark 4.4.19), 4 bank entries + 5 in chapter, 16 flashcards, cheat sheet section. Measured: handshake 40.5 ms at the client vs 0.039 ms at the server; TLS 1.3 shows only SNI and ALPN; SSLKEYLOGFILE decryption of HTTP/2; server TSO/GSO gives 113 packets of up to 34,752 bytes per MB (727 x 1,448 with offloads off); a receiver's capture labelled 17 + 3 of the sender's 32 retransmissions. Reviewer findings (17) applied |
 | 3 | A16 VPNs and firewalls | Chapter, lab **tested** (7/7; WireGuard from the host kernel, nftables 1.1.3, conntrack), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Measured: WireGuard handshake 148 + 92 bytes, 128-byte data packets, outer packets without DF; PMTUD black hole on a routed path (0 bytes in 5 s) fixed by MSS clamping; drop 3.0 s vs reject 0.02 s; an open connection survived deletion of its allow rule. Reviewer findings (20) applied: a missing AllowedIPs range breaks both directions, `accept` ends only its own base chain, IPv6 and Docker traps |
 | 3 | A15 Load balancing, proxies, CDNs and anycast | Chapter, lab **tested** (9/9; HAProxy 3.0.11 and nginx in a local Debian image), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Reviewer findings (14 + 5 missing topics) applied; the health-check probe was redesigned after the reviewer showed the first one was serial: in the detection window 11 of 33 requests got 503 after 3 s with default retries, 0 with `option redispatch` |
@@ -31,16 +33,15 @@ Linux (A1 to A9).
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 19 pages (A10 to A17, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 114 | 600+ |
+| Chapters written | 20 pages (A10 to A18, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 123 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 263 | about 1,500 |
+| Flashcards | 285 | about 1,500 |
 | Labs tested | 3 lab folders (networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
-Part A networking (A13 TLS, A14 HTTP, A15 load balancing, A16 VPN and firewalls, A17 packet capture,
-A18 numbers), then Part A Linux (A1 to A9), then Part C Kubernetes (P0 chapters), then E, G, D, K, M,
+Part A Linux (A1 to A9), then Part C Kubernetes (P0 chapters), then E, G, D, K, M,
 N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 
 ## Lessons that apply to every later chapter

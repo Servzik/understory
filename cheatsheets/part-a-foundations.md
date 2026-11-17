@@ -187,3 +187,22 @@ shows only the ClientHello; decrypt your own clients with `SSLKEYLOGFILE`.
 tcpdump -i any -nn -s 96 -w f.pcap 'host H and port P'    tshark -r f.pcap -q -z expert    -o tls.keylog_file:keys.log
 tcpdump -nn 'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn'   # new connections
 ```
+
+## A18 Numbers: capacity, queueing, percentiles
+
+**The 60-second version.** In flight = rate × latency. Latency ∝ 1 / (1 − utilisation): plan 50 to 70%
+at peak. Percentiles do not average; aggregate histograms. Fan-out turns a backend's p99 into the user's
+median. Closed-loop load tests hide stalls. Serial availability multiplies.
+
+| | |
+|---|---|
+| Little's law | L = λW (simulated 4.06 vs 4.07) |
+| M/M/1 (simulated, S = 10 ms) | mean 20 / 33 / 51 / 106 / 196 ms at 50 / 70 / 80 / 90 / 95%; p99 150 → 947 ms from 70 to 95% |
+| Real server (5 ms work) | 49% busy p99 24.0 ms; 87% busy p99 48.9 ms (same-arrival simulation 47.5; other runs 73 to 161) |
+| Pooling at 90% | 1 server p99 486 ms; 8 servers 73 ms |
+| Percentiles | averaged 65 ms vs true 116 ms |
+| Fan-out | 1 − 0.99^N: 10% / 39% / 63% at 10 / 50 / 100 |
+| Coordinated omission | closed loop p99 2 ms vs open loop 930 ms |
+| Availability | 99.9% = 43.2 min / 30 d; series multiply (independent failures) |
+| Kingman | wait ≈ S · ρ/(1−ρ) · (ca² + cs²)/2 |
+| Conversions | 1M/day ≈ 12/s; 1 Gbit/s ≈ 125 MB/s |
