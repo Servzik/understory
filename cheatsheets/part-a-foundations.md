@@ -246,3 +246,24 @@ host-wide and slow. Prefer throttling counters and PSI.
 ```text
 cat /sys/fs/cgroup/{cpu.max,cpu.weight,cpu.stat,cpu.pressure}    vmstat 1    pidstat -w 1    mpstat -P ALL 1
 ```
+
+## A3 Memory
+
+**The 60-second version.** Pages are allocated on first touch (overcommit). Page cache is reclaimable
+and counts against limits; anonymous memory over `memory.max` gets the OOM killer (137, `OOMKilled`).
+Victim = largest badness + `oom_score_adj`. RSS double-counts shared pages; use PSS and working set.
+`free` in a container shows the host.
+
+| | |
+|---|---|
+| Overcommit (measured) | 1 GiB mapped: RSS 9 MB; touched: 1 GiB, one minor fault per page |
+| Faults | first disk read: 1 major, 15 ms (readahead); second 1 ms |
+| RSS vs PSS | shared 100 MiB file: 110 MB vs 55 MB |
+| Cache under limit | 512 MiB read under 128 MiB: about 700 `max` events, no OOM |
+| OOM | anonymous over `memory.max` → 137, `OOMKilled` |
+| Victim | memory + `oom_score_adj` × limit / 1000; adj 1000 flipped the victim |
+| Read in containers | `memory.max`, `memory.current`, `memory.stat`, `memory.events`, `memory.pressure` |
+
+```text
+cat /sys/fs/cgroup/memory.{max,current,events}    grep -E 'Rss|Pss' /proc/PID/smaps_rollup    dmesg | grep -i 'out of memory'
+```

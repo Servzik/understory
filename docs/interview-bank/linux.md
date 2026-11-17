@@ -211,3 +211,92 @@ the machine is idle. Kubernetes maps requests to weights and limits to `cpu.max`
 **Chapter:** [A2](../01-foundations/02-cpu-scheduling.md#the-scheduler-and-weights).
 
 </details>
+
+---
+
+### LIN-08 Why does a container get OOM-killed while the node has free memory?
+
+`Platform, SRE · fundamental · memory, cgroups`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** cgroup limits versus machine memory.
+
+**Strong spoken answer.** The OOM decision is made per cgroup. When a container's memory reaches its
+`memory.max`, the kernel first reclaims what it can, mostly page cache; if the rest is anonymous memory
+that cannot be reclaimed (and there is no swap), the OOM killer kills a process in that cgroup. The
+node's free memory does not matter. In a lab, a container limited to 128 MiB allocating 512 MiB of
+anonymous memory exited with 137 and `OOMKilled: true` on a machine with 15 GiB. The same container could
+read 512 MiB of files without any OOM, because page cache is reclaimable. I would confirm with the pod
+status and `memory.events`, then size the limit from peak working set and configure the runtime (JVM
+heap, Go `GOMEMLIMIT`) from it.
+
+**Follow-up chain.**
+
+1. *How is that different from eviction?* Eviction is the kubelet acting on node pressure; the pod shows
+   `Evicted`.
+2. *Why did the dashboard show 60%?* Sampling hides spikes; and usage includes cache, working set does not.
+
+**Weak answer and red flags.** "The node ran out of memory."
+
+**Chapter:** [A3](../01-foundations/03-memory.md#the-oom-killer).
+
+</details>
+
+---
+
+### LIN-09 What is the difference between VSZ, RSS, PSS and working set?
+
+`SRE · senior · memory`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Which number answers which question.
+
+**Strong spoken answer.** VSZ is the virtual address space a process has reserved; it costs nothing until
+pages are touched, so in a lab a 1 GiB reservation had 9 MB of RSS. RSS is the pages currently in RAM
+for the process, including shared ones, so summing RSS over processes double-counts: two processes
+reading the same 100 MiB file each showed about 110 MB RSS but 55 MB PSS. PSS divides shared pages
+among their users and adds up correctly. Working set is the Kubernetes and cAdvisor figure: cgroup usage
+minus inactive file cache, an estimate of what cannot easily be reclaimed; the kubelet's eviction and
+`kubectl top` use it. For limits and alerts I use working set; for per-process accounting, PSS.
+
+**Follow-up chain.**
+
+1. *What is USS?* Pages private to the process: what killing it would free.
+2. *Why is cgroup usage near the limit not alarming?* It includes reclaimable page cache.
+
+**Weak answer and red flags.** "RSS is how much memory the process uses."
+
+**Chapter:** [A3](../01-foundations/03-memory.md#rss-pss-and-shared-memory).
+
+</details>
+
+---
+
+### LIN-10 How does the OOM killer choose which process to kill?
+
+`SRE, Platform · senior · memory`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Badness, `oom_score_adj`, and how Kubernetes uses them.
+
+**Strong spoken answer.** Among the processes in the cgroup that hit its limit, or the whole machine for
+a global OOM, the kernel computes a badness from each process's memory (resident pages, swap and page
+tables) plus `oom_score_adj` (−1000 to 1000) scaled so that 1000 is worth the whole limit, and kills the
+highest; −1000 exempts a process. In a lab with a 140 MiB and a 100 MiB process under a 300 MiB limit, the larger one died; with
+`oom_score_adj` 1000 on the smaller, it died instead and freed enough. Kubernetes sets the adjustment by
+QoS class (BestEffort 1000, Guaranteed −997), so BestEffort pods die first under node pressure, and since
+1.28 kills all processes of a container together with `memory.oom.group` on cgroup v2.
+
+**Follow-up chain.**
+
+1. *Where do you see the decision?* The kernel log's OOM report, and `oom_kill` in `memory.events`.
+2. *Can you protect a critical host daemon?* A negative `oom_score_adj`, down to −1000.
+
+**Weak answer and red flags.** "It kills the process that allocated last."
+
+**Chapter:** [A3](../01-foundations/03-memory.md#the-oom-killer).
+
+</details>

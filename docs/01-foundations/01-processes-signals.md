@@ -259,7 +259,7 @@ Break-it exercises (predict first; details on the [lab page](../labs/linux-inter
 | Thousands of `<defunct>` processes | Parent never calls `wait()`; or PID 1 does not reap orphans | `ps -eo ppid,stat` shows who the parent is | Fix the parent; tini as PID 1; restart the parent to hand zombies to PID 1 |
 | "fork: Resource temporarily unavailable" | PID limit reached (`pids.max`, `ulimit -u`, `pid_max`), often zombies or thread leaks | `cat /sys/fs/cgroup/pids.current` vs `pids.max` | Reap zombies, fix thread leaks, raise the limit |
 | Process cannot be killed | In `D` state (stuck in the kernel), or it is a zombie | `ps -o stat,wchan` | Fix the underlying I/O (storage, NFS); for zombies, the parent |
-| Exit code 137 | SIGKILL: grace period ended, or OOM killer | `kubectl describe pod` shows `OOMKilled` or not | Handle SIGTERM faster, or fix memory ([A3](index.md)) |
+| Exit code 137 | SIGKILL: grace period ended, or OOM killer | `kubectl describe pod` shows `OOMKilled` or not | Handle SIGTERM faster, or fix memory ([A3](03-memory.md)) |
 | Exit code 143 | Died of SIGTERM's default action | Normal for apps without handlers | Add a handler if draining matters |
 | Children keep running after you kill a script | Only the script's PID was signalled | Children re-parented to PID 1 | Signal the process group; `exec` the final command |
 

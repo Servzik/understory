@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) and part A2 (`run-a2.sh`, 5 checks) ran end to end on 2026-11-17 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) and part A3 (`run-a3.sh`, 7 checks) ran end to end on 2026-11-17 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, Python 3.13.5 and gcc 14.2). Parts for A3 to A9 are added with those chapters.
+strace 6.13, tini 0.19.0, Python 3.13.5 and gcc 14.2). Parts for A4 to A9 are added with those chapters.
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1, A2.
+**Teaches:** A1, A2, A3.
 
 ## Prerequisites
 
@@ -66,6 +66,34 @@ leave the load elevated.
 Break it further: `--cpus 2`, and a 10 ms quota period; zero burners at `--cpus 1`; the weight test on
 two different CPUs; eight `vfork()` parents in `D` state and the load average.
 
+## Part A3: virtual memory, page cache and the OOM killer
+
+```bash
+bash labs/01-linux-internals/run-a3.sh
+```
+
+Containers with memory limits run `mem_tools.py`; test files are written with `dd` to a tmpfs or a
+throwaway Docker volume (removed by the script). Results:
+
+| Section | Measured |
+|---|---|
+| 1. Overcommit | 1 GiB private anonymous mapping: RSS 9 MB; touched: RSS 1 GiB, one minor fault per 4 KiB page (THP `madvise`) |
+| 2. Faults | tmpfs (eviction does not apply): no major faults. Disk-backed volume, first read after eviction: 1 major fault but 15.3 ms (readahead); second read: 0 major, 1.0 ms |
+| 3. RSS vs PSS | two processes reading one 100 MiB file: RSS about 110 MB each, PSS about 55 MB |
+| 4. Page cache under a limit | 512 MiB read under `memory.max` 128 MiB: cache 114 MiB, 702 `max` events, about 130,000 pages scanned and reclaimed, no OOM |
+| 5. OOM | 512 MiB of anonymous memory under 128 MiB: exit 137, `OOMKilled=true` |
+| 6. Victim | 300 MiB limit, 140 + 100 MiB held, 110 MiB more requested: the 140 MiB process died; with `oom_score_adj` 1000 on the 100 MiB one, it died instead |
+| 7. `free` | 15,841 MiB total (the VM) in a container limited to 128 MiB |
+
+First-run lessons kept in the script: a file just written has dirty pages that `POSIX_FADV_DONTNEED`
+cannot drop, so it is `fsync`ed first; a tmpfs file never produces major faults, so the disk-backed case
+uses a volume; Python's `mmap.mmap(-1, n)` is a *shared* mapping by default, so the overcommit test
+passes `MAP_PRIVATE`; and the victim test needs sizes where one kill frees enough, or the killer takes a second
+process too.
+
+Break it further: tmpfs writes over the limit; the OOM test with swap allowed; `oom_score_adj` −1000 on
+the largest process; strict overcommit on a VM.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -78,3 +106,5 @@ Nothing to do: every container is started with `--rm` or removed by the script.
 - How threads and processes differ in `clone()`, and why threads count against PID limits.
 - Why a CPU limit stalls a multi-threaded process inside each 100 ms period, how weights split a
   contended CPU, and why load average inside a container is the host's.
+- Why reserving memory is not using it, why page cache does not cause OOM kills, and how the OOM
+  killer picks its victim.
