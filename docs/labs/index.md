@@ -1,0 +1,28 @@
+# Labs
+
+Lab scripts and manifests live in the `labs/` folder at the repository root, one folder per lab.
+The pages in this section show each lab's instructions; the same text is the `README.md` inside the
+lab folder.
+
+## Before you start
+
+- Cluster labs need Docker and `kind` on Linux, macOS or WSL2. Scripts are bash.
+- Labs marked "static" need no container runtime and run on any OS.
+- `LABS.md` at the repository root records, for every lab, whether it was actually run, on which date
+  and with which tool versions. Treat a lab marked **untested** as a careful draft: commands were
+  checked against documentation and `--help`, but nobody has watched them succeed end to end.
+
+## Every lab has
+
+Goal, prerequisites, a setup script, numbered steps with expected output, verification commands,
+"break it" exercises (inject a fault, diagnose it, fix it), teardown, and a "what you should now be
+able to explain" list.
+
+## Available labs
+
+| Lab | Needs | Page |
+|---|---|---|
+| Life of a request: trace one request hop by hop | Docker, kind | [Lab page](life-of-a-request.md) |
+| Supply chain: Checkov, Kyverno, Syft, Grype, Cosign, signed-image admission | Static part: nothing. Cluster part: Docker, kind | [Lab page](supply-chain.md) |
+
+The full list of planned labs is in `CONTENT_PLAN.md`.

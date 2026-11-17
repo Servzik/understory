@@ -1,0 +1,37 @@
+<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
+
+# Part C: Containers and Kubernetes
+
+This part is planned but not written yet. The outline, learning objectives and the questions each
+chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
+are in `PROGRESS.md`.
+
+| Id | Chapter | Priority | Status |
+|---|---|---|---|
+| C1 | Container images: OCI spec, layers, overlayfs | P0 | planned |
+| C2 | Runtimes: runc, containerd, CRI, rootless | P0 | planned |
+| C3 | Image builds, distroless and hardening | P1 | planned |
+| C4 | API server: request path, admission, watch | P0 | planned |
+| C5 | etcd: Raft, MVCC, compaction, backup | P0 | planned |
+| C6 | Scheduler | P0 | planned |
+| C7 | Controllers and the reconcile loop | P0 | planned |
+| C8 | Kubelet, pod lifecycle, probes, graceful shutdown | P0 | planned |
+| C9 | Requests, limits, QoS, throttling and OOM | P0 | planned |
+| C10 | Workloads and rollouts | P0 | planned |
+| C11 | Cluster networking and CNI models | P0 | planned |
+| C12 | Services, kube-proxy and eBPF dataplanes | P0 | planned |
+| C13 | Cluster DNS and CoreDNS | P0 | planned |
+| C14 | Ingress and Gateway API | P0 | planned |
+| C15 | NetworkPolicy | P1 | planned |
+| C16 | Service mesh: Istio (sidecar and ambient), Linkerd | P1 | planned |
+| C17 | Multi-cluster networking | P2 | planned |
+| C18 | Storage: CSI, PV/PVC, topology, snapshots | P0 | planned |
+| C19 | RBAC, ServiceAccounts and workload identity | P0 | planned |
+| C20 | Pod security and secrets | P0 | planned |
+| C21 | Extensibility: CRDs, operators, webhooks, admission policy | P1 | planned |
+| C22 | Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter | P1 | planned |
+| C23 | Cluster operations: upgrades and node lifecycle | P0 | planned |
+| C24 | Multi-tenancy and cost | P1 | planned |
+| C25 | Scale limits and large clusters | P1 | planned |
+| C26 | Disaster recovery for clusters | P0 | planned |
+| C27 | Troubleshooting playbook | P0 | planned |

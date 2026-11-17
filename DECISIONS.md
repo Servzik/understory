@@ -1,0 +1,78 @@
+# Decisions
+
+Choices made while building the handbook, with the reason, so they can be challenged or reversed.
+
+## D-001 Repository location
+The handbook lives at `D:\devops-handbook`. The session was started in `D:\`, which is not an empty folder,
+so a dedicated directory was created rather than writing into the drive root.
+
+## D-002 Site generator: MkDocs + Material, pinned
+MkDocs 1.6.1 with mkdocs-material 9.8.1, pinned in `requirements.txt`. It is what the brief asked for,
+needs no custom JavaScript, and the content stays plain Markdown. If Material stops receiving updates,
+the content is portable to any other Markdown site generator because no Material-only syntax is used
+apart from admonitions and Mermaid fences.
+
+Mermaid diagrams are rendered in the browser by the theme, which loads `mermaid.js` from a CDN.
+Offline, diagrams show as code blocks; the text around every diagram is written so the page still makes sense.
+
+## D-003 Collapsible answers use `<details markdown="1">`
+Self-check answers and interview answers sit in `<details markdown="1"><summary>...</summary>` blocks.
+The `markdown="1"` attribute makes Python-Markdown render the Markdown inside; GitHub and editors ignore
+the attribute and render the block normally. This keeps one source readable in both places.
+
+## D-004 The authoring machine cannot run containers
+Phase 0 found: Windows 11 Home, no administrator rights in the session, WSL not installed, Docker not installed.
+Enabling WSL2 and installing Docker Desktop needs elevation, a Windows feature change and a reboot, which is
+a system change this session should not make on its own.
+
+Consequences:
+
+- Every lab that needs a cluster is written carefully and marked **untested** in `LABS.md`.
+- Everything that can be run without a container runtime **is** run, and its real output is captured:
+  Checkov, the Kyverno CLI (`kyverno apply`, `kyverno test`), Syft and Grype against images pulled straight
+  from a registry, Cosign against a local registry served by `crane registry serve`, and `cosign verify`
+  against public keyless-signed images.
+- CLI binaries were installed with `winget` (user scope) or staged in `.bin/` (git-ignored), and their
+  `--help` output is the reference for every flag shown.
+
+To unlock the cluster labs: install WSL2 and Docker Desktop (needs admin and a reboot), then ask for the
+labs to be run; `LABS.md` will be updated with real results.
+
+## D-005 Lab scripts are bash
+Lab scripts target bash on Linux, macOS or WSL2, because the tools they drive (`tcpdump`, `nsenter`,
+`iptables-save`, `nft`, `conntrack`) are Linux tools that run inside the kind node container.
+The Makefile calls them with `bash`. `tools/tasks.ps1` mirrors the site targets for Windows without make.
+
+## D-006 Lab instructions have one source
+Each lab's instructions live in `labs/<lab>/README.md`, next to its scripts. The site page under
+`docs/labs/` includes that README with a snippet include, so there is one copy to maintain and it is
+readable both in the repo and in the site.
+
+## D-007 Kyverno content teaches the CEL policy types
+Kyverno 1.20 (2026-11-12) stopped executing `ClusterPolicy`. All policies in the handbook are written as
+`ValidatingPolicy`, `MutatingPolicy`, `GeneratingPolicy` and `ImageValidatingPolicy`
+(`policies.kyverno.io/v1`). The legacy `verifyImages` rule is shown once, labelled legacy, because most
+existing clusters and most interviewers still know that form and migration questions are likely.
+
+## D-008 The local signing path uses a key pair, and says so
+Keyless signing needs an OIDC identity from a CI system or an interactive browser login. The lab's default
+local path signs with a Cosign key pair against a local registry and states exactly what that does not prove
+(no Fulcio certificate, no identity binding, no transparency log entry). The keyless path is provided as a
+GitHub Actions workflow for when a repository is available.
+
+## D-009 Gateway API is the default for north-south traffic
+ingress-nginx was retired in March 2026. Labs and design answers use Gateway API with a maintained
+implementation. Ingress is still explained because existing clusters run it and interviewers ask about it.
+
+## D-010 Chapter numbering
+Folders follow the layout in the brief (`00-start-here` to `14-interview-ops`). Parts are lettered A to N
+in prose to match the brief; chapter ids are `<part letter><number>`, for example `B3` or `F5`, and are
+stable so the interview bank and flashcards can reference them.
+
+## D-011 Research notes
+Facts gathered from primary sources are recorded in `VERSIONS.md` (versions and status) and cited in the
+"Sources" section of each chapter. Anything that could not be confirmed goes to `VERIFY.md` rather than
+into chapter text as if it were certain.
+
+## D-012 Spelling
+British spelling in prose (the brief uses it). Identifiers, commands and field names are never altered.

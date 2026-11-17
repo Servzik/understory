@@ -1,0 +1,38 @@
+# Interview bank
+
+Questions grouped by topic. Each file is tagged by track and level so you can filter with search.
+
+## Entry format
+
+Every entry has the same parts, in this order:
+
+1. **The question**, in the words an interviewer would use.
+2. **Tags:** track (SRE, DevOps, Platform, Network, AI-infra, Security), level (fundamental, senior,
+   staff), topic.
+3. **What is really being tested.**
+4. **Strong spoken answer** (60 to 120 seconds when read aloud).
+5. **Deep answer** with the internals.
+6. **Follow-up chain:** three to five follow-ups, each with an answer.
+7. **Weak answer and red flags** against **what a senior or staff answer adds**.
+8. **Chapter** that teaches it.
+
+Answers are in collapsed blocks. Answer aloud first, then open them.
+
+## Topic files
+
+| File | Entries | Status |
+|---|---|---|
+| [Life of a request](life-of-a-request.md) | 20 | pilot |
+| [Supply chain and signed-image admission](supply-chain.md) | 16 | pilot |
+| [Troubleshooting scenarios](troubleshooting-scenarios.md) | 6 | pilot |
+
+The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written
+alongside the chapters that feed them.
+
+## Levels
+
+| Level | The interviewer expects |
+|---|---|
+| Fundamental | A correct, clear explanation of the mechanism. |
+| Senior | The mechanism, its failure modes, how you would debug it, and a trade-off you have lived with. |
+| Staff | All of that, plus how the choice plays out across teams, scale and time: migration, cost, blast radius, what you would standardise and what you would leave alone. |

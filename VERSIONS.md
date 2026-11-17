@@ -1,0 +1,72 @@
+# Versions and status of things in flux
+
+Everything here was checked against primary sources on **2026-11-16** unless a row says otherwise.
+"Installed" means the binary is on the authoring machine and its `--help` output was used to verify flags.
+"Docs" means verified from official documentation or release pages only.
+
+Re-check this file before an interview loop: several of these change every few months.
+
+## Tool versions documented
+
+| Tool | Version documented | How verified | Source |
+|---|---|---|---|
+| Kubernetes | v1.37 (released 2026-08-26); supported minors 1.37, 1.36, 1.35 | Docs | <https://kubernetes.io/releases/> |
+| kubectl | v1.37.2 | Installed | `kubectl version --client` |
+| kind | v0.33.0, default node image `kindest/node:v1.37.0` | Installed (CLI only; no Docker here) | <https://github.com/kubernetes-sigs/kind/releases> |
+| Helm | v4.3.2 | Installed | `helm version --short` |
+| Kyverno | v1.20.0 (2026-11-12), Helm chart 3.10.0; supports Kubernetes 1.34 to 1.37 | CLI installed; controller from docs | <https://github.com/kyverno/kyverno/releases/tag/v1.20.0> |
+| Cosign | v3.1.4 (2026-10-20) | Installed | <https://github.com/sigstore/cosign/releases> |
+| sigstore/cosign-installer (GitHub Action) | v4.1.3 (v4 is required for Cosign v3) | Docs | <https://github.com/sigstore/cosign-installer/releases> |
+| Syft | v1.55.0 installed; v1.57.1 is latest upstream | Installed | <https://github.com/anchore/syft/releases> |
+| Grype | v0.121.3; vulnerability DB schema v6 | Installed | <https://github.com/anchore/grype/releases> |
+| Trivy | v0.76.2 | Docs | <https://github.com/aquasecurity/trivy/releases> |
+| Checkov | v3.4.5 (2026-11-12) | Installed (runs on Python 3.14 although PyPI classifiers stop at 3.13) | <https://pypi.org/project/checkov/> |
+| Terraform | v1.17.1 | Installed | `terraform version` |
+| OPA Gatekeeper | v3.23.1 (2026-08-27) | Docs | <https://github.com/open-policy-agent/gatekeeper/releases> |
+| Gateway API | v1.7.0 | Docs | <https://github.com/kubernetes-sigs/gateway-api/releases> |
+| Envoy Gateway | v1.10.0 | Docs | <https://gateway.envoyproxy.io/docs/tasks/quickstart/> |
+| NGINX Gateway Fabric | v2.8.1 | Docs | <https://docs.nginx.com/nginx-gateway-fabric/install/helm/> |
+| Cilium | v1.20.4 | Docs | <https://docs.cilium.io/en/stable/> |
+| Istio | v1.32.0 (2026-11-09) | Docs | <https://istio.io/latest/docs/releases/supported-releases/> |
+| AWS Load Balancer Controller | v3.6.3 | Docs | <https://github.com/kubernetes-sigs/aws-load-balancer-controller/releases> |
+| cloud-provider-kind | v0.12.0 | Docs | <https://github.com/kubernetes-sigs/cloud-provider-kind/releases> |
+| SLSA specification | v1.2 (approved 2025-11-24) | Docs | <https://slsa.dev/spec/> |
+| OpenVEX specification | v0.2.0 | Docs | <https://github.com/openvex/spec> |
+| Go | go1.27.4 | Installed | `go version` |
+| Python | 3.14.3 | Installed | `py --version` |
+| MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 | Installed | `pip list` |
+| Git | 2.56.0.windows.4 | Installed | `git --version` |
+
+## Status of things in flux
+
+| Topic | Status on 2026-11-16 | Why it matters in an interview | Source |
+|---|---|---|---|
+| Kyverno policy types | `ClusterPolicy`, `Policy`, `CleanupPolicy` and the old `kyverno.io` `PolicyException` were deprecated in v1.19 and are **no longer executed in v1.20**. Current types are `ValidatingPolicy`, `MutatingPolicy`, `GeneratingPolicy`, `DeletingPolicy`, `ImageValidatingPolicy` (plus `Namespaced*` variants), all `policies.kyverno.io/v1`, written in CEL. | Most blog posts and most candidates still describe `verifyImages` rules in `ClusterPolicy`. Knowing the migration, and that a Helm upgrade to 1.20 silently stops enforcing legacy policies unless you migrated, is a strong signal. | <https://kyverno.io/docs/installation/upgrading/>, <https://kyverno.io/docs/guides/migration-to-cel/> |
+| Kyverno CLI and legacy policies | The 1.20 CLI rejects legacy manifests; use a pre-1.20 CLI to test old policies. | CI pipelines that pinned `kyverno test` on old policies break on upgrade. | <https://github.com/kyverno/kyverno/pull/17553> |
+| ValidatingAdmissionPolicy | GA since Kubernetes 1.30 (`admissionregistration.k8s.io/v1`). | In-process CEL validation with no webhook to fail. | <https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/> |
+| MutatingAdmissionPolicy | Stable since Kubernetes 1.36, enabled by default. | Removes the need for a mutating webhook for simple defaults. | <https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/> |
+| Cosign v3 | New Sigstore protobuf **bundle** format is the default; signatures are stored as OCI 1.1 **referrers** rather than `sha256-<digest>.sig` tags; service URLs come from the TUF-distributed signing config. Several v2 flags (`--tlog-upload`, `--offline`, `--private-infrastructure`, `--new-bundle-format`) are deprecated and slated for removal in v4. | Old tutorials show flags and storage layout that no longer match. | <https://blog.sigstore.dev/cosign-3-0-available/>, <https://github.com/sigstore/cosign/releases/tag/v3.0.1> |
+| Rekor v2 | GA since 2025-10-10 (tile-based log, shard `log2025-1.rekor.sigstore.dev`), but the public-good instance still uses Rekor v1 by default. v2 does not return signed entry timestamps, so signing time must come from an RFC 3161 timestamp authority. | "What does the transparency log actually prove?" has a different answer under v2. | <https://blog.sigstore.dev/rekor-v2-ga/>, <https://blog.sigstore.dev/rekor-evolution/> |
+| GitHub artifact attestations | `actions/attest` v4 is the recommended action; `actions/attest-build-provenance` is now a wrapper around it. GitHub claims SLSA v1.0 Build Level 2 by default; Level 3 needs reusable workflows. | Alternative to hand-rolled Cosign attestations. | <https://docs.github.com/en/actions/concepts/security/artifact-attestations> |
+| SLSA | v1.2 adds an approved **Source track** (L1 to L4) alongside the Build track (L0 to L3). | Candidates often still quote the retired "SLSA 1 to 4" ladder. | <https://slsa.dev/spec/v1.2/> |
+| ingress-nginx | Retirement announced 2025-11-11; best-effort maintenance ended March 2026; repository archived 2026-03-24. The project recommends Gateway API. | Do not propose ingress-nginx in a 2026 design answer without acknowledging this. | <https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/> |
+| Gateway API | v1.7.0. Standard channel: GatewayClass, Gateway, HTTPRoute, GRPCRoute, TLSRoute (v1.5), BackendTLSPolicy (v1.4), ListenerSet (v1.5); release notes for v1.6 say TCPRoute and UDPRoute graduated to GA, though some doc pages still list them as experimental. `ingress2gateway` reached 1.0 on 2026-03-20. | The direction for north-south traffic. | <https://gateway-api.sigs.k8s.io/> |
+| kube-proxy modes | `iptables` is still the default in 1.37; `nftables` is GA since 1.33 and will become the default in a future release; `ipvs` is deprecated since 1.35, to be disabled by default in 1.40 and removed in 1.43. | "Why did IPVS lose?" is now a fair question. | <https://kubernetes.io/docs/reference/networking/virtual-ips/> |
+| Sidecar containers | GA in 1.33 (`restartPolicy: Always` init containers). | Changes shutdown ordering for mesh proxies. | <https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/> |
+| `preStop` sleep action | GA in 1.34. | Removes the need for a `sleep` binary in distroless images. | same |
+| In-place pod resize | GA in 1.35. | VPA without restarts. | same |
+| `trafficDistribution` | GA in 1.33; `PreferSameZone` and `PreferSameNode` GA in 1.35; `PreferClose` is a deprecated alias of `PreferSameZone`. | Zone-aware routing without topology hints. | <https://kubernetes.io/docs/reference/networking/virtual-ips/> |
+| TLS 1.3 RFC | RFC 9846 (July 2026) obsoletes RFC 8446. | Cite the current RFC. | <https://www.rfc-editor.org/rfc/rfc9846.html> |
+| Encrypted Client Hello | RFC 9849 (March 2026). | SNI is no longer necessarily visible on the wire. | <https://datatracker.ietf.org/doc/draft-ietf-tls-esni/> |
+| OCSP | Let's Encrypt removed OCSP URLs on 2025-05-07 and turned responders off on 2025-08-06; browsers rely on CRLSets (Chrome) and CRLite (Firefox). | "OCSP stapling" is now mostly a legacy topic. | <https://letsencrypt.org/2024/12/05/ending-ocsp/> |
+| Public TLS certificate lifetime | CA/Browser Forum ballot SC-081v3: maximum 200 days from 2026-03-15, 100 days from 2027-03-15, 47 days from 2029-03-15. | Certificate automation is mandatory, not optional. | <https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/> |
+| Happy Eyeballs | v2 is RFC 8305; v3 is still an IETF draft (`draft-ietf-happy-happyeyeballs-v3-05`). | Do not cite v3 as an RFC. | <https://datatracker.ietf.org/doc/draft-ietf-happy-happyeyeballs-v3/> |
+| Istio ambient mode | GA since Istio 1.24 (2024-11-07). | Sidecar-less mesh is production-supported. | <https://istio.io/latest/blog/2024/ambient-reaches-ga/> |
+| AWS Load Balancer Controller + Gateway API | GA since controller v3.0.0. | EKS ingress design answers can use Gateway API. | <https://github.com/kubernetes-sigs/aws-load-balancer-controller/releases/tag/v3.0.0> |
+| Trivy supply-chain incident | CVE-2026-33634: on 2026-03-19 a malicious Trivy v0.69.4 was published and most `trivy-action` tags were force-pushed to an infostealer. | A security scanner was itself the supply-chain attack; the case for pinning actions by commit SHA. | <https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23> |
+
+## Not yet checked (to verify when the relevant chapter is written)
+
+Dynamic Resource Allocation status, Kueue API version, vLLM and Triton metric names, Karpenter version,
+Terraform vs OpenTofu licensing status, Argo CD and Flux versions, NVIDIA GPU Operator version, KWOK version,
+Prometheus 3.x and OpenTelemetry Collector versions.

@@ -1,0 +1,106 @@
+site_name: Senior DevOps / SRE / Platform Interview Handbook
+site_description: From first principles to staff-level depth, with labs and an interview bank.
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Start here:
+      - 00-start-here/index.md
+      - How to study with this handbook: 00-start-here/how-to-use.md
+      - Chapter template: 00-start-here/chapter-template.md
+  - A. Foundations:
+      - 01-foundations/index.md
+  - B. Life of a Request:
+      - 02-life-of-a-request/index.md
+  - C. Containers and Kubernetes:
+      - 03-kubernetes/index.md
+  - D. Cloud:
+      - 04-cloud/index.md
+  - E. IaC, CI/CD, GitOps:
+      - 05-iac-cicd-gitops/index.md
+  - F. DevSecOps and Supply Chain:
+      - 06-devsecops-supply-chain/index.md
+  - G. Observability and SRE:
+      - 07-observability-sre/index.md
+  - H. AI and GPU Infrastructure:
+      - 08-ai-gpu-infra/index.md
+  - I. Network Engineering:
+      - 09-network-engineering/index.md
+  - J. Platform Engineering:
+      - 10-platform-engineering/index.md
+  - K. System Design:
+      - 11-system-design/index.md
+  - L. Coding Rounds:
+      - 12-coding-rounds/index.md
+  - M. Behavioural:
+      - 13-behavioural/index.md
+  - N. Interview Operations:
+      - 14-interview-ops/index.md
+  - Interview bank:
+      - interview-bank/index.md
+  - Labs:
+      - labs/index.md
+  - Glossary: glossary.md

@@ -1,0 +1,22 @@
+# Python / MkDocs
+.venv/
+site/
+__pycache__/
+*.pyc
+
+# Local tool binaries staged for verification on Windows (see DECISIONS.md D-004)
+.bin/
+
+# Lab scratch output: generated keys, SBOMs, scan results, kubeconfigs
+labs/**/out/
+labs/**/.terraform/
+labs/**/*.tfstate
+labs/**/*.tfstate.backup
+labs/**/cosign.key
+labs/**/kubeconfig
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
