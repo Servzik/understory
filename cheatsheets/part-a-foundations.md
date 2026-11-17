@@ -145,3 +145,23 @@ Pass the client address with `X-Forwarded-For` (trust from the right) or the PRO
 | PROXY v1 | `PROXY TCP4 src dst sport dport` |
 | CDN | `s-maxage`, `private` (no shared cache) vs `no-store` (none), `stale-while-revalidate`, cache key + `Vary` (CDN-specific), origin shield |
 | Global | anycast (BGP, fast failover) vs DNS GSLB (per resolver, TTL-bound) |
+
+## A16 VPNs and firewalls
+
+**The 60-second version.** A tunnel wraps private packets in encrypted public ones; WireGuard's allowed
+IPs route outbound and filter inbound. Tunnels shrink the MTU (WireGuard 1420); PMTUD needs ICMP
+frag-needed, and blocking it makes big transfers hang; clamp the MSS. Stateful firewalls accept
+established traffic first, so rule changes do not cut open connections.
+
+| | |
+|---|---|
+| WireGuard on the wire | UDP; handshake 148 + 92 bytes; data padded to 16 (capped at MTU) + 32 bytes; outer without DF |
+| Overheads | WireGuard 60/80, VXLAN 50, GRE 24, IPsec ESP ~50 to 73 |
+| Black hole (measured, routed path) | ICMP allowed 2.5 ms; dropped: 0 bytes in 5 s; MSS 1360: fixed |
+| PMTUD ICMP | v4 type 3 code 4; v6 type 2 |
+| Drop vs reject | 3.0 s timeout vs 0.02 s refused |
+| Rule deleted | open connection 16/16 still answered; `conntrack -D` to cut |
+| IPsec | IKE UDP 500, NAT-T UDP 4500, ESP proto 50 |
+| AWS | SG stateful allow-only; NACL stateless, ephemeral 1024-65535 |
+| NetworkPolicy | default allow until selected; CNI enforces; allow DNS on egress |
+| Traps | IPv6 rules and ICMPv6 ND; Docker ports bypass INPUT; `accept` ends only its own base chain |

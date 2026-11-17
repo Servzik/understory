@@ -70,11 +70,11 @@ nsx gwB wg set wg0 private-key gwB.key listen-port 51820 \
 nsx gwA ip link set wg0 up; nsx gwB ip link set wg0 up
 nsx gwA ip route add 10.20.1.0/24 dev wg0; nsx gwB ip route add 10.10.1.0/24 dev wg0
 echo "  gwA's wg0 MTU: $(nsx gwA cat /sys/class/net/wg0/mtu)"
-nsx inet timeout 4 tcpdump -i ea -nn -c 4 2>/dev/null > cap.txt &
+nsx inet timeout 4 tcpdump -i ea -nn -c 4 2>/dev/null > cap.txt & tpid=$!
 sleep 0.5
 out=$(nsx a1 ping -c 3 -W 1 10.20.1.10 2>&1)
 echo "$out" | grep -E 'bytes from|packet loss' | sed 's/^/  /'
-wait
+wait $tpid
 echo "  what the internet router saw:"; sed 's/^/    /' cap.txt
 echo "  gwA's view of the peer:"
 nsx gwA wg show wg0 | grep -E 'endpoint|allowed ips|latest handshake|transfer' | sed 's/^/  /'
@@ -99,38 +99,43 @@ for s in 1392 1393; do
   nsx a1 ping -M do -c 1 -W 1 -s $s 10.20.1.10 2>&1 | grep -oE '1 received|0 received|mtu=[0-9]+|Message too long|Frag needed[^)]*' | head -1
 done
 echo "  (a1's own interface is 1500; the 'mtu' comes from gwA's wg0 via an ICMP 'fragmentation needed')"
-nsx gwA timeout 4 tcpdump -i wan -nn -v -c 2 'udp port 51820' 2>/dev/null > big.txt &
-sleep 0.5; nsx a1 ping -M do -c 1 -W 1 -s 1392 10.20.1.10 >/dev/null 2>&1; wait
-echo "  outer packet for a 1420-byte inner packet:"; grep -oE 'length [0-9]+|DF|flags \[[^]]*\]' big.txt | head -4 | tr '\n' ' ' | sed 's/^/    /'; echo
-nsx a1 ping -M do -c 1 -W 1 -s 1393 10.20.1.10 2>&1 | grep -q 'mtu=1420' \
+nsx gwA timeout 4 tcpdump -i wan -nn -v -c 2 'udp port 51820' 2>/dev/null > big.txt & tpid=$!
+sleep 0.5; nsx a1 ping -M do -c 1 -W 1 -s 1392 10.20.1.10 >/dev/null 2>&1; wait $tpid
+echo "  outer packet for a 1420-byte inner packet (tcpdump -v on gwA's WAN):"
+head -1 big.txt | grep -oE 'flags \[[^]]*\].*length [0-9]+\)' | sed 's/^/    /'
+rep=$(nsx a1 ping -M do -c 1 -W 1 -s 1393 10.20.1.10 2>&1 | grep -iE 'mtu|too long' | head -1)
+echo "  the same ping again, now that a1 has cached the path MTU: $rep"
+cached=$(nsx a1 ip route get 10.20.1.10 | grep -o 'mtu [0-9]*')
+echo "  a1's route cache for 10.20.1.10: $cached"
+[ "$cached" = "mtu 1420" ] && echo "$rep" | grep -q 'Message too long' \
   && ok "a 1,421-byte packet does not fit: WireGuard's 1420 MTU leaves 80 bytes for its outer headers" \
   || bad "expected an MTU 1420 error"
 
 section "5. Path MTU discovery, and the black hole when ICMP is blocked (no tunnel: gateway to gateway)"
-nsx inet ip link set eb mtu 1400; nsx gwB ip link set wan mtu 1400
+echo "  gwA downloads 1 MB from gwB. Every interface is 1500 except inet's side of the inet-gwA link: 1400."
+nsx inet ip link set ea mtu 1400
 fetch() { nsx gwA curl -s -o /dev/null --max-time 5 -w '%{http_code} %{size_download} bytes in %{time_total} s' http://198.51.100.2:8000/1M.bin; }
-nsx gwA ip route flush cache
-echo "  inet->gwB link MTU 1400, ICMP allowed:          $(fetch)"
-r1=$(fetch)
-nsx gwA ip route get 198.51.100.2 | grep -o 'mtu [0-9]*' | sed 's/^/  gwA learned: /'
-# Block ICMP "fragmentation needed" on gwA (as an over-eager firewall would) and forget the learned MTU.
-nsx gwA nft add table inet fw
-nsx gwA nft add chain inet fw in '{ type filter hook input priority 0; policy accept; }'
-nsx gwA nft add rule inet fw in icmp type destination-unreachable icmp code frag-needed drop
-nsx gwA ip route flush cache
-r2=$(fetch); echo "  ICMP 'fragmentation needed' dropped on gwA:      $r2"
-# Fix without ICMP: clamp the TCP MSS on the router before the narrow link.
+nsx gwB ip route flush cache
+r1=$(fetch); echo "  ICMP allowed:                                $r1"
+nsx gwB ip route get 192.0.2.2 | grep -o 'mtu [0-9]*' | sed 's/^/    gwB (the sender) learned from ICMP: /'
+# An over-eager firewall on the sender drops ICMP "fragmentation needed"; forget the learned MTU.
+nsx gwB nft add table inet fw0
+nsx gwB nft add chain inet fw0 inp '{ type filter hook input priority 0; policy accept; }'
+nsx gwB nft add rule inet fw0 inp icmp type destination-unreachable icmp code frag-needed counter drop
+nsx gwB ip route flush cache
+r2=$(fetch); echo "  ICMP 'fragmentation needed' dropped on gwB:  $r2"
+nsx gwB nft list chain inet fw0 inp | grep -o 'packets [0-9]*' | sed 's/^/    ICMP messages dropped: /'
+# Fix without ICMP: clamp the MSS in SYNs crossing the router, so the sender never builds big segments.
 nsx inet nft add table inet mangle
-nsx inet nft add chain inet mangle fwd '{ type filter hook forward priority -150; }'
-nsx inet nft add rule inet mangle fwd oifname eb tcp flags syn tcp option maxseg size set rt mtu
-nsx inet nft add rule inet mangle fwd iifname eb tcp flags syn tcp option maxseg size set rt mtu
-nsx gwA ip route flush cache
-r3=$(fetch); echo "  still dropped, MSS clamped on the inet router:  $r3"
+nsx inet nft add chain inet mangle clamp '{ type filter hook forward priority -150; }'
+nsx inet nft add rule inet mangle clamp iifname ea tcp flags syn tcp option maxseg size set 1360
+nsx gwB ip route flush cache
+r3=$(fetch); echo "  still dropped, MSS clamped to 1360 on inet:  $r3"
 echo "$r1" | grep -q '^200 1048576' && ! echo "$r2" | grep -q '^200 1048576' && echo "$r3" | grep -q '^200 1048576' \
-  && ok "PMTUD worked with ICMP, hung without it, and MSS clamping fixed it without ICMP" \
+  && ok "PMTUD worked with ICMP, the transfer stalled without it, and MSS clamping fixed it without ICMP" \
   || bad "PMTUD sequence not as expected"
-nsx gwA nft delete table inet fw; nsx inet nft delete table inet mangle
-nsx inet ip link set eb mtu 1500; nsx gwB ip link set wan mtu 1500
+nsx gwB nft delete table inet fw0; nsx inet nft delete table inet mangle
+nsx inet ip link set ea mtu 1500
 
 section "6. A stateful firewall on gwB: default drop, allow established, allow one service"
 nsx gwB nft -f - <<'EOF'

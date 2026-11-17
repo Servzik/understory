@@ -3,10 +3,10 @@
 **Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** A16 (VPNs and firewalls). `a16-vpn-fw.sh` + `vpn.Dockerfile` (WireGuard from the
-host kernel, nftables, conntrack) are written; the first run hung in section 2 because a bare `wait`
-also waits for the background servers. Track the tcpdump PID and `wait $pid`, rerun, then write
-`docs/01-foundations/16-vpn-firewalls.md` around the output, wire, review, bank, flashcards, commit.
+**Next exact step:** A17 (packet capture with tcpdump and Wireshark). `a17-capture.sh` +
+`cap.Dockerfile` (tcpdump 4.99.5, tshark 4.4.19, nginx, curl) are written; read the latest run, fix any
+failing check, then write `docs/01-foundations/17-packet-capture.md`, wire, review, bank, flashcards,
+commit. Then A18 (numbers).
 
 ## Done
 
@@ -21,6 +21,7 @@ also waits for the background servers. Track the tcpdump PID and `wait $pid`, re
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | A16 VPNs and firewalls | Chapter, lab **tested** (7/7; WireGuard from the host kernel, nftables 1.1.3, conntrack), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Measured: WireGuard handshake 148 + 92 bytes, 128-byte data packets, outer packets without DF; PMTUD black hole on a routed path (0 bytes in 5 s) fixed by MSS clamping; drop 3.0 s vs reject 0.02 s; an open connection survived deletion of its allow rule. Reviewer findings (20) applied: a missing AllowedIPs range breaks both directions, `accept` ends only its own base chain, IPv6 and Docker traps |
 | 3 | A15 Load balancing, proxies, CDNs and anycast | Chapter, lab **tested** (9/9; HAProxy 3.0.11 and nginx in a local Debian image), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Reviewer findings (14 + 5 missing topics) applied; the health-check probe was redesigned after the reviewer showed the first one was serial: in the detection window 11 of 33 requests got 503 after 3 s with default retries, 0 with `option redispatch` |
 | 3 | A14 HTTP/1.1, HTTP/2, HTTP/3 and QUIC | Chapter, lab **tested** (7/7 plus a recorded loss section; local Debian image with nginx 1.26.3 HTTP/3 and curl 8.14.1 HTTP/3), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Measured: first byte 0.20 / 0.30 / 0.20 s for h1 plain / h2+TLS / h3; one HTTP/2 connection under 2% loss 5.9 to 22.6 s vs 0.8 to 3.1 s for six HTTP/1.1 connections; nginx HTTP/3 slower than HTTP/2 without loss (V-024). Reviewer findings (19) applied: CUBIC cuts to 0.7x, SETTINGS window semantics, HPACK frame vs block length, curl experimental OpenSSL QUIC, gRPC pick_first, GOAWAY two-step, hop-by-hop headers |
 
@@ -28,10 +29,10 @@ also waits for the background servers. Track the tcpdump PID and `wait $pid`, re
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 17 pages (A10 to A15, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 96 | 600+ |
+| Chapters written | 18 pages (A10 to A16, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 105 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 224 | about 1,500 |
+| Flashcards | 247 | about 1,500 |
 | Labs tested | 3 lab folders (networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
@@ -46,6 +47,8 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
   a full accept queue drops, Kyverno's behaviour when stopped).
 - Check that a passing test is passing for the right reason: the first A11 run had three false passes.
 - Avoid long shell heredocs for content: write files with the editor tool, then run scripts.
+- Never background a shell *function* and then `kill`/`wait` on `$!`: it is the subshell's PID. Start
+  daemons with `ip netns exec ... &` directly (ip execs the program), and never use a bare `wait`.
 
 ## Known weak spots (read critically)
 

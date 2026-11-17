@@ -1,13 +1,14 @@
 # Lab: networking fundamentals with network namespaces
 
 **Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) part A12
-(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) and part A15 (`run-a15.sh`, 9 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) part A15 (`run-a15.sh`, 9 checks) and part A16 (`run-a16.sh`, 7 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
 WSL2 kernel 6.18; A10, A11 and A13 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy and OpenSSL 3.0.8, A12 in a locally
 built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41; A14 in a second local Debian 13
 image with nginx 1.26.3, curl 8.14.1 (OpenSSL 3.5.7, nghttp3; HTTP/3 on OpenSSL's QUIC stack, which curl
-labels experimental) and nghttp 1.64; A15 in a third local Debian 13 image with HAProxy 3.0.11 and nginx 1.26.3). Parts for A16 and A17 are added with those
-chapters. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10 to A15.
+labels experimental) and nghttp 1.64; A15 in a third local Debian 13 image with HAProxy 3.0.11 and nginx 1.26.3; A16 in a fourth with
+wireguard-tools, nftables 1.1.3 and conntrack-tools, using the host kernel's WireGuard module). The A17 part is added with that
+chapter. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
+**Teaches:** A10 to A16.
 
 ## Goal
 
@@ -228,6 +229,35 @@ request over one kept-alive layer-4 connection was Nagle and delayed ACK in the 
 Break it further (predict first): `inter 5s fall 3`; `retries 0` on the `:80` backend; section 2
 with 2 concurrent requests; PROXY protocol sent to a backend that does not expect it.
 
+## Part A16: VPNs and firewalls
+
+```bash
+bash labs/03-networking-fundamentals/run-a16.sh     # builds handbook-vpn-lab:1 once; needs the host's WireGuard module
+```
+
+Two sites (`a1` behind `gwA`, `b1` behind `gwB`) joined through `inet`, a router that knows only the
+public ranges. The script builds a WireGuard tunnel between the gateways, then a default-drop nftables
+firewall on gwB. Results from the tested run (7 checks):
+
+| Section | Measured |
+|---|---|
+| 1. No VPN | a1 cannot reach 10.20.1.10 (100% loss) |
+| 2. WireGuard | Ping works, TTL 62; the internet router saw only UDP 51820: 148 and 92 bytes (handshake), then 128-byte data packets |
+| 3. AllowedIPs | With only gwA's tunnel address allowed on gwB, a1's packets were dropped after decryption; restoring the range fixed it |
+| 4. MTU | wg0 MTU 1420; a 1,421-byte DF ping got `Frag needed and DF set (mtu = 1420`, then failed locally with `Message too long`; outer packet 1,480 bytes without DF |
+| 5. PMTUD black hole | 1 MB in 2.5 ms with ICMP; with ICMP frag-needed dropped on the sender, `200 0 bytes in 5.0 s` (7 ICMP dropped); MSS clamped to 1360 on the router: 1 MB again |
+| 6. Stateful firewall | Allowed port 200; dropped port timed out (3.0 s); rejected port refused in 0.02 s; b1 could not open a connection back to a1 |
+| 7. Rule deletion | Existing connection answered 16 of 16 messages after its allow rule was deleted; a new connection timed out |
+
+First-run lessons kept in the script: a bare `wait` also waits for the background servers (the run
+hung); the narrow link for the black hole must be in the middle of the path, because a sender whose own
+interface is narrow simply uses a smaller MSS and never needs PMTUD; and `fwd` is a keyword in
+nftables (observed with 1.1.3), so the chain is named `clamp`.
+
+Break it further (predict first): remove a range from one side's allowed IPs; move the `established`
+rule to the end; shrink the WAN MTU under the tunnel; drop ICMP frag-needed in gwA's output chain and
+download a large file through the tunnel.
+
 ## Teardown
 
 Nothing to do: the container and every namespace in it are removed when the script ends.
@@ -247,3 +277,5 @@ Nothing to do: the container and every namespace in it are removed when the scri
   must be shorter on the sending side.
 - Why least connections protects the tail from a slow server, what fails during health-check
   detection, and why a balancer will not retry a POST.
+- Why a tunnel needs a smaller MTU, why blocking ICMP turns that into a hang, and why deleting a
+  firewall rule does not cut an established connection.

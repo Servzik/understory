@@ -869,3 +869,126 @@ addresses only, and to key limits on authenticated identity where possible.
 **Chapter:** [A15](../01-foundations/15-load-balancing.md#who-is-the-client-x-forwarded-for-and-the-proxy-protocol).
 
 </details>
+
+---
+
+### NET-28 Small requests through a VPN work, large transfers hang with no error. Explain and fix.
+
+`Network, SRE · senior · VPN, MTU`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Path MTU discovery and why blocking ICMP breaks it.
+
+**Strong spoken answer.** The tunnel's headers shrink the space for the inner packet: WireGuard takes
+60 to 80 bytes, so its MTU is 1420. TCP endpoints that think the path is 1500 send full-size segments
+with "don't fragment" set; a router that cannot fit them drops them and should send back ICMP
+"fragmentation needed". If a firewall drops that ICMP, the sender never learns, retransmits the same
+segments and the connection hangs after the small packets. I reproduced the mechanism on a routed path with a 1,400-byte link (a tunnel
+creates the same situation): a 1 MB download completed in milliseconds with ICMP allowed, returned the
+headers and then 0 bytes for 5 s with ICMP dropped at the sender, and completed again once the router
+clamped the TCP MSS to 1360. Fix: allow ICMP type 3
+code 4 and ICMPv6 packet-too-big, set tunnel MTUs explicitly, clamp MSS at tunnel endpoints.
+
+**Follow-up chain.**
+
+1. *How do you find the path MTU?* `ping -M do -s` with decreasing sizes, or `tracepath`.
+2. *Does MSS clamping fix QUIC?* No, it is a TCP option; UDP protocols need correct MTUs or their own
+   probing.
+
+**Weak answer and red flags.** "Increase the timeout."
+
+**Chapter:** [A16](../01-foundations/16-vpn-firewalls.md#when-icmp-is-blocked-the-pmtud-black-hole).
+
+</details>
+
+---
+
+### NET-29 What does WireGuard's AllowedIPs do?
+
+`Network, Platform · senior · VPN`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Understanding cryptokey routing rather than copying configs.
+
+**Strong spoken answer.** It does two jobs. Outbound, it is the routing table inside WireGuard: a
+packet whose destination is in a peer's allowed IPs is encrypted for that peer. Inbound, it is an
+access list: after decrypting a packet from a peer, WireGuard drops it unless its source address is in
+that peer's allowed IPs. So a peer cannot pretend to be a network it was not given. In a lab, allowing
+only the remote gateway's tunnel address made traffic from the hosts behind it disappear after
+decryption, with the tunnel and handshake perfectly healthy. A range missing on one side is the most
+common WireGuard fault, and it breaks both directions: inbound packets are dropped after decryption,
+and outbound packets to that range have no peer.
+
+**Follow-up chain.**
+
+1. *Why can two peers not share an allowed range?* Outbound routing needs one owner per address.
+2. *What about 0.0.0.0/0?* Sends everything to that peer: full-tunnel mode for a client.
+
+**Weak answer and red flags.** "It is the list of IPs allowed to connect."
+
+**Chapter:** [A16](../01-foundations/16-vpn-firewalls.md#allowedips-is-a-routing-table-and-an-access-list).
+
+</details>
+
+---
+
+### NET-30 You removed a firewall rule but the connection it allowed is still working. Why?
+
+`SRE, Security · senior · firewalls`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Connection tracking and rule ordering.
+
+**Strong spoken answer.** Stateful rule sets accept packets of established connections first, so only
+the first packet of a connection is checked against the specific allow rules. Removing an allow rule
+stops new connections but not ones already in the conntrack table, which keep matching the established
+rule. In a lab, a connection kept answering 16 of 16 messages after its allow rule was deleted, while a
+new connection timed out. To cut existing flows, delete their conntrack entries (`conntrack -D` with the
+address or port) or put a drop before the established rule.
+
+**Follow-up chain.**
+
+1. *When would you still want this behaviour?* Rule reloads during normal operations should not break
+   users' sessions.
+2. *How long would the old flow live otherwise?* Until it closes or its conntrack entry times out (five
+   days by default for an idle established TCP connection on Linux).
+
+**Weak answer and red flags.** "The firewall did not reload."
+
+**Chapter:** [A16](../01-foundations/16-vpn-firewalls.md#changing-rules-does-not-cut-existing-connections).
+
+</details>
+
+---
+
+### NET-31 Security groups or network ACLs: what is the difference, and what goes wrong?
+
+`Cloud, SRE · fundamental · firewalls, AWS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Stateful versus stateless filtering in the cloud.
+
+**Strong spoken answer.** Security groups attach to network interfaces, are stateful (allowing a request
+allows its reply), and only contain allow rules. Network ACLs attach to subnets, are stateless, ordered,
+and can deny. Because NACLs are stateless, allowing inbound 443 is not enough: the replies leave from
+443 to the client's ephemeral port, so outbound rules must allow ports 1024 to 65535 to the clients, and
+the reverse for connections the instances start. Forgetting that gives a half-working network where
+requests arrive and replies vanish. I use security groups for almost everything and NACLs only for
+coarse subnet-level denies.
+
+**Follow-up chain.**
+
+1. *Can a security group reference another?* Yes, allowing traffic from members of that group, which
+   avoids hard-coding addresses.
+2. *Kubernetes equivalent?* NetworkPolicy, enforced by the CNI; default allow until a policy selects a
+   pod.
+
+**Weak answer and red flags.** "NACLs are just another layer of security groups."
+
+**Chapter:** [A16](../01-foundations/16-vpn-firewalls.md#firewalls-in-the-cloud-and-in-kubernetes).
+
+</details>

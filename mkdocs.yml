@@ -80,6 +80,7 @@ nav:
       - A13 TLS, PKI and mutual TLS: 01-foundations/13-tls-pki.md
       - A14 HTTP/1.1, HTTP/2, HTTP/3 and QUIC: 01-foundations/14-http.md
       - A15 Load balancing, proxies, CDNs, anycast: 01-foundations/15-load-balancing.md
+      - A16 VPNs and firewalls: 01-foundations/16-vpn-firewalls.md
   - B. Life of a Request:
       - 02-life-of-a-request/index.md
       - B1 Client and DNS: 02-life-of-a-request/01-client-and-dns.md
