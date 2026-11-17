@@ -1,45 +1,42 @@
 # Progress
 
-**Current phase:** Phase 2 pilot complete. **Stopped for feedback** on tone, depth and format, as the
-brief requires. Nothing in Phase 3 starts until the reply is "continue" or a list of corrections.
+**Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
+corrections requested.
 
-**Next exact step on "continue":** apply any corrections to both pilots, then start Phase 3 with
-Part A (Foundations), chapter A10 (IP, CIDR, ARP, routing and NAT) and A11 (TCP in depth), because
-Part B already references them; research with parallel subagents, draft, run the networking lab in
-Git Bash where possible, review with a fresh sceptical-reviewer subagent, then write interview
-entries and flashcards.
+**Next exact step:** finish A10 by applying the sceptical-reviewer findings, commit, then start A11
+(TCP in depth): extend `labs/03-networking-fundamentals` with an A11 script (netem delay and loss,
+`ss -ti` congestion window, SYN and accept-queue overflow, refused vs dropped, TIME_WAIT and port
+exhaustion, keepalive), run it, write the chapter around its output, review, bank entries, flashcards.
 
 ## Done
 
 | Phase | Item | Notes |
 |---|---|---|
-| 0 | Environment check | Windows 11, no admin, no WSL, no Docker. Installed (user scope): Git, kubectl, helm, kind, Go, Terraform, make, Syft, Grype, Cosign, Kyverno CLI, crane, Python venv with MkDocs and Checkov. See `DECISIONS.md` D-004. |
-| 1 | Scaffold | MkDocs Material site, Makefile, `tools/tasks.ps1`, link and flashcard checkers, part index generator |
-| 1 | `CONTENT_PLAN.md` | 14 parts, about 165 chapters with objectives, must-answer questions, labs and bank targets, P0/P1/P2 |
-| 1 | Tracking files | `DECISIONS.md`, `VERSIONS.md`, `VERIFY.md`, `LABS.md` |
-| 2 | Pilot (a): Part B, The Life of a Request | 10 pages, lab (untested), 14 bank entries + 6 in chapter, 6 troubleshooting scenarios, 40 flashcards, cheat sheet |
-| 2 | Pilot (b): F8 Signed-image admission | Chapter, lab (static part **tested** end to end; cluster part untested), CI workflow, 12 bank entries + 6 in chapter, 37 flashcards, cheat sheet |
-| 2 | `MOCK_INTERVIEW.md` | Five prompt types; answer keys exist for the pilot topics only |
-| 2 | Build | `mkdocs build --strict` passes; link check clean (47 files) |
+| 0 | Environment check | Docker Desktop 29.9.3 + WSL2 installed by the user on 2026-11-17; Git, kubectl, helm, kind, Go, Terraform, make, Syft, Grype, Cosign, Kyverno CLI, crane, Python venv with MkDocs and Checkov |
+| 1 | Scaffold, `CONTENT_PLAN.md`, tracking files | |
+| 2 | Pilot (a): Part B, The Life of a Request | 10 pages; lab **tested** on kind; measured shutdown race and real nftables rules folded into B4 and B6 |
+| 2 | Pilot (b): F8 Signed-image admission | Chapter; static and cluster labs **tested**; findings on Kyverno failure modes folded in |
+| 2 | Site fixes | Includes resolve from any directory; `.claude/launch.json` serves the site in the app's browser pane |
+| 3 | A10 IP, CIDR, ARP, routing and NAT | Chapter, namespace lab **tested** (11/11), 6 bank entries + 5 in chapter, 29 flashcards, cheat sheet section; sceptical-reviewer findings (16) applied |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 11 pages (Part B: 10, F8: 1) | about 165 |
-| Interview entries (full format) | 38 | 600+ |
+| Chapters written | 12 pages (A10, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 49 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 77 | about 1,500 |
-| Labs tested / written | 1 partial tested / 2 written | 18 |
+| Flashcards | 105 | about 1,500 |
+| Labs tested | 3 (networking A10, life of a request, supply chain static + cluster) | 18 |
 
-## In progress
+## Build order from here
 
-Nothing. Waiting for pilot feedback.
+Part A networking (A11 TCP, A12 DNS, A13 TLS, A14 HTTP, A15 load balancing, A16 VPN and firewalls,
+A17 packet capture, A18 numbers), then Part A Linux (A1 to A9), then Part C Kubernetes (P0 chapters),
+then E, G, D, K, M, N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 
-## Known weak spots in the pilots (read critically)
+## Known weak spots (read critically)
 
-- Part B lab and the F8 cluster lab are **untested**: no Docker on the authoring machine.
-- Expected admission-denial text in the F8 cluster lab is illustrative (`VERIFY.md` V-013).
-- Part B uses a few kernel defaults from documentation rather than measurement (`VERIFY.md` V-003, V-005).
-- The F8 chapter is long (about 55 minutes). Splitting it into F1 to F7 sub-chapters is planned in
-  Phase 3, with F8 kept as the end-to-end walkthrough.
+- F8 is long (about 55 minutes); splitting into F1 to F7 is planned when Part F is built out.
+- The GitHub Actions keyless workflow is untested (needs a repository).
+- Some Part B kernel defaults are from documentation rather than measurement (`VERIFY.md` V-003, V-005).

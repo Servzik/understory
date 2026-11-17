@@ -74,6 +74,7 @@ nav:
       - Chapter template: 00-start-here/chapter-template.md
   - A. Foundations:
       - 01-foundations/index.md
+      - A10 IP, CIDR, ARP, routing, NAT: 01-foundations/10-ip-routing-nat.md
   - B. Life of a Request:
       - 02-life-of-a-request/index.md
       - B1 Client and DNS: 02-life-of-a-request/01-client-and-dns.md
@@ -112,11 +113,13 @@ nav:
       - 14-interview-ops/index.md
   - Interview bank:
       - interview-bank/index.md
+      - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
+      - Networking fundamentals: labs/networking-fundamentals.md
       - Life of a request: labs/life-of-a-request.md
       - Supply chain: labs/supply-chain.md
   - Glossary: glossary.md

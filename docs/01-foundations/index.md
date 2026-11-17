@@ -1,8 +1,6 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part A: Foundations
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapter A10 is written; the rest of this part is in progress. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -17,7 +15,7 @@ are in `PROGRESS.md`.
 | A7 | Filesystems and I/O | P0 | planned |
 | A8 | Performance tooling and eBPF basics | P0 | planned |
 | A9 | Kernel tuning with sysctl | P0 | planned |
-| A10 | IP, CIDR, ARP, routing and NAT | P0 | planned |
+| A10 | [IP, CIDR, ARP, routing and NAT](10-ip-routing-nat.md) | P0 | written |
 | A11 | TCP in depth | P0 | planned |
 | A12 | UDP and DNS in depth | P0 | planned |
 | A13 | TLS, PKI and mTLS | P0 | planned |

@@ -19,6 +19,8 @@ claim is used. Entries are removed when confirmed and the chapter's "Last verifi
 | V-011 | That an image with only a signed attestation passing `cosign verify --key` and Kyverno `verifyImageSignatures` is intended behaviour. | Observed twice with Cosign 3.1.4 and Kyverno 1.20.0 on 2026-11-17; no documentation found either way. The chapter presents it as observed behaviour and designs around it. | F8 |
 | V-012 | Why Grype 0.121.3 applied an OpenVEX statement to a registry scan but not to a scan of the saved CycloneDX SBOM of the same image. | Tried three product identifier forms; none matched for the SBOM input. Possibly by design (product identity comes from the image source). | F8, lab 06 |
 | V-017 | Whether Kyverno removing its resource webhook configurations on graceful shutdown is intended and configurable. | Observed once on 2026-11-17 by scaling the admission controller to zero; not found in the docs reviewed. | F8, lab 06 cluster part |
+| V-018 | systemd's default sysctl files set `rp_filter` to 2 (loose). | From the A10 reviewer; the kernel docs only say "some distributions enable it in startup scripts". | A10 |
+| V-019 | The Linux release that introduced `net.ipv4.tcp_syn_linear_timeouts` (believed 6.5). | The kernel docs describe the setting and its default of 4, and the lab kernel 6.18 measured it; the first version was not checked. | A11, B2 |
 | V-015 | Current major versions of `actions/checkout` and `anchore/sbom-action`. | Not checked. | `labs/06-supply-chain/ci/release.yaml` |
 
 ## Confirmed and closed
