@@ -992,3 +992,124 @@ coarse subnet-level denies.
 **Chapter:** [A16](../01-foundations/16-vpn-firewalls.md#firewalls-in-the-cloud-and-in-kubernetes).
 
 </details>
+
+---
+
+### NET-32 How do you read a TCP connection in tcpdump output?
+
+`SRE, Network · fundamental · packet capture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Fluency with the most common debugging artefact.
+
+**Strong spoken answer.** Each line is one packet: time, source address and port, destination, flags,
+sequence and acknowledgement numbers, window and length. The flags tell the story: `[S]` the client's
+SYN, `[S.]` the server's SYN-ACK, `[.]` the ACK, then data packets with `[P.]`, and the close with
+`[F.]` from each side, or `[R.]` for a reset. Who sends the first FIN is who ends up in TIME_WAIT. A SYN
+followed directly by `[R.]` is "connection refused" (or a firewall rejecting with a reset); a SYN repeated with no answer is a filter or a dead
+host; a reset in the middle shows who gave up. Time between packets, at that capture point, tells you
+where time is spent; in a lab the handshake gap was 40 ms at the client and 39 microseconds at the
+server.
+
+**Follow-up chain.**
+
+1. *What does `win 63` mean?* The advertised window after scaling, here 63 × 1024 bytes.
+2. *Why do sequence numbers start at 1?* tcpdump shows them relative to the initial sequence number.
+
+**Weak answer and red flags.** "I open it in Wireshark and look for red lines."
+
+**Chapter:** [A17](../01-foundations/17-packet-capture.md#reading-a-tcp-conversation).
+
+</details>
+
+---
+
+### NET-33 Where would you capture to decide whether slowness is the network or the application?
+
+`SRE, Platform · senior · packet capture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Understanding that timings belong to a capture point.
+
+**Strong spoken answer.** At both ends at once, with clocks in sync and filtered to the same
+connections. On the client, request-to-response time is network plus server; on the server it is only
+the server. The handshake shows the network round trip from the client side and almost nothing from the
+server side: 40 ms against 39 microseconds in a lab. If the server's own gap is large, it is the
+application; if it is small and the client's is large, look at the path, with retransmissions,
+duplicate ACKs and window sizes in the client capture. Beware of capturing on a host that adds its own
+queueing: delay added there is invisible in its own capture.
+
+**Follow-up chain.**
+
+1. *And without client access?* The proxy or load balancer logs split request time from upstream time.
+2. *Does TLS stop this analysis?* No, record timings are visible without decrypting.
+
+**Weak answer and red flags.** "Run tcpdump on the server and look."
+
+**Chapter:** [A17](../01-foundations/17-packet-capture.md#timing-and-why-the-capture-point-matters).
+
+</details>
+
+---
+
+### NET-34 How do you see the contents of HTTPS traffic you are debugging?
+
+`SRE, Security · senior · TLS, packet capture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** How TLS decryption works and its limits.
+
+**Strong spoken answer.** For clients I control, set `SSLKEYLOGFILE` so the client writes the
+per-session secrets to a file (Firefox, curl, Chrome and Python support it; Go needs `KeyLogWriter`), capture as usual, and give Wireshark or tshark the file
+(`tls.keylog_file`). In a lab, curl wrote five secrets for one TLS 1.3 connection and tshark decrypted
+the HTTP/2 request and response headers. The server's private key does not work for TLS 1.3 or any
+ECDHE session, because it only signs; traffic keys come from the ephemeral exchange. Alternatives: log
+at the application, or put a debugging proxy (mitmproxy) in front with a trusted test CA. The key log
+is as sensitive as a password: anyone with it and the capture can read the traffic.
+
+**Follow-up chain.**
+
+1. *What is visible without keys?* The ClientHello: SNI and ALPN; then only sizes and timings.
+2. *Server side?* Some servers can write key logs too (for example through OpenSSL's key log callback),
+   but enabling it in production is a security decision.
+
+**Weak answer and red flags.** "Import the server's private key into Wireshark."
+
+**Chapter:** [A17](../01-foundations/17-packet-capture.md#decrypting-your-own-tls-sslkeylogfile).
+
+</details>
+
+---
+
+### NET-35 Why might a capture show packets bigger than the MTU, or miss retransmissions?
+
+`Network, SRE · staff · packet capture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing that a host capture is not a wire capture.
+
+**Strong spoken answer.** On a host, the capture point sits inside the network stack. A sender hands
+large segments to the device to split (TSO/GSO), and on virtual links they travel whole; a receiver's
+GRO merges incoming segments before the capture. In a lab, 1 MB arrived as 113 packets of up to 34,752
+bytes with the server's offloads on, and 727 packets of 1,448 bytes with them off. And a receiver's
+capture only infers retransmissions: the server's kernel counted 32 retransmitted segments while the
+client's capture labelled 17 as retransmissions and 3 as out-of-order. So I count retransmissions at the
+sender, disable offloads only when I need real frames, and capture on a switch or router to see the
+wire.
+
+**Follow-up chain.**
+
+1. *How do you disable offloads?* `ethtool -K eth0 gro off gso off tso off`, knowing it changes
+   performance.
+2. *What does "previous segment not captured" mean?* A gap the capture never saw: real loss upstream or
+   a capture that started late.
+
+**Weak answer and red flags.** "The capture is corrupted."
+
+**Chapter:** [A17](../01-foundations/17-packet-capture.md#captures-do-not-show-the-packets-on-the-wire).
+
+</details>

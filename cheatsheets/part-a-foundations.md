@@ -165,3 +165,25 @@ established traffic first, so rule changes do not cut open connections.
 | AWS | SG stateful allow-only; NACL stateless, ephemeral 1024-65535 |
 | NetworkPolicy | default allow until selected; CNI enforces; allow DNS on egress |
 | Traps | IPv6 rules and ICMPv6 ND; Docker ports bypass INPUT; `accept` ends only its own base chain |
+
+## A17 Packet capture
+
+**The 60-second version.** A capture is a copy at one point; choose the point for the question and
+compare both ends to split network from application time. Filter in the kernel (BPF), keep headers
+only, use ring buffers. Host captures show offload-merged packets and miss losses upstream. TLS 1.3
+shows only the ClientHello; decrypt your own clients with `SSLKEYLOGFILE`.
+
+| | |
+|---|---|
+| Flags | `[S]` `[S.]` `[.]` `[P.]` `[F.]` `[R.]` |
+| New connections | SYN without ACK (filter below) |
+| Capture point (measured) | handshake 40.5 ms at client, 0.039 ms at server; incoming tap is before the firewall |
+| TLS 1.3, no keys | SNI + ALPN only |
+| Retransmissions | count at the sender: kernel 32, receiver's capture 17 + 3 out-of-order |
+| Offloads | server TSO/GSO: 1 MB in 113 packets up to 34,752 bytes (727 × 1,448 with offloads off) |
+| Snap 96 / ring | 102 KB vs 5.3 MB; `-C 1 -W 3` |
+
+```text
+tcpdump -i any -nn -s 96 -w f.pcap 'host H and port P'    tshark -r f.pcap -q -z expert    -o tls.keylog_file:keys.log
+tcpdump -nn 'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn'   # new connections
+```

@@ -1,14 +1,13 @@
 # Lab: networking fundamentals with network namespaces
 
 **Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) part A12
-(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) part A15 (`run-a15.sh`, 9 checks) and part A16 (`run-a16.sh`, 7 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) part A14 (`run-a14.sh`, 7 checks) part A15 (`run-a15.sh`, 9 checks) part A16 (`run-a16.sh`, 7 checks) and part A17 (`run-a17.sh`, 9 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
 WSL2 kernel 6.18; A10, A11 and A13 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy and OpenSSL 3.0.8, A12 in a locally
 built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41; A14 in a second local Debian 13
 image with nginx 1.26.3, curl 8.14.1 (OpenSSL 3.5.7, nghttp3; HTTP/3 on OpenSSL's QUIC stack, which curl
 labels experimental) and nghttp 1.64; A15 in a third local Debian 13 image with HAProxy 3.0.11 and nginx 1.26.3; A16 in a fourth with
-wireguard-tools, nftables 1.1.3 and conntrack-tools, using the host kernel's WireGuard module). The A17 part is added with that
-chapter. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10 to A16.
+wireguard-tools, nftables 1.1.3 and conntrack-tools, using the host kernel's WireGuard module; A17 in a fifth with tcpdump 4.99.5 and tshark 4.4.19). Every part from A10 to A17 is here. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
+**Teaches:** A10 to A17.
 
 ## Goal
 
@@ -258,6 +257,38 @@ Break it further (predict first): remove a range from one side's allowed IPs; mo
 rule to the end; shrink the WAN MTU under the tunnel; drop ICMP frag-needed in gwA's output chain and
 download a large file through the tunnel.
 
+## Part A17: packet capture
+
+```bash
+bash labs/03-networking-fundamentals/run-a17.sh     # builds handbook-cap-lab:1 once (Debian, tcpdump, tshark, nginx)
+```
+
+`client` 10.8.0.1, a `router` that adds 20 ms in each direction, and `server` 10.8.1.2 running nginx
+(HTTP on 80, HTTPS with HTTP/2 on 443). Captures run on the client unless a section says otherwise.
+Results from the tested run (9 checks):
+
+| Section | Measured |
+|---|---|
+| 1. A conversation | `[S]`, `[S.]`, `[.]`, request, response, `[F.]` both ways |
+| 2. Handshake timing | curl connect 0.0403 s; capture SYN to SYN-ACK 0.0401 s (same connection) |
+| 3. BPF filter | 5 requests, 5 SYN-only packets captured |
+| 4. TLS 1.3 without keys | SNI `web.lab.test`, ALPN `h2,http/1.1`; 0 certificates, 0 HTTP/2 frames visible |
+| 5. SSLKEYLOGFILE | 5 secrets logged by curl; tshark decrypted the HTTP/2 request and response headers |
+| 6. 5% loss, 1 MB | Server `TcpRetransSegs` +32; client capture labelled 17 retransmissions and 3 out-of-order, 81 duplicate ACKs, 16 "previous segment not captured"; tcpdump dropped 0 |
+| 7. Refused | SYN answered by `[R.]` |
+| 8. Capture point | SYN to SYN-ACK: 40.5 ms at the client, 0.039 ms at the server |
+| 9. Snap length, ring, offloads | 5 MB: 5.3 MB full capture in 1,019 "packets", 101 KB at snap length 96; ring of 3 files of about 1 MB. 1 MB with the server's TSO/GSO on: 113 packets up to 34,752 bytes; off: 727 packets of 1,448 bytes (client GRO off) |
+
+First-run lessons kept in the script: tcpdump started from a backgrounded shell function cannot be
+stopped with `$!`, so it is started with `ip netns exec` directly; netem on the capturing host is
+invisible in that host's capture (outgoing packets are copied after the qdisc), so the delay sits on a
+router; tcpdump needs about a second to start before traffic, or the first packets are missed; and
+Debian's tcpdump needs `-Z root` (or a directory its `tcpdump` user can write) for rotating files.
+
+Break it further (predict first): capture section 6 on the server; download 5 MB with the server's
+offloads off; allow TLS 1.2 in nginx and capture a TLS 1.2 handshake; write a filter for TCP packets
+that carry payload.
+
 ## Teardown
 
 Nothing to do: the container and every namespace in it are removed when the script ends.
@@ -279,3 +310,5 @@ Nothing to do: the container and every namespace in it are removed when the scri
   detection, and why a balancer will not retry a POST.
 - Why a tunnel needs a smaller MTU, why blocking ICMP turns that into a hang, and why deleting a
   firewall rule does not cut an established connection.
+- Why the same handshake looks 40 ms long at the client and 39 microseconds at the server, and why
+  a receiver's capture under-counts retransmissions.
