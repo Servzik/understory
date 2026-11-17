@@ -12,6 +12,16 @@ needs no custom JavaScript, and the content stays plain Markdown. If Material st
 the content is portable to any other Markdown site generator because no Material-only syntax is used
 apart from admonitions and Mermaid fences.
 
+Update 2026-11-17: mkdocs-material 9.8.1 prints a notice that Material for MkDocs reaches end of
+life on 5 May 2027 (critical fixes until then) and names Zensical, from the same team, as its
+successor with an MkDocs compatibility mode. Nothing changes now; before May 2027, try the handbook
+under Zensical with the existing `mkdocs.yml` and switch if it builds cleanly. Because the content is
+plain Markdown, the switch should not touch chapter files.
+
+Snippet includes use `base_path: [!relative $config_dir]` so the site builds and serves from any
+working directory (the first version resolved includes against the current directory and failed when
+started elsewhere).
+
 Mermaid diagrams are rendered in the browser by the theme, which loads `mermaid.js` from a CDN.
 Offline, diagrams show as code blocks; the text around every diagram is written so the page still makes sense.
 

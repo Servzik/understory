@@ -37,7 +37,8 @@ Re-check this file before an interview loop: several of these change every few m
 | OpenVEX specification | v0.2.0 | Docs | <https://github.com/openvex/spec> |
 | Go | go1.27.4 | Installed | `go version` |
 | Python | 3.14.3 | Installed | `py --version` |
-| MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 | Installed | `pip list` |
+| MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 (Material end of life announced for 2027-05-05; successor Zensical) | Installed | `pip list`; notice printed by `mkdocs serve` |
+| Docker Desktop | 29.9.3 (WSL2 backend) | Installed | `docker version` |
 | Git | 2.56.0.windows.4 | Installed | `git --version` |
 
 ## Status of things in flux

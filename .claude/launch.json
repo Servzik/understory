@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "handbook",
+      "runtimeExecutable": "D:\\devops-handbook\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "mkdocs", "serve", "-f", "D:\\devops-handbook\\mkdocs.yml", "--dev-addr", "127.0.0.1:8000"],
+      "port": 8000
+    }
+  ]
+}
