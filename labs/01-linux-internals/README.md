@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) part A6 (`run-a6.sh`, 6 checks) and part A7 (`run-a7.sh`, 7 checks) ran end to end on 2026-11-17 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) part A6 (`run-a6.sh`, 6 checks) part A7 (`run-a7.sh`, 7 checks) and part A8 (`run-a8.sh`, 8 checks) ran end to end on 2026-11-17 and 2026-11-18 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). Parts for A8 and A9 are added with those chapters.
+strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). The part for A9 is added with that chapter.
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1 to A7.
+**Teaches:** A1 to A8.
 
 ## Prerequisites
 
@@ -200,6 +200,30 @@ layer down; and the holder process must be seen holding the file before it is de
 Break it further: one inode per MiB and a source tree; `fdatasync`; fio random writes with `--fsync=1`;
 `SIGHUP` instead of truncation.
 
+## Part A8: performance tools and eBPF
+
+```bash
+bash labs/01-linux-internals/run-a8.sh
+```
+
+`perf.Dockerfile` builds a Debian 13 image with bpftrace 0.23.2, perf 6.12, strace 6.13, sysstat and gcc.
+The container runs privileged with `/sys/kernel/debug` mounted, so bpftrace can load programs and use the
+kernel's BTF (`/sys/kernel/btf/vmlinux`). Results:
+
+| Section | Measured |
+|---|---|
+| 1. First 60 seconds | `vmstat 1` and `mpstat -P ALL 1` on an idle VM |
+| 2. Overhead | `dd bs=1 count=200000` (about 400,000 system calls): plain 0.035 s (median of 5), under `strace -f -o /dev/null` 20.7 s (591×), counting every system call with bpftrace 0.043 s (median of 5, within noise); 400,048 calls per run |
+| 3. strace finds the cause | a program printing only "no configuration found": `openat` returned `ENOENT` for `/etc/myapp/config.yaml` and `/root/.myapp.yaml` |
+| 4. `strace -c` | 20,000 `os.stat` calls: `newfstatat` 99.06% of system-call time, 20,062 calls, 19 errors |
+| 5. `perf record -g` | `hot_hash` 99.84% of samples (built with `-g -fno-omit-frame-pointer`) |
+| 6. `perf stat` | task-clock 629 ms, 1 context switch, 59 page faults; cycles and instructions `<not supported>` (no PMU in this VM) |
+| 7. Latency histogram | `clock_nanosleep` of a program sleeping 3 and 10 ms: 27 in `[2K, 4K)` µs, 27 in `[8K, 16K)` µs |
+| 8. Verifier | `while (1)` rejected (`Error loading BPF program`); a read through a NULL pointer in a kprobe failed safely, leaving `@x: 0` |
+
+Break it further: `strace -c` for the overhead test; perf without frame pointers (compare `perf report -g caller`); a histogram of
+`args.ret` from `sys_exit_read`; a bounded loop in bpftrace.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -218,6 +242,8 @@ Nothing to do: every container is started with `--rm` or removed by the script.
   `memory.high` without reclaimable memory stalls instead of killing.
 - What root in a container may do, why `no_new_privs` stops setuid escalation, and what seccomp
   blocks.
+- Why strace slows a process by orders of magnitude while an eBPF counter barely does, what perf needs
+  to show stacks, and what the eBPF verifier refuses.
 - How systemd orders, restarts, limits and stops services, and where it logs why they failed.
 - Why `df` and `du` disagree, why ENOSPC can mean inodes or reserved blocks, what `fsync` costs, and
   why `%util` misleads on parallel devices.

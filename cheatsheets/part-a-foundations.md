@@ -1,6 +1,6 @@
 # Night before: Foundations (Part A)
 
-Sections are added as each Part A chapter is written. Written so far: A10, A11, A12.
+Sections are added as each Part A chapter is written. Written so far: A1 to A8 and A10 to A18.
 
 ## A10 IP, CIDR, ARP, routing and NAT
 
@@ -342,4 +342,24 @@ reaches stable storage, at a price. In `iostat`, trust await and queue size, not
 
 ```text
 df -h; df -i    lsof +L1    stat F    grep -E '^(Dirty|Writeback):' /proc/meminfo    iostat -x 1    fio ...
+```
+
+## A8 Performance tooling and eBPF
+
+**The 60-second version.** Method first: USE per resource, RED per service, then the first-60-seconds
+counters. strace stops the process at every system call (591× slower for a syscall-heavy `dd` in the lab); eBPF aggregates in the
+kernel (within noise). perf samples where CPU goes, if symbols and frame pointers exist. The verifier refuses
+programs it cannot prove safe.
+
+| | |
+|---|---|
+| First 60 s | `uptime`, `dmesg -T \| tail`, `vmstat 1`, `mpstat -P ALL 1`, `pidstat 1`, `iostat -xz 1`, `free -m`, `sar -n DEV,TCP,ETCP 1`, `top`; plus `/proc/pressure/*` |
+| strace (measured) | 0.035 s → 20.7 s; finds `ENOENT` on config paths; `-c` and `-e` still stop at every call unless `--seccomp-bpf` |
+| perf (measured) | `record -F 999 -g`: 99.8% in one function; `<not supported>` cycles in a VM |
+| eBPF hooks | kprobe/fentry, tracepoint, uprobe/USDT, perf event, XDP, tc, cgroup |
+| Verifier (measured) | `while (1)` rejected; NULL read via helper fails safely, value 0; bounded loops since 5.3 |
+| Privileges | `CAP_BPF` + `CAP_PERFMON` or `CAP_NET_ADMIN` (5.8+), or `CAP_SYS_ADMIN`; unprivileged off by default |
+
+```text
+strace -f -tt -T -e trace=openat,connect -p PID    perf record -F 99 -g -p PID -- sleep 30    bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); }'
 ```

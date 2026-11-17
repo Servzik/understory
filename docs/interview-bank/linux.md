@@ -667,3 +667,99 @@ throughput flatten, typically at the device's or cloud volume's published limits
 **Chapter:** [A7](../01-foundations/07-filesystems-io.md#reading-iostat-x-and-queue-depth).
 
 </details>
+
+---
+
+### LIN-23 A process is stuck and its logs say nothing useful. How do you find out what it is doing?
+
+`SRE · fundamental · performance tools`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing what each tool shows and what it costs.
+
+**Strong spoken answer.** First the cheap views: `ps -o stat,wchan` for its state and where in the kernel
+it sleeps, `/proc/<pid>/stack` as root, `ls -l /proc/<pid>/fd` for open files and sockets, and `ss -tp` for
+its connections. Then, because it is already broken, `strace -f -tt -T -p <pid>` to watch its system calls:
+a process blocked in `read` on a socket, `futex` (a lock), or looping on `openat` returning `ENOENT` each
+says something different. In a lab, a program that printed only "no configuration found" showed the two
+paths it tried, both `ENOENT`. If it uses CPU instead of waiting, `perf top -p` or `perf record` shows
+which functions.
+
+**Follow-up chain.**
+
+1. *Would you do that on a healthy, busy process?* No: strace stops it at every system call; in a lab it
+   made a syscall-heavy workload 591 times slower. Use eBPF tools or `perf trace`.
+2. *State `D` in ps?* Uninterruptible sleep, usually I/O; strace may show nothing until it returns, the
+   kernel stack shows where.
+3. *A Java or Python process?* The runtime's own tools (thread dumps, `py-spy`) show application frames.
+
+**Weak answer and red flags.** "Restart it and add more logging."
+
+**Chapter:** [A8](../01-foundations/08-performance-ebpf.md#strace-and-why-it-is-dangerous-in-production).
+
+</details>
+
+---
+
+### LIN-24 What is eBPF, and why has it changed observability and networking?
+
+`Platform, SRE · senior · eBPF`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The model (hooks, maps, verifier), not buzzwords.
+
+**Strong spoken answer.** eBPF lets you load small programs into the kernel and attach them to events:
+kernel functions, tracepoints, user-space functions, perf events and networking hooks such as XDP and tc.
+Before loading, the verifier proves the program safe: it terminates, stays in bounds and reads arbitrary
+memory only through safe helpers; then it is JIT-compiled. Programs keep results in maps that user space
+reads. Two consequences. Observability: you can measure latency histograms, run-queue delay or
+retransmits for the whole machine at little cost, because aggregation happens in the kernel; in a lab, a
+count of every system call was within noise of the plain run where strace cost 591 times. Networking: tc and cgroup socket
+programs (with XDP for early packet processing) replace long iptables chains, which is how Cilium can
+replace kube-proxy for Kubernetes services and enforce network policy.
+
+**Follow-up chain.**
+
+1. *What does it need?* A recent kernel, BTF for portable programs, `CAP_BPF` and related capabilities
+   (or `CAP_SYS_ADMIN`).
+2. *Risks?* Privileged programs read kernel memory and other processes' data; verifier bugs have been
+   exploited, so unprivileged eBPF is disabled by default.
+3. *Is it free?* Per event it is cheap, but a probe on a very hot function or per-event output adds CPU.
+
+**Weak answer and red flags.** "It is a kernel module." (Modules are not verified and can crash the kernel.)
+
+**Chapter:** [A8](../01-foundations/08-performance-ebpf.md#ebpf-small-programs-inside-the-kernel).
+
+</details>
+
+---
+
+### LIN-25 How would you measure a latency distribution inside the kernel, for example of disk I/O?
+
+`SRE · senior · eBPF, latency`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Distributions rather than averages, and how eBPF tools build them.
+
+**Strong spoken answer.** Use an eBPF tool: `biolatency` from bcc for block I/O, or bpftrace. The pattern
+is the same for any operation: at the start event store a timestamp in a map keyed by the request or
+thread, at the end event subtract it and add the difference to a histogram map, then print the histogram.
+In a lab I did this for `clock_nanosleep` of a program alternating 3 and 10 ms sleeps, and the histogram
+showed two separate peaks, 27 samples in about 2 to 4 ms and 27 in about 8 to 16 ms (bpftrace's `K` is 1,024; a few sleeps
+started before the probe attached), which an average of about 6.5 ms would hide. `iostat` gives only averages per interval, so a bimodal disk (cache hits and misses, or a
+noisy neighbour) needs the histogram.
+
+**Follow-up chain.**
+
+1. *Why power-of-two buckets?* Cheap to compute in the kernel and readable over many orders of magnitude.
+2. *Other tools on the same pattern?* `runqlat` (scheduler delay), `tcprtt`, `funclatency`.
+3. *Cost?* One map update per event; fine for disk I/O rates, measure first for millions per second.
+
+**Weak answer and red flags.** "Look at average await in iostat."
+
+**Chapter:** [A8](../01-foundations/08-performance-ebpf.md#ebpf-small-programs-inside-the-kernel).
+
+</details>
