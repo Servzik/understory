@@ -67,6 +67,12 @@ The balancer picks a node, any node. What that node does next is set by `externa
 | How the balancer knows which nodes to use | All nodes pass the health check | A dedicated `healthCheckNodePort` reports whether the node has local endpoints |
 | Risk | Client IP lost; cross-node hop | Uneven load: traffic is split per node, so a node with one pod gets the same share as a node with five |
 
+Some controllers choose for you: Envoy Gateway v1.10 creates its proxy Service with
+`externalTrafficPolicy: Local`, so in the lab only the node running an Envoy pod answered on the
+NodePort and the other node timed out. With `Local`, if a node's only local endpoint is terminating
+but still serving, traffic still goes to it rather than being dropped; the lab showed this during a
+pod's `preStop` window.
+
 **Why `Cluster` must rewrite the source address.** Suppose node A receives the packet and forwards
 it, destination rewritten, to a pod on node B, leaving the client's address as the source. The pod
 replies to that client address. The reply leaves through node B and reaches the client (or balancer)
@@ -281,7 +287,19 @@ its own bugs was judged not worth it once nftables could do the whole job well.
 
 **What nftables changes.** nftables is the successor to iptables in the kernel. Its key feature here
 is the *verdict map*: a hash from (destination IP, protocol, port) straight to the chain to run. One
-lookup replaces the linear scan, and adding a Service is one map insertion.
+lookup replaces the linear scan, and adding a Service is one map insertion. Real rules from the lab
+cluster (kube-proxy 1.37 in nftables mode, ran on 2026-11-17):
+
+```text
+# nft list map ip kube-proxy service-ips  (one element shown)
+10.96.170.233 . tcp . 8080 : goto service-242WI43H-shop/cart/tcp/http
+
+# nft list chain ip kube-proxy service-242WI43H-shop/cart/tcp/http
+meta l4proto tcp dnat ip to numgen random mod 3 map { 0 : 10.244.1.4 . 8080, 1 : 10.244.2.2 . 8080, 2 : 10.244.2.3 . 8080 }
+```
+
+Compare with the iptables version above: the per-endpoint chains and probability ladder have become
+a single rule that draws a random number and looks the endpoint up in an inline map.
 
 **What eBPF changes.** With Cilium's kube-proxy replacement, a program attached at the socket layer
 runs when the application calls `connect()`. It rewrites the destination from ClusterIP to a pod IP

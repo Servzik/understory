@@ -1,24 +1,25 @@
 # Lab status
 
 A lab is marked **tested** only if it was run end to end and produced the documented results.
-**Partly tested** means individual commands were run but not the whole script. **Untested** means
+**Partly tested** means some steps were run and the rest are marked in the lab. **Untested** means
 written against documentation, CRDs and `--help` output, and never run.
 
-Authoring machine: Windows 11 Home, no administrator rights in the session, no WSL, no Docker
-(see `DECISIONS.md` D-004). Cluster labs cannot run there.
+Authoring machine: Windows 11 Home with Docker Desktop 29.9.3 (WSL2 backend, 16 GB to Docker),
+labs driven from Git Bash. Docker was installed on 2026-11-17; before that, only the static lab
+could run (see `DECISIONS.md` D-004).
 
-| Lab | Part | Status | Date | Environment and versions | Notes |
-|---|---|---|---|---|---|
-| `labs/06-supply-chain`: static part (`run-static.sh`) | Checkov, Kyverno CLI, image build, SBOM, scan, sign, attest, verify, ImageValidatingPolicy in the CLI | **Tested** | 2026-11-17 | Git Bash on Windows 11; Checkov 3.4.5 on Python 3.14.3, Kyverno CLI 1.20.0, Cosign 3.1.4, Syft 1.55.0, Grype 0.121.3 (DB schema v6), crane 0.22.1, Go 1.27.4 | Exit code 0. The OpenVEX comparison was skipped in the final scripted run because Docker Hub's CDN kept resetting connections; the same VEX statement was verified by hand on the same day (134 instead of 136 matches, 2 ignored). |
-| `labs/06-supply-chain`: cluster part (`cluster/setup.sh`) | kind, registry, Kyverno 1.20 via Helm, policies in Audit then Deny, exceptions, failure exercises | Untested | | Written for kind v0.33.0, `kindest/node:v1.37.0`, Kyverno chart 3.10.0 (chart values checked by pulling the chart) | Needs Docker. Expected denial messages are marked illustrative. |
-| `labs/06-supply-chain/ci/release.yaml` | Keyless signing from GitHub Actions | Untested | | cosign-installer v4.1.3 | Needs a GitHub repository. |
-| `labs/02-life-of-a-request` | Trace a request hop by hop; nine break-it exercises | Untested | | Written for kind v0.33.0, `kindest/node:v1.37.0` (nftables kube-proxy), Envoy Gateway v1.10.0 (chart pulled and CRD fields checked), agnhost 2.61 (endpoints checked in source), netshoot v0.9 | Needs Docker. Two break-it exercises are observation-only by design. |
+| Lab | Status | Date | Environment and versions | Notes |
+|---|---|---|---|---|
+| `labs/02-life-of-a-request` | **Tested** (setup, steps 1 to 8, break-it 1, 2, 3, 5, 7, 8). Break-it 4 and 6 not run separately; 9 is observation only. | 2026-11-17 | kind v0.33.0, `kindest/node:v1.37.0` (kube-proxy nftables), Envoy Gateway v1.10.0, agnhost 2.61, netshoot v0.9 | Changes made because of the run: target the node that runs Envoy (its Service uses `externalTrafficPolicy: Local`); read nftables with kube-proxy's own `nft` (netshoot's segfaulted); break-it 1 redesigned around a slow consumer because the naive rollout test showed **no errors** in a small cluster (Envoy stats confirmed why); Git Bash path rewriting disabled for docker and kubectl calls. |
+| `labs/06-supply-chain`, static part (`run-static.sh`) | **Tested** | 2026-11-17 | Checkov 3.4.5 on Python 3.14.3, Kyverno CLI 1.20.0, Cosign 3.1.4, Syft 1.55.0, Grype 0.121.3, crane 0.22.1, Go 1.27.4 | Exit code 0. The VEX comparison is skipped automatically when Docker Hub resets connections (frequent on this network) and was verified by hand. A Git Bash path-rewriting bug produced an image with a broken entrypoint that nevertheless passed every check; fixed with `MSYS_NO_PATHCONV=1` and kept as a lesson in F8. |
+| `labs/06-supply-chain`, cluster part (`cluster/setup.sh`) | **Tested** (setup, steps 1 to 4, break-it 1, 2, 3). Break-it 4 is a thought exercise; 5 reproduces the failure seen on the first run. | 2026-11-17 | kind v0.33.0, `kindest/node:v1.37.0`, `registry:3` with TLS from a lab CA, Kyverno 1.20.0 (chart 3.10.0) | The first version used a plain-HTTP registry and failed (every image denied, see F8); rewritten to use TLS. |
+| `labs/06-supply-chain/ci/release.yaml` | Untested | | cosign-installer v4.1.3 | Needs a GitHub repository. |
 
-Measurements quoted in chapter B0 to B3 (`curl` timing, TLS handshake, CDN cache headers) are real
+Measurements quoted in chapters B0 to B3 (`curl` timing, TLS handshake, CDN cache headers) are real
 runs against `kubernetes.io` from the authoring machine on 2026-11-17, not lab output.
 
-## To run the untested labs
+## Running the labs on Windows
 
-Install WSL2 and Docker Desktop (needs administrator rights and a reboot), then run
-`make lab-request-up` and `make lab-supply-chain-up` from a WSL2 shell, and update this table with
-the date, versions and any deviations.
+Use WSL2 (Ubuntu) if you can: the scripts are written for Linux. From Git Bash they also work, because
+the scripts turn off Git Bash's rewriting of Unix-looking paths for `docker` and `kubectl`; after
+`source out/env` or `out/cluster-env`, also `export MSYS_NO_PATHCONV=1` before running the lab steps.

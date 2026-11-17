@@ -311,6 +311,22 @@ Do not remove those exclusions. If you are locked out anyway, the recovery is to
 `ValidatingWebhookConfiguration` and `MutatingWebhookConfiguration` objects, which the API server
 stops calling at once; Kyverno recreates them when it is healthy.
 
+**What the lab measured** (Kyverno 1.20.0 on kind, 2026-11-17). Three results change how you should
+describe Kyverno's failure behaviour in an interview:
+
+| Situation | What happened | Why |
+|---|---|---|
+| Admission controller **unreachable** (Service pointed at nothing, webhooks still registered) | Every pod in `shop` rejected, signed or not: `failed calling webhook "ivpol.mutate.kyverno.svc-fail" ... connect: connection refused`. Pods in `kube-system` and `kyverno` still admitted. | `failurePolicy: Fail` plus the default namespace exclusions, exactly as designed |
+| Admission controller **scaled to zero** (graceful shutdown) | An **unsigned** image was admitted | On shutdown the controller deleted its own resource webhook configurations (only the cleanup controller's remained); it recreated them when it started again |
+| **Registry stopped**, previously verified digest | Admitted instantly | Verified images are cached: `--imageVerifyCacheEnabled` defaults to true, `--imageVerifyCacheTTLDuration` to 60 minutes |
+
+So "fail closed" describes an *ungraceful* failure: a crash, a hung process, a network partition.
+A *graceful* stop of every admission replica, during a botched upgrade or a mistaken scale-down,
+opened the door in this test. The defence is the same either way: never let all replicas stop at
+once (three replicas, a PodDisruptionBudget, a priority class), alert when Kyverno's webhook
+configurations disappear, and keep background scans and PolicyReports on so that anything admitted
+in a gap is reported afterwards.
+
 A defensible default: **security policies fail closed, run with three admission replicas spread
 across zones with a PodDisruptionBudget, and exclude system namespaces; hygiene policies (labels,
 best-practice checks) can fail open.** It flips to fail-open for everything in a cluster whose
@@ -667,6 +683,37 @@ spec:
                       url: https://rekor.sigstore.dev
 ```
 
+**Real denials from the cluster lab** (Kyverno 1.20.0, 2026-11-17). Policies that fail are reported
+together, each with its first failing message, separated by `; `:
+
+```text
+Error from server: admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy pod-security
+failed: Containers must set runAsNonRoot to true, in the pod or the container securityContext.; Policy
+workload-hygiene failed: Every container needs CPU and memory requests and a memory limit.; Policy
+image-hygiene failed: Images must come from an approved registry (ghcr.io/shop-example/,
+kind-registry:5000/shop/). Rejected: docker.io/library/nginx:latest
+
+Error from server: admission webhook "ivpol.validate.kyverno.svc-fail" denied the request: Policy
+verify-cart-key failed: Image must be signed by the shop release key.; verification details: image
+"kind-registry:5000/shop/cart@sha256:ee1d4d4f...", attestor "labkey": failed to verify cosign signatures:
+no signatures found
+```
+
+A pod created by tag was stored as `kind-registry:5000/shop/cart:1.0.0@sha256:360facef...`: the
+mutating webhook pinned the digest it verified. After the tag was moved to an unsigned image, a new
+pod by the same tag was denied.
+
+**A misleading denial, and how it was diagnosed.** The first cluster run used a plain-HTTP registry
+and Kyverno's `--allowInsecureRegistry` flag. Tags still resolved to digests, but **every** image,
+including the correctly signed one, was denied with `no signatures found`. The denial message
+pointed at the image. The admission controller's log pointed at the cause:
+`skipping referrer: cannot fetch referrer manifest ... http: server gave HTTP response to HTTPS client`.
+Kyverno 1.20.0's image verifier fetched signature manifests over HTTPS even with the insecure flag
+set, and reported the skipped signatures as missing. Serving the registry over TLS with a lab CA,
+given to Kyverno through the chart's `global.caCertificates.data`, fixed it. The general lesson:
+when verification fails in the cluster only, read the controller's logs before you touch the
+signature.
+
 **Registry access.** Kyverno needs read access to every registry it verifies: network egress from
 its namespace, and credentials. The ImageValidatingPolicy takes credentials in `spec.credentials`
 (secrets in the Kyverno namespace, or cloud credential providers); per the Kyverno docs it does not
@@ -675,13 +722,12 @@ matching images under `failurePolicy: Fail`.
 
 ## Hands-on
 
-The lab is [labs/06-supply-chain](../labs/supply-chain.md). The static part runs on any machine with
-bash and the CLIs, needs no Docker, and was run end to end on 2026-11-17. The cluster part is written
-and untested.
+The lab is [labs/06-supply-chain](../labs/supply-chain.md). Both parts were run end to end on
+2026-11-17: the static part needs no Docker, the cluster part runs Kyverno 1.20 on kind.
 
 ```bash
 make lab-supply-chain-static        # Checkov, kyverno test, build, SBOM, scan, sign, attest, verify, IVP
-make lab-supply-chain-up            # kind + registry + Kyverno 1.20 (untested)
+make lab-supply-chain-up            # kind + TLS registry + Kyverno 1.20, policies in Audit
 ```
 
 ## How it breaks and how to debug it
@@ -692,6 +738,8 @@ make lab-supply-chain-up            # kind + registry + Kyverno 1.20 (untested)
 | `cosign verify` works on a laptop, fails in the cluster | Kyverno cannot reach the registry or Rekor (egress policy, proxy); no registry credentials; private CA; different trust root | Kyverno admission controller logs; test egress from the `kyverno` namespace | Allow egress; configure `spec.credentials`; supply the trusted root |
 | Denials mention a timeout or "context deadline exceeded" | Registry or Rekor slow; too many images per pod; timeout too low | Webhook latency metrics; Kyverno logs | Raise `timeoutSeconds` (max 30); reduce lookups; mirror the registry nearer |
 | No pods can be created anywhere after an upgrade or node failure | Kyverno down with `failurePolicy: Fail` and no namespace exclusions | `kubectl -n kyverno get pods`; webhook configurations | Restore exclusions; three replicas; in an emergency delete the webhook configurations |
+| Unverified images were admitted during a maintenance window | All admission replicas stopped gracefully and removed their webhook configurations (observed in the lab) | Audit log for webhook configuration deletes; PolicyReports for the period | PDB and replicas so they never all stop; alert on webhook configuration changes |
+| Every image denied with `no signatures found`, including signed ones | Kyverno cannot fetch the signature manifests (TLS mismatch, credentials, egress) and reports them as missing | Admission controller logs: look for `skipping referrer` | Fix registry trust or access; do not re-sign until the logs say the signature is really absent |
 | Policies apparently "not working" after upgrading to Kyverno 1.20 | Legacy `ClusterPolicy` objects are no longer executed | `kubectl get clusterpolicies` vs `kubectl get validatingpolicies,imagevalidatingpolicies` | Migrate to the CEL types before upgrading |
 | A custom IaC rule never fires | Wrong resource type or path; check not loaded | Run it against a known-bad fixture | Keep bad fixtures for every rule in CI |
 | Scanner floods every build | Gating on severity alone | Count findings with and without `--only-fixed` | Gate on fixable criticals or KEV; track the rest |
@@ -764,6 +812,11 @@ natively; SLSA provenance by default from hosted builders; Rekor v2 with timesta
   working.
 - **Cost.** Mostly engineering time: triaging scanner output and maintaining exceptions. Budget for it
   or the controls decay.
+- **A verified image can still be broken.** While building the lab, a Windows shell silently rewrote
+  the image's entrypoint path. The resulting image had an SBOM, a clean scan, a valid signature and
+  an SBOM attestation, was admitted by every policy, and then failed to start
+  (`exec: "C:/Program Files/Git/usr/local/bin/cart": no such file or directory`). The supply chain
+  proves who built which bytes; tests and a canary prove the bytes work.
 - **Supply chain of the supply-chain tools.** Pin CI actions by commit SHA, verify the signatures of
   the tools you download, and watch their advisories. In March 2026 attackers published a malicious
   Trivy release and repointed most `trivy-action` tags (CVE-2026-33634).

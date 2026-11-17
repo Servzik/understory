@@ -21,6 +21,11 @@ REG=localhost:5000
 IMG=$REG/shop/cart
 export COSIGN_PASSWORD="${COSIGN_PASSWORD:-lab-only-password}"
 export NO_COLOR=1 PYTHONIOENCODING=utf-8
+# Git Bash on Windows rewrites Unix-looking arguments (/usr/local/bin/cart) into Windows paths
+# (C:/Program Files/Git/usr/local/bin/cart) before calling .exe tools. That once produced an image
+# whose entrypoint and file path were both wrong, yet it was scanned, signed and admitted without
+# complaint. Every path this script passes to a tool is relative, so turning rewriting off is safe.
+export MSYS_NO_PATHCONV=1
 
 # Prefer repo-local tool copies if present (the authoring machine stages them in .bin/).
 [ -d "$HERE/../../.bin" ] && PATH="$HERE/../../.bin:$PATH"

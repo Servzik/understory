@@ -1,10 +1,11 @@
 # Lab: from misconfigured code to a cluster that admits only signed images
 
-**Status.** Static part: **tested**. `run-static.sh` ran end to end with exit code 0 on
-2026-11-17 (Windows 11, Git Bash; Checkov 3.4.5, Kyverno CLI 1.20.0, Cosign 3.1.4, Syft 1.55.0,
-Grype 0.121.3, crane 0.22.1, Go 1.27.4). The VEX comparison was skipped in that run because Docker
-Hub was unreachable, and was verified by hand the same day. Cluster part (`cluster/setup.sh`) and the
-GitHub Actions workflow (`ci/release.yaml`): **untested**; see `LABS.md`.
+**Status: tested.** Static part (`run-static.sh`): ran end to end with exit code 0 on 2026-11-17
+(Git Bash on Windows 11; Checkov 3.4.5, Kyverno CLI 1.20.0, Cosign 3.1.4, Syft 1.55.0, Grype 0.121.3,
+crane 0.22.1, Go 1.27.4). The OpenVEX comparison is skipped when Docker Hub is unreachable and was
+verified by hand the same day. Cluster part (`cluster/setup.sh`): tested on 2026-11-17 on kind v0.33.0
+(`kindest/node:v1.37.0`) with Docker Desktop 29.9.3 and Kyverno 1.20.0 (chart 3.10.0). The GitHub
+Actions workflow (`ci/release.yaml`) is **untested**; see `LABS.md`.
 **Time:** 1.5 hours static, 1.5 hours cluster. **Teaches:** Part F, chapter F8.
 
 ## Goal
@@ -133,71 +134,143 @@ tag to a digest before verification.
 3. **Strip the binary.** Grype warns that the Go binary has no function symbols. Rebuild without
    `-ldflags '-s -w'`, regenerate the SBOM, and compare.
 
-## Part B: cluster (untested)
+## Part B: cluster (tested)
 
 ```bash
 bash labs/06-supply-chain/run-static.sh        # keeps the registry on localhost:5000 running
 bash labs/06-supply-chain/cluster/setup.sh
 source labs/06-supply-chain/out/cluster-env
+export MSYS_NO_PATHCONV=1                        # Git Bash on Windows only
 ```
 
-Setup creates a kind cluster, a plain-HTTP registry container `kind-registry` on the kind network
-(host port 5001), installs Kyverno 1.20.0 with chart 3.10.0 (one admission replica,
-`allowInsecureRegistry` on because the lab registry has no TLS, PolicyExceptions enabled in the
-`kyverno` namespace), re-signs the image there, and applies all four policies in **Audit** mode.
+Setup creates a kind cluster and a registry container `kind-registry` on the kind network (host port
+5001) **with TLS**, using a certificate from a lab-only CA that containerd on each node and Kyverno
+both trust. It installs Kyverno 1.20.0 with chart 3.10.0 (one admission replica, PolicyExceptions
+enabled in the `kyverno` namespace, the lab CA passed through `global.caCertificates.data`),
+re-signs the image there, and applies all four policies in **Audit** mode.
+
+Why TLS: the first tested version used a plain-HTTP registry with Kyverno's `--allowInsecureRegistry`.
+Tags resolved, but every image was denied with `no signatures found`, because the verifier still
+fetched signature manifests over HTTPS (the admission controller's log said
+`server gave HTTP response to HTTPS client`). That failure is now break-it exercise 5.
+
+Two things you will see during setup, both expected: a warning that one admission replica is not
+highly available, and possibly one `failed calling webhook "validate-policy.kyverno.svc" ...
+connection refused` followed by a retry. Kyverno validates policies through its own webhook, and the
+Deployment can report available a moment before that webhook accepts connections.
 
 ### Steps
 
-1. **Audit first.** Create the bad pods and read the reports instead of denials:
+1. **Audit first.** Create the six test pods and read the reports instead of denials:
 
     ```bash
-    kubectl apply -f labs/06-supply-chain/policies/resources/pods.yaml || true
-    kubectl get policyreports -A
-    kubectl -n shop get policyreport -o yaml | grep -E 'policy:|result:|message:' | head -40
+    kubectl apply -f labs/06-supply-chain/policies/resources/pods.yaml
+    kubectl get policyreports -n shop
     ```
 
-2. **Enforce.** Switch every policy to Deny and try again:
+    Tested: all six pods were created; each `bad-*` pod's report shows `FAIL 1` and `good` shows
+    `PASS 4`, with the same messages as the CLI.
+
+2. **Enforce.** Delete the pods, switch every policy to Deny and try again:
 
     ```bash
+    kubectl -n shop delete pods --all
     for p in $(kubectl get validatingpolicies,imagevalidatingpolicies -o name); do
       kubectl patch "$p" --type merge -p '{"spec":{"validationActions":["Deny"]}}'
     done
     kubectl -n shop run bad --image=docker.io/library/nginx:latest
+    kubectl apply -f labs/06-supply-chain/iac/k8s/deployment.yaml
     ```
 
-    Expected (illustrative, format from the Kyverno docs): an error beginning
-    `admission webhook "vpol.validate.kyverno.svc-fail" denied the request:` followed by the policy
-    name and message.
+    Tested output for the pod (the Deployment is refused the same way, through autogen):
+
+    ```text
+    Error from server: admission webhook "vpol.validate.kyverno.svc-fail" denied the request: Policy
+    pod-security failed: Containers must set runAsNonRoot to true, in the pod or the container
+    securityContext.; Policy workload-hygiene failed: Every container needs CPU and memory requests and
+    a memory limit.; Policy image-hygiene failed: Images must come from an approved registry
+    (ghcr.io/shop-example/, kind-registry:5000/shop/). Rejected: docker.io/library/nginx:latest
+    ```
 
 3. **Signed, unsigned, by tag, moved tag.**
 
     ```bash
     pod() { kubectl -n shop run "$1" --image="$2" --overrides='{"spec":{"securityContext":{"runAsNonRoot":true},"containers":[{"name":"'"$1"'","image":"'"$2"'","readinessProbe":{"httpGet":{"path":"/readyz","port":8080}},"resources":{"requests":{"cpu":"50m","memory":"32Mi"},"limits":{"memory":"64Mi"}}}]}}'; }
-    pod signed   "$SIGNED"      # admitted
-    pod unsigned "$UNSIGNED"    # denied: no signatures found
-    pod bytag    "$BYTAG"       # admitted, and look at the image field afterwards:
-    kubectl -n shop get pod bytag -o jsonpath='{.spec.containers[0].image}'; echo   # rewritten to @sha256:...
-    crane tag --insecure "localhost:5001/shop/cart:unsigned" 1.0.0                   # move the tag
-    pod moved    "$BYTAG"       # denied: the tag now resolves to an unsigned digest
+    pod signed   "$SIGNED"
+    pod unsigned "$UNSIGNED"
+    pod bytag    "$BYTAG"
+    kubectl -n shop get pod bytag -o jsonpath='{.spec.containers[0].image}'; echo
+    crane tag --insecure localhost:5001/shop/cart:unsigned 1.0.0     # move the tag
+    pod moved    "$BYTAG"
     ```
 
-4. **An exception.** Apply `cluster/policy-exception.yaml`, then create `ops/debug` with a netshoot
-   image: allowed. Create `ops/other` with the same image: denied.
+    Tested:
+
+    | Pod | Result |
+    |---|---|
+    | `signed` | Admitted, Ready, logs `cart 1.0.0 listening on :8080` |
+    | `unsigned` | Denied: `failed to verify cosign signatures: no signatures found` |
+    | `bytag` | Admitted; stored image is `kind-registry:5000/shop/cart:1.0.0@sha256:360facef...` (digest pinned by the mutating webhook) |
+    | `moved` | Denied: the tag now resolves to the unsigned digest |
+
+4. **An exception.** Create a debug pod in `ops` with a netshoot image, apply the exception, try again,
+   then try a different pod name:
+
+    ```bash
+    dbg() { kubectl -n ops run "$1" --image=nicolaka/netshoot:v0.9 --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000},"containers":[{"name":"x","image":"nicolaka/netshoot:v0.9","command":["sleep","3600"],"readinessProbe":{"exec":{"command":["true"]}},"resources":{"requests":{"cpu":"10m","memory":"16Mi"},"limits":{"memory":"32Mi"}}}]}}'; }
+    dbg debug                                              # denied by image-hygiene
+    kubectl apply -f labs/06-supply-chain/cluster/policy-exception.yaml
+    dbg debug                                              # admitted
+    dbg other                                              # still denied
+    ```
+
+    Tested exactly as commented.
 
 ### Break it (cluster)
 
-1. **Kyverno down, fail closed.** `kubectl -n kyverno scale deploy kyverno-admission-controller --replicas=0`,
-   then create a pod in `shop` and one in `kube-system`. Predict both results. Explain why the second
-   is allowed (namespace exclusion) and what would happen to the cluster if it were not.
-2. **Lock yourself out, then recover.** With the controller still at zero, try to scale it back
-   with a policy that also matched the `kyverno` namespace. Explain why the default exclusion of the
-   Kyverno namespace exists, and how to recover by deleting the webhook configurations
-   (`kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations | grep kyverno`).
-3. **Registry unreachable.** `docker stop kind-registry`, create a pod with `$SIGNED`. What fails
-   first, admission or the image pull, and with which message?
-4. **Webhook timeout.** Lower `spec.webhookConfiguration.timeoutSeconds` on the image policy to 1
-   and add network latency to the registry (`tc` in the registry container). What does the user see
-   with `failurePolicy: Fail`, and what would they see with `Ignore`?
+1. **Kyverno unreachable.** Point Kyverno's Service at nothing, so the webhooks stay registered but
+   cannot be called:
+
+    ```bash
+    kubectl -n kyverno patch svc kyverno-svc --type merge -p '{"spec":{"selector":{"lab.example/unreachable":"true"}}}'
+    kubectl -n shop run t1 --image="$UNSIGNED"
+    kubectl -n kube-system run t2 --image=registry.k8s.io/pause:3.10
+    kubectl -n kyverno patch svc kyverno-svc --type json -p '[{"op":"remove","path":"/spec/selector/lab.example~1unreachable"}]'
+    ```
+
+    Tested: the `shop` pod was rejected with `failed calling webhook "ivpol.mutate.kyverno.svc-fail" ...
+    connect: connection refused`; the `kube-system` pod was admitted (namespace exclusion). Note that
+    the restore uses a JSON patch: a merge patch adds keys to the selector but does not remove them.
+
+2. **Kyverno stopped gracefully.** Predict first, then:
+
+    ```bash
+    kubectl -n kyverno scale deploy kyverno-admission-controller --replicas=0
+    kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations | grep kyverno
+    kubectl -n shop run t3 --image="$UNSIGNED"
+    kubectl -n kyverno scale deploy kyverno-admission-controller --replicas=1
+    ```
+
+    Tested: on shutdown the controller **removed its resource webhook configurations** (only the
+    cleanup controller's two remained), and the **unsigned** pod was admitted. They came back when it
+    restarted. Explain why this is not a contradiction of exercise 1, and what you would put in place
+    so that all replicas never stop at once.
+
+3. **Registry down.** `docker stop kind-registry`, then create a pod with `$SIGNED`.
+
+    Tested: admitted immediately, because Kyverno caches verified images for 60 minutes by default
+    (`--imageVerifyCacheTTLDuration`). Predict what happens with a digest Kyverno has never verified,
+    and how long the cache should be in your organisation. `docker start kind-registry` afterwards.
+
+4. **Lock yourself out, then recover (think it through; do not run on a shared cluster).** If the
+   namespace exclusions were removed, what would happen to the Kyverno pods themselves after a node
+   failure? How do you recover? (`kubectl delete validatingwebhookconfiguration,mutatingwebhookconfiguration`
+   for Kyverno's configurations; it recreates them when healthy.)
+
+5. **The insecure-registry trap.** Recreate the first tested setup: a plain-HTTP registry and
+   `--set admissionController.container.extraArgs.allowInsecureRegistry=true` instead of the CA. Watch
+   every image, signed or not, get denied with `no signatures found`, and find the real cause with
+   `kubectl -n kyverno logs deploy/kyverno-admission-controller | grep 'skipping referrer'`.
 
 ### Teardown
 

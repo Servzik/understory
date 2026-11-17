@@ -12,6 +12,12 @@ NETSHOOT=nicolaka/netshoot:v0.9
 EG_VERSION=v1.10.0
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing: $1" >&2; exit 1; }; }
+# Git Bash on Windows rewrites arguments that look like Unix paths (/out, /ca.crt) before calling
+# docker.exe. Turn that off for docker calls and give docker a Windows path for bind mounts.
+dk() { MSYS_NO_PATHCONV=1 docker "$@"; }
+hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+# Registry CDN downloads occasionally reset mid-transfer; retry network-bound steps.
+retry() { local i; for i in 1 2 3 4 5; do "$@" && return 0; echo "retrying ($i): $1" >&2; sleep 5; done; return 1; }
 need docker; need kind; need kubectl; need helm
 docker info >/dev/null 2>&1 || { echo "Docker is not running" >&2; exit 1; }
 mkdir -p "$OUT"
@@ -24,7 +30,7 @@ kubectl config use-context "kind-$CLUSTER" >/dev/null
 
 echo "==> Envoy Gateway $EG_VERSION (installs the Gateway API CRDs too)"
 if ! helm -n envoy-gateway-system status eg >/dev/null 2>&1; then
-  helm install eg oci://docker.io/envoyproxy/gateway-helm --version "$EG_VERSION" \
+  retry helm install eg oci://docker.io/envoyproxy/gateway-helm --version "$EG_VERSION" \
     -n envoy-gateway-system --create-namespace
 fi
 kubectl -n envoy-gateway-system wait --for=condition=Available deploy/envoy-gateway --timeout=180s
@@ -32,7 +38,7 @@ kubectl -n envoy-gateway-system wait --for=condition=Available deploy/envoy-gate
 echo "==> lab CA and certificate for shop.example.test"
 if [ ! -f "$OUT/shop.crt" ]; then
   # openssl runs inside the netshoot image so the host needs no openssl.
-  docker run --rm -v "$OUT:/out" "$NETSHOOT" sh -c '
+  dk run --rm -v "$(hostpath "$OUT"):/out" "$NETSHOOT" sh -c '
     set -e
     cd /out
     openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=Lab CA" \
@@ -56,9 +62,9 @@ kubectl -n gateway-system wait --for=condition=Programmed gateway/public --timeo
 echo "==> client container on the kind Docker network"
 if ! docker ps --format '{{.Names}}' | grep -qx "$CLIENT"; then
   docker rm -f "$CLIENT" >/dev/null 2>&1 || true
-  docker run -d --name "$CLIENT" --network kind "$NETSHOOT" sleep infinity >/dev/null
+  dk run -d --name "$CLIENT" --network kind "$NETSHOOT" sleep infinity >/dev/null
 fi
-docker cp "$OUT/ca.crt" "$CLIENT:/ca.crt"
+dk cp "$(hostpath "$OUT/ca.crt")" "$CLIENT:/ca.crt"
 
 "$HERE/env.sh" > "$OUT/env"
 echo

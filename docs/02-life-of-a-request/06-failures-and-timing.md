@@ -185,6 +185,22 @@ balancer reports the target healthy, and Kubernetes does not consider the pod Re
 **Evidence.** Errors line up exactly with pod terminations. Proxy logs show "connection refused" to
 the IP of a pod that was just deleted.
 
+**What the lab measured, and why it matters.** In a three-node kind cluster, 45,000 requests through
+Envoy during two rollouts produced **no errors** even without the fix, and Envoy's counters showed it
+never sent a request to a dying pod: the endpoint update reached the in-cluster proxy before the
+kubelet sent `SIGTERM`. The race only bites when a consumer is slower than the container's shutdown.
+Modelling such a consumer (a pod that keeps calling one pod IP every 100 ms while that pod is
+deleted) gave numbers you can quote:
+
+| Pod spec | A slow consumer gets its last success | and its first failure |
+|---|---|---|
+| No `preStop` | before the delete | 0.5 to 1.3 s after it |
+| `preStop` sleep 5 s | about 4.3 s after it | 4.4 to 5.2 s after it |
+
+A cloud load balancer that takes seconds to deregister a target is exactly that slow consumer. So
+"we tested rollouts in staging and saw no errors" proves little if staging has no external load
+balancer in front.
+
 ## 4. Readiness versus liveness
 
 **Mechanism.** The two probes have different consequences, and confusing them turns a small problem

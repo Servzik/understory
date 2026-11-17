@@ -1,42 +1,47 @@
 # Lab: trace one request hop by hop
 
-**Status:** untested. Written against the documented behaviour of the versions below and checked
-against each tool's `--help` and the Envoy Gateway CRDs, but not yet run end to end. `LABS.md` in the
-repository root is updated when it is. **Time:** 2 to 3 hours including the break-it exercises.
-**Teaches:** Part B, the Life of a Request.
+**Status: tested** on 2026-11-17 (Docker Desktop 29.9.3 with WSL2, kind v0.33.0, `kindest/node:v1.37.0`
+with kube-proxy in nftables mode, Envoy Gateway v1.10.0, agnhost 2.61, netshoot v0.9; driven from Git
+Bash on Windows 11). Setup, steps 1 to 8 and break-it exercises 1, 2, 3, 5, 7 and 8 were run and the
+outputs below are real. Exercises 4, 6 and 9 were not run separately; see `LABS.md`.
+**Time:** 2 to 3 hours including the break-it exercises. **Teaches:** Part B, the Life of a Request.
 
 ## Goal
 
 Send one HTTPS request from a client outside a local Kubernetes cluster to an application pod and
 observe it at every hop: name resolution, TCP, TLS, the node's entry point, the gateway proxy, the
-Service translation, the pod's network namespace and the listening socket. Then break the path nine
-ways and diagnose each break from its symptoms.
+Service translation, the pod's network namespace and the listening socket. Then break the path and
+diagnose each break from its symptoms.
 
 ## What runs where
 
 ```text
- lor-client container  --->  lor-worker node : NodePort  --->  Envoy pod (Gateway)  --->  cart pod
- (stands in for the          (nftables DNAT,                    (TLS terminated,            (agnhost netexec
-  browser and the cloud       conntrack)                         HTTPRoute matched)          on :8080)
+ lor-client container  --->  node running Envoy : NodePort  --->  Envoy pod (Gateway)  --->  cart pod
+ (stands in for the          (nftables DNAT,                      (TLS terminated,           (agnhost netexec
+  browser and the cloud       conntrack)                           HTTPRoute matched)         on :8080)
   load balancer)
 ```
 
-The client is a `nicolaka/netshoot` container attached to the same Docker network as the kind
-nodes, so it reaches node IPs the way a cloud load balancer with instance targets would. There is no
-public DNS for `shop.example.test`; the client pins the name to a node IP with `curl --resolve`,
-which is exactly the technique you would use to aim at one hop in production.
+The client is a `nicolaka/netshoot` container on the same Docker network as the kind nodes, so it
+reaches node IPs the way a cloud load balancer with instance targets would. There is no public DNS for
+`shop.example.test`; the client pins the name to a node IP with `curl --resolve`, which is exactly the
+technique you would use to aim at one hop in production.
 
 ## Prerequisites
 
-| Tool | Version written for | Check |
+| Tool | Version tested | Check |
 |---|---|---|
-| Docker (Linux, macOS, or WSL2 on Windows) | any current | `docker info` |
+| Docker (Linux, macOS, WSL2, or Docker Desktop on Windows) | 29.9.3 | `docker info` |
 | kind | v0.33.0 | `kind version` |
 | kubectl | v1.37 | `kubectl version --client` |
-| helm | v4 | `helm version` |
+| helm | v4.3 | `helm version` |
 
-About 4 GB of free memory. Internet access to pull images. Images used: `kindest/node:v1.37.0`,
-`registry.k8s.io/e2e-test-images/agnhost:2.61`, `nicolaka/netshoot:v0.9`, Envoy Gateway v1.10.0.
+About 4 GB of free memory and internet access to pull images.
+
+**On Windows with Git Bash:** Git Bash rewrites arguments that look like Unix paths (`/ca.crt`,
+`/etc/resolv.conf`) before passing them to `docker.exe` and `kubectl.exe`. The setup script handles
+this, and `out/env` sets `MSYS_NO_PATHCONV=1` for the interactive steps. Running from a WSL2 Linux
+shell avoids the issue entirely.
 
 ## Setup
 
@@ -45,232 +50,316 @@ make lab-request-up          # or: bash labs/02-life-of-a-request/setup.sh
 source labs/02-life-of-a-request/out/env
 ```
 
-`out/env` defines `$GW_NODEPORT`, `$WORKER1_IP`, `$WORKER2_IP`, `$CART_CLUSTERIP`, `$HOST`, and two
-shell functions: `client <cmd>` runs a command in the client container, and `nodeshell <node>` opens
-a privileged debugging shell on a node (host network and host PID namespace, with `tcpdump`,
-`conntrack`, `nft` and `nsenter` available).
+`out/env` defines `$GW_NODE_IP` (the node running the Envoy pod), `$GW_NODEPORT`, `$WORKER1_IP`,
+`$WORKER2_IP`, `$CART_CLUSTERIP`, `$HOST`, and two shell functions: `client <cmd>` runs a command in
+the client container, and `nodeshell <node>` opens a privileged shell on a node (host network and
+host PID namespace, with `tcpdump`, `conntrack` and `nsenter`).
+
+Why `$GW_NODE_IP` matters: Envoy Gateway creates its data-plane Service with
+`externalTrafficPolicy: Local`. Only the node that runs an Envoy pod answers on the NodePort; the
+other node drops the connection and curl times out. That is the behaviour from chapter B4, and you
+will see it in exercise 7.
 
 ## Steps
 
 ### 1. The client: one request, timed
 
 ```bash
-client curl -sv --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$WORKER1_IP" \
-  "https://$HOST:$GW_NODEPORT/hostname"
+client curl -sv --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$GW_NODE_IP" "https://$HOST:$GW_NODEPORT/hostname"
 ```
 
-Expected: a TLS 1.3 handshake, `ALPN: server accepted h2` (or `http/1.1`), `HTTP/2 200`, and a body
-that is a pod name such as `cart-6c9f8d7b5d-2xk4q`. Run it five times; the pod name changes because
-each new connection may land on a different pod.
+Real output (trimmed):
 
-Now break the time down. The timers are cumulative from the start of the command:
+```text
+* Connected to shop.example.test (172.18.0.2) port 32124 (#0)
+* ALPN: offers h2
+* ALPN: offers http/1.1
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* ALPN: server accepted h2
+< HTTP/2 200
+cart-7dfb4d49c6-mf67v
+```
+
+Run it five times. The pod name changes: Envoy balances each request across the three pods.
+
+Break the time down (timers are cumulative from the start):
 
 ```bash
-client curl -s -o /dev/null --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$WORKER1_IP" \
-  -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' \
+client curl -s -o /dev/null --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$GW_NODE_IP" \
+  -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} http=%{http_version}\n' \
   "https://$HOST:$GW_NODEPORT/hostname"
 ```
 
-Expected: `dns` near zero (the name is pinned), `tcp` well under a millisecond on a local bridge, and
-`tls` a few milliseconds of mostly CPU. Compare with the internet measurement in chapter B0: the
-round trips are the same in number and tiny in cost here, which is why lab latency teaches you about
-round-trip *counts*, not real-world timings.
+```text
+dns=0.000016 tcp=0.000121 tls=0.003316 ttfb=0.004075 total=0.004126 http=2
+```
+
+TCP took 0.1 ms and TLS 3 ms, almost all of it CPU for the key exchange and signature. Compare the
+internet measurement in chapter B0, where the same three round trips cost 30 to 66 ms each. A local
+lab teaches round-trip *counts*, not real-world timings.
 
 ### 2. DNS inside the cluster
 
 ```bash
-kubectl -n shop run dns --rm -it --restart=Never --image=nicolaka/netshoot:v0.9 -- bash
-# inside the pod:
-cat /etc/resolv.conf                       # search path and ndots:5
-dig +short cart.shop.svc.cluster.local     # the ClusterIP
-dig +search +showsearch cart               # watch the search path expand a short name
-dig +search +showsearch example.com        # an external name walks the whole search path first
-exit
+kubectl -n shop run dns --rm -i --restart=Never --image=nicolaka/netshoot:v0.9 -- \
+  sh -c 'cat /etc/resolv.conf; dig +short cart.shop.svc.cluster.local; dig +search +showsearch example.com'
 ```
 
-Expected: `+showsearch` prints an NXDOMAIN for each search-domain attempt before the final answer
-for `example.com`. Count them. That is the `ndots:5` behaviour from chapter B6, number 5.
+Real output (trimmed):
+
+```text
+search shop.svc.cluster.local svc.cluster.local cluster.local
+nameserver 10.96.0.10
+options ndots:5
+10.96.170.233
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 50371
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 12880
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 58464
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 25851
+example.com.		30	IN	A	104.20.23.154
+```
+
+Three NXDOMAIN answers, one per search domain, before the real answer: the `ndots:5` behaviour from
+chapter B6, number 5. The TTL of 30 is CoreDNS's `cache 30` capping the answer.
 
 ### 3. TLS: what the client was shown
 
 ```bash
-client sh -c "openssl s_client -connect $WORKER1_IP:$GW_NODEPORT -servername $HOST -alpn h2,http/1.1 -CAfile /ca.crt -brief </dev/null"
-client sh -c "openssl s_client -connect $WORKER1_IP:$GW_NODEPORT -CAfile /ca.crt -brief </dev/null"
+client sh -c "openssl s_client -connect $GW_NODE_IP:$GW_NODEPORT -servername $HOST -alpn h2,http/1.1 -CAfile /ca.crt -brief </dev/null"
+client sh -c "openssl s_client -connect $GW_NODE_IP:$GW_NODEPORT -CAfile /ca.crt -brief </dev/null"
 ```
 
-Expected: the first succeeds with `Verification: OK` and `CN=shop.example.test`. The second omits
-SNI. Note what the gateway does when it cannot tell which certificate you want: Envoy has no
-listener filter chain for a missing server name, so the handshake fails. This is the "client sends
-no SNI" failure from chapter B2.
+With SNI: `Protocol version: TLSv1.3`, `Peer certificate: CN = shop.example.test`,
+`Verification: OK`, `Server Temp Key: X25519`. Without SNI: `write:errno=104`, a connection reset.
+The Gateway's listener only has a certificate for `shop.example.test`, so Envoy has no filter chain
+for a ClientHello without a server name and closes the connection. This is the "client sends no SNI"
+failure from chapter B2.
 
 ### 4. Node entry: the NodePort and conntrack
 
+kube-proxy's nftables rules are easiest to read with kube-proxy's own `nft` binary. (The `nft` in
+netshoot v0.9 crashed with a segmentation fault on this table.)
+
 ```bash
-nodeshell lor-worker
-# inside the node shell:
-nft list table ip kube-proxy | grep -n "$GW_NODEPORT"   # paste the number if the variable is not set here
-nft list chain ip kube-proxy nodeports 2>/dev/null || nft list table ip kube-proxy | less
-conntrack -L -p tcp --dport "$GW_NODEPORT" 2>/dev/null | head
+KP=$(kubectl -n kube-system get pod -l k8s-app=kube-proxy --field-selector spec.nodeName=$GW_NODE -o name)
+kubectl -n kube-system exec "$KP" -- nft list map ip kube-proxy service-nodeports
 ```
 
-Run the request from step 1 again in another terminal while watching
-`conntrack -E -p tcp --dport <nodeport>` in the node shell. Expected: a `[NEW]` event whose reply
-direction shows an Envoy pod IP, then `[UPDATE]` events as the connection moves through states. The
-reply tuple is how you see where the DNAT sent the connection.
+```text
+elements = { tcp . 32124 : goto external-PUTSA5EW-envoy-gateway-system/envoy-gateway-system-public-a15a5b64/tcp/https-443,
+             tcp . 30080 : goto external-UNCCPFCP-shop/cart-nodeport/tcp/http }
+```
 
-Questions to answer from what you see: which chain did the packet traverse? Was the source rewritten
-(look at the reply tuple's destination)? Why? (Answer: `externalTrafficPolicy: Cluster` on the Envoy
-Service, chapter B4.)
+Send a request (step 1), then look at the connection-tracking entry on that node:
+
+```bash
+nodeshell "$GW_NODE"
+conntrack -L -p tcp --dport <the NodePort>        # inside the node shell
+```
+
+```text
+tcp 6 80 TIME_WAIT src=172.18.0.5 dst=172.18.0.2 sport=48420 dport=32124 src=10.244.2.4 dst=172.18.0.5 sport=10443 dport=48420 [ASSURED]
+```
+
+Read it left to right. Original direction: the client `172.18.0.5` to the node `172.18.0.2:32124`.
+Reply direction: from the Envoy pod `10.244.2.4:10443` **to `172.18.0.5`**, the real client. The
+destination was rewritten (DNAT to the pod) and the source was **not**, because the Envoy Service
+uses `externalTrafficPolicy: Local`. With `Cluster` the reply would be addressed to the node instead,
+which you will see in exercise 7.
 
 ### 5. The gateway proxy
 
 ```bash
-kubectl -n envoy-gateway-system get pods -o wide
-kubectl -n envoy-gateway-system logs "deploy/${GW_SVC}" -c envoy --tail=5
+kubectl -n envoy-gateway-system logs "deploy/$GW_SVC" -c envoy --tail=1
 ```
 
-Expected: one JSON or text access-log line per request with the upstream host chosen (a cart pod IP
-and port 8080), the response code and durations. If the deployment name differs from the Service
-name, find it with `kubectl -n envoy-gateway-system get deploy`.
+Real access-log line (trimmed):
 
-Note the upstream address: it is a **pod IP**, not the ClusterIP. Envoy read the EndpointSlices and
-balanced per request itself.
+```text
+{"downstream_remote_address":"172.18.0.5:59418","protocol":"HTTP/2","requested_server_name":"shop.example.test",
+ "response_code":200,"route_name":"httproute/shop/cart/rule/0/match/0/shop_example_test",
+ "upstream_cluster":"httproute/shop/cart/rule/0","upstream_host":"10.244.2.3:8080", ...}
+```
+
+The upstream is a **pod IP**, not the ClusterIP: Envoy read the EndpointSlices and chose the pod
+itself. The downstream address is the real client, preserved by the `Local` policy.
 
 ### 6. The Service layer
 
 ```bash
 kubectl -n shop get endpointslices -l kubernetes.io/service-name=cart -o yaml | grep -E 'addresses|ready|serving|terminating'
-kubectl -n shop run probe --rm -it --restart=Never --image=nicolaka/netshoot:v0.9 -- \
-  sh -c 'for i in 1 2 3 4 5 6; do curl -s http://cart.shop:8080/hostname; echo; done'
+kubectl -n kube-system exec "$KP" -- nft list map ip kube-proxy service-ips | grep "$CART_CLUSTERIP"
+kubectl -n kube-system exec "$KP" -- nft list chain ip kube-proxy 'service-242WI43H-shop/cart/tcp/http'   # name from the line above
 ```
 
-Then, in a node shell on whichever node the `probe` pod ran:
+```text
+10.96.170.233 . tcp . 8080 : goto service-242WI43H-shop/cart/tcp/http,
+chain service-242WI43H-shop/cart/tcp/http {
+        meta l4proto tcp dnat ip to numgen random mod 3 map { 0 : 10.244.1.4 . 8080, 1 : 10.244.2.2 . 8080, 2 : 10.244.2.3 . 8080 }
+}
+```
+
+One map lookup finds the Service; one rule picks an endpoint at random and rewrites the destination.
+Compare with the iptables illustration in chapter B4, which needs one rule per endpoint and a linear
+walk of `KUBE-SERVICES`.
+
+Then, in a node shell, call the ClusterIP from the node and read the translations:
 
 ```bash
-nft list table ip kube-proxy | grep -A3 "$CART_CLUSTERIP"
-conntrack -L -d "$CART_CLUSTERIP" 2>/dev/null
+for i in 1 2 3; do curl -s http://<CART_CLUSTERIP>:8080/hostname; echo; done
+conntrack -L -d <CART_CLUSTERIP>
 ```
 
-Expected: the ClusterIP appears in the `service-ips` verdict map, pointing at a per-Service chain
-that picks one of three endpoints. The conntrack entries show the original destination
-`$CART_CLUSTERIP:8080` and a reply source that is a pod IP.
+```text
+tcp 6 119 TIME_WAIT src=172.18.0.2 dst=10.96.170.233 sport=32782 dport=8080 src=10.244.2.2 dst=10.244.2.1 sport=8080 dport=34527 [ASSURED]
+tcp 6 119 TIME_WAIT src=172.18.0.2 dst=10.96.170.233 sport=32804 dport=8080 src=10.244.1.4 dst=172.18.0.2 sport=8080 dport=61190 [ASSURED]
+```
+
+Three connections landed on three different pods. The reply tuple shows each real backend. Traffic
+from the node to a ClusterIP is also masqueraded: for a local pod the reply goes to `10.244.2.1` (the
+node's address on its pod network) and the source port changed from 32782 to 34527.
 
 ### 7. Into the pod's network namespace
 
 ```bash
-kubectl -n shop get pods -o wide                 # pick a pod and note its node
-nodeshell lor-worker                             # the node that runs it
+nodeshell "$GW_NODE"
 # inside the node shell (it shares the node's PID namespace, so pod processes are visible):
 PID=$(pgrep -f 'agnhost netexec' | head -1)
-nsenter -t "$PID" -n ip addr                     # eth0@ifNN: NN is the host-side veth's index
-nsenter -t "$PID" -n ss -ltn                     # the listening socket: *:8080, Recv-Q and Send-Q
-ip -o link | grep "^NN:"                         # replace NN; this is the host end of the veth
-tcpdump -ni <host-veth> 'tcp port 8080' -c 20    # then send a request from step 1
+nsenter -t "$PID" -n ip -br addr
+nsenter -t "$PID" -n ss -ltn
+nsenter -t "$PID" -n ip route
+ip route | grep 10.244
 ```
 
-Expected: the pod's `eth0` has the pod IP; `ss -ltn` shows `LISTEN 0 4096 *:8080` (the accept queue
-limit is the last of those numbers); the capture shows the SYN from the Envoy pod's IP.
+```text
+eth0@if3   UP   10.244.2.2/24
+LISTEN 0 4096 *:8080 *:*
+default via 10.244.2.1 dev eth0
+10.244.0.0/24 via 172.18.0.4 dev eth0           <- on the node: other nodes' pod ranges via their IPs
+10.244.1.0/24 via 172.18.0.3 dev eth0
+10.244.2.2 dev vethd97afca5 scope host          <- one /32 route per local pod veth
+```
+
+`eth0@if3`: the other end of the pod's veth is interface 3 on the node. kindnet is a routed design:
+no bridge, no overlay, a `/32` per pod and a route per remote node (chapter B5). The listening socket
+accepts on all addresses with an accept-queue limit of 4096.
 
 ### 8. What the application saw
 
 ```bash
-client curl -s --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$WORKER1_IP" "https://$HOST:$GW_NODEPORT/clientip"; echo
-client curl -s --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$WORKER1_IP" "https://$HOST:$GW_NODEPORT/header?key=X-Forwarded-For"; echo
-docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' lor-client
+client curl -s --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$GW_NODE_IP" "https://$HOST:$GW_NODEPORT/clientip"; echo
+client curl -s --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$GW_NODE_IP" "https://$HOST:$GW_NODEPORT/header?key=X-Forwarded-For"; echo
 ```
 
-Expected: `/clientip` shows an **Envoy pod IP**, because Envoy opened its own connection.
-`X-Forwarded-For` shows the address Envoy received the connection from. Compare it with the client
-container's IP. If they differ, the node SNATed the connection on the way to Envoy (step 4), and
-the real client address was lost before any HTTP header could carry it. That is the whole of the
-client-IP problem in one experiment.
+```text
+10.244.2.4:51766      <- the Envoy pod: the app's TCP peer is the proxy
+172.18.0.5            <- X-Forwarded-For: the real client, added by Envoy
+```
+
+Two connections, two "client" addresses. The real client survives only because the node did not
+SNAT (step 4) and Envoy wrote it into a header.
 
 ## Break-it exercises
 
-For each: predict the symptom before you run it, run it, collect evidence with the commands from the
-steps above, then apply the fix. Undo every break before the next one (`kubectl apply -f
-labs/02-life-of-a-request/manifests/app.yaml` restores the app).
+For each: predict the symptom, run it, collect evidence with the commands above, then fix it.
+`kubectl apply -f labs/02-life-of-a-request/manifests/app.yaml` restores the app.
 
-A load loop used by several exercises (run it from the client container):
+Several exercises use a "consumer" pod inside the cluster:
 
 ```bash
-load() { client sh -c "for i in \$(seq 1 ${1:-600}); do curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 --cacert /ca.crt --resolve $HOST:$GW_NODEPORT:$WORKER1_IP https://$HOST:$GW_NODEPORT/hostname; sleep 0.05; done | sort | uniq -c"; }
+kubectl -n shop run stale --image=nicolaka/netshoot:v0.9 --restart=Never -- sleep infinity
 ```
 
 ### 1. The shutdown race (chapter B6, number 3)
 
+**First, try the naive version.** Run load through the gateway during a rollout:
+
 ```bash
-load 600 &                                   # about 30 s of traffic
-kubectl -n shop rollout restart deploy/cart
-wait
+load() { client sh -c "for i in \$(seq 1 ${1:-600}); do curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 --cacert /ca.crt --resolve $HOST:$GW_NODEPORT:$GW_NODE_IP https://$HOST:$GW_NODEPORT/hostname; sleep 0.05; done | sort | uniq -c"; }
+load 700 & sleep 2; kubectl -n shop rollout restart deploy/cart; wait
 ```
 
-Predict: a handful of non-200 codes (`502`, `503` or `000` for a client timeout). Then fix it:
+In the tested run this gave `700 200` twice, and 45,000 requests at 16-way concurrency also had
+**no errors**. Envoy's statistics showed why: zero upstream connection failures, zero retries, zero
+connections closed with a request in flight. In a small local cluster the endpoint update reaches the
+in-cluster proxy before the kubelet sends `SIGTERM`, so Envoy never sends to a dying pod.
+
+That is the lesson: the race exists when **some consumer learns about the removal slowly**. In
+production that consumer is a cloud load balancer with IP targets (seconds to deregister), kube-proxy
+in a large cluster, or a client-side balancer with a stale list.
+
+**Now make a slow consumer and measure.** The `stale` pod plays a load balancer that never heard
+about the removal: it keeps calling one pod's IP every 100 ms while that pod is deleted.
 
 ```bash
-kubectl -n shop patch deploy cart --type=json -p='[
-  {"op":"add","path":"/spec/template/spec/containers/0/lifecycle","value":{"preStop":{"sleep":{"seconds":5}}}},
-  {"op":"replace","path":"/spec/template/spec/containers/0/args","value":["netexec","--http-port=8080","--delay-shutdown=5"]}
-]'
+T=$(kubectl -n shop get pod -l app=cart -o jsonpath='{.items[0].metadata.name}')
+IP=$(kubectl -n shop get pod "$T" -o jsonpath='{.status.podIP}')
+kubectl -n shop exec stale -- sh -c "end=\$((\$(date +%s)+20)); while [ \$(date +%s) -lt \$end ]; do echo \"\$(date +%s.%N | cut -c1-14) \$(curl -s -o /dev/null -w %{http_code} --max-time 1 http://$IP:8080/hostname)\"; sleep 0.1; done" > out/timeline.txt &
+sleep 3; docker exec lor-control-plane date +%s.%N; kubectl -n shop delete pod "$T" --wait=false; wait
+```
+
+Compare the printed deletion time with the timeline. Then add the fix and repeat:
+
+```bash
+kubectl -n shop patch deploy cart --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/lifecycle","value":{"preStop":{"sleep":{"seconds":5}}}}]'
 kubectl -n shop rollout status deploy/cart
-load 600 & kubectl -n shop rollout restart deploy/cart; wait
 ```
 
-Expected after the fix: all 200s. Explain why both the `preStop` sleep and the application's own
-shutdown delay matter, and what `terminationGracePeriodSeconds` must exceed.
+Tested results (two runs each):
+
+| Pod spec | Last successful response after the delete | First failure after the delete |
+|---|---|---|
+| No `preStop` | none | +0.5 s and +1.3 s |
+| `preStop` sleep 5 s | +4.4 s and +4.2 s | +4.4 s and +5.2 s |
+
+Without the fix, any consumer more than about half a second behind sends traffic to a pod that has
+gone. With the fix, the pod keeps serving while consumers catch up. Explain why the application's
+own `SIGTERM` handling and `terminationGracePeriodSeconds` still matter once the sleep ends.
 
 ### 2. No endpoints (503)
 
 ```bash
 kubectl -n shop patch svc cart -p '{"spec":{"selector":{"app":"kart"}}}'
-client curl -s -o /dev/null -w '%{http_code}\n' --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$WORKER1_IP" "https://$HOST:$GW_NODEPORT/hostname"
-kubectl -n shop get endpointslices -l kubernetes.io/service-name=cart
+client curl -s -o /dev/null -w '%{http_code}\n' --cacert /ca.crt --resolve "$HOST:$GW_NODEPORT:$GW_NODE_IP" "https://$HOST:$GW_NODEPORT/hostname"
+kubectl -n shop get endpointslices -l kubernetes.io/service-name=cart -o jsonpath='{.items[*].endpoints}'
 ```
 
-Predict the status code and what the EndpointSlice contains. Fix by restoring the selector.
+Tested: `503`, and the EndpointSlice's endpoint list is empty. Restore the selector: `200` again.
 
 ### 3. Bound to localhost
 
 ```bash
 kubectl -n shop create deploy local-only --image=python:3.13-slim -- python -m http.server 8080 --bind 127.0.0.1
 kubectl -n shop expose deploy local-only --port 8080
-kubectl -n shop run t --rm -it --restart=Never --image=nicolaka/netshoot:v0.9 -- curl -sv --max-time 3 http://local-only.shop:8080/
-kubectl -n shop port-forward deploy/local-only 18080:8080 &  curl -s localhost:18080/ | head -3; kill %1
+kubectl -n shop exec stale -- curl -sS --max-time 3 http://local-only.shop:8080/ -o /dev/null
+kubectl -n shop exec deploy/local-only -- python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/').status)"
 ```
 
-Predict: refused through the Service, works through port-forward. Explain why from where each
-connection originates (chapter B5). Clean up with `kubectl -n shop delete deploy,svc local-only`.
+Tested: `Failed to connect ... after 0 ms: Couldn't connect to server` through the Service (a reset
+came back at once: refused, not dropped), and `200` from inside the pod. Explain why `kubectl
+port-forward` would also have worked. Clean up with `kubectl -n shop delete deploy,svc local-only`.
 
-### 4. A readiness probe on the wrong port
+### 4. A readiness probe on the wrong port (not run in the tested pass)
 
 ```bash
 kubectl -n shop patch deploy cart --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/port","value":9999}]'
-kubectl -n shop get pods -w                    # Ctrl-C after a minute
-kubectl -n shop rollout status deploy/cart --timeout=60s
+kubectl -n shop get pods -w
 ```
 
 Predict: new pods never become Ready, the rollout stalls, and the old pods keep serving because
-`maxUnavailable` protects them. Then explain what would have happened with the same mistake on the
-liveness probe instead. Restore the manifest.
+`maxUnavailable` protects them. Then explain what the same mistake on the liveness probe would do.
 
 ### 5. Default-deny egress kills DNS
 
 kind's default CNI enforces NetworkPolicy (since kind v0.24).
 
 ```bash
-cat <<'EOF' | kubectl apply -f -
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata: {name: deny-egress, namespace: shop}
-spec:
-  podSelector: {}
-  policyTypes: [Egress]
-EOF
-kubectl -n shop run t --rm -it --restart=Never --image=nicolaka/netshoot:v0.9 -- sh -c 'time nslookup cart; curl -s --max-time 3 http://cart:8080/hostname || echo FAILED'
+printf 'apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: deny-egress, namespace: shop}\nspec:\n  podSelector: {}\n  policyTypes: [Egress]\n' | kubectl apply -f -
+kubectl -n shop exec stale -- sh -c 'S=$(date +%s); nslookup -timeout=2 cart; echo "after $(( $(date +%s)-S ))s"; curl -s --max-time 3 http://cart:8080/hostname || echo "curl exit $?"'
 ```
 
-Predict: the lookup hangs and times out rather than failing fast. Fix by allowing DNS and the
-in-namespace traffic:
+Tested: the lookup failed after **6 seconds** and curl exited with 28 (timeout). Nothing was refused;
+packets were dropped. Fix by allowing DNS to the `kube-dns` pods and the in-namespace traffic:
 
 ```bash
 cat <<'EOF' | kubectl apply -f -
@@ -292,21 +381,21 @@ EOF
 
 Then delete both policies.
 
-### 6. The `ndots` storm, counted
+### 6. The `ndots` storm, counted (not run in the tested pass; step 2 shows the behaviour)
 
-Turn on CoreDNS query logging, generate one external lookup, and count what CoreDNS received:
+Turn on CoreDNS query logging, make one external request, and count what CoreDNS received:
 
 ```bash
 kubectl -n kube-system get cm coredns -o yaml > out/coredns-backup.yaml
 kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}' | sed 's/^\(\s*\)errors/\1errors\n\1log/' > out/Corefile
 kubectl -n kube-system create cm coredns --from-file=Corefile=out/Corefile --dry-run=client -o yaml | kubectl apply -f -
-sleep 40                                                       # the reload plugin picks the change up
-kubectl -n shop run t --rm -it --restart=Never --image=nicolaka/netshoot:v0.9 -- curl -s -o /dev/null --max-time 5 https://example.com
+sleep 40
+kubectl -n shop exec stale -- curl -s -o /dev/null --max-time 5 https://example.com
 kubectl -n kube-system logs -l k8s-app=kube-dns --since=1m | grep -c example.com
 ```
 
-Predict the count before you run it. Then repeat with `https://example.com.` (trailing dot) and
-compare. Restore with `kubectl apply -f out/coredns-backup.yaml`.
+Predict the count, then repeat with `https://example.com.` (trailing dot). Restore with
+`kubectl apply -f out/coredns-backup.yaml`.
 
 ### 7. `externalTrafficPolicy`: Cluster vs Local
 
@@ -314,25 +403,39 @@ compare. Restore with `kubectl apply -f out/coredns-backup.yaml`.
 for n in "$WORKER1_IP" "$WORKER2_IP"; do client curl -s --max-time 3 "http://$n:30080/clientip"; echo; done
 kubectl -n shop patch svc cart-nodeport -p '{"spec":{"externalTrafficPolicy":"Local"}}'
 kubectl -n shop scale deploy cart --replicas=1 && kubectl -n shop rollout status deploy/cart
-kubectl -n shop get pods -o wide
+kubectl -n shop get pods -l app=cart -o wide      # wait until only one pod is listed
 for n in "$WORKER1_IP" "$WORKER2_IP"; do client curl -s --max-time 3 "http://$n:30080/clientip" || echo "timeout via $n"; echo; done
 ```
 
-Predict: with `Cluster` the pod sees a node address; with `Local` it sees the client container's
-real IP, and the node without a local pod does not answer at all. Look at
-`kubectl -n shop get svc cart-nodeport -o yaml` for the `healthCheckNodePort` a cloud load balancer
-would use to avoid that node. Restore `Cluster` and three replicas.
+Tested:
+
+```text
+Cluster via 172.18.0.2: 172.18.0.2:32792      <- SNAT to the node that received it
+Cluster via 172.18.0.3: 10.244.1.1:38493      <- SNAT to that node's pod-network address
+Local via 172.18.0.2: timeout                  <- this node has no cart pod: dropped
+Local via 172.18.0.3: 172.18.0.5:44992         <- real client IP preserved
+```
+
+Two details found while testing:
+
+- **Wait for terminating pods to go.** Immediately after scaling down, the node without a *ready*
+  pod still answered, because its old pod was in its `preStop` window (`ready=false serving=true
+  terminating=true`) and `Local` falls back to local endpoints that are terminating but still
+  serving. Scaling to zero and testing during the window shows the same thing.
+- **`healthCheckNodePort` is empty** for `type: NodePort`. It is only allocated for
+  `type: LoadBalancer` with `Local`, because only a cloud load balancer uses it.
+
+Restore `Cluster` and three replicas.
 
 ### 8. An MTU black hole
 
-Make the path into one pod narrower and hide the ICMP message that would report it:
+Narrow the path into the `stale` pod and hide the ICMP message that would report it:
 
 ```bash
-kubectl -n shop run big --image=nicolaka/netshoot:v0.9 -- sleep infinity
-kubectl -n shop get pod big -o wide                       # note its node and IP
-nodeshell <that-node>
-# inside the node shell:
-VETH=$(ip -o route get <big-pod-ip> | sed -n 's/.* dev \([^ ]*\).*/\1/p'); echo "$VETH"
+NODE=$(kubectl -n shop get pod stale -o jsonpath='{.spec.nodeName}'); IP=$(kubectl -n shop get pod stale -o jsonpath='{.status.podIP}')
+nodeshell "$NODE"
+# inside the node shell (replace <IP>):
+VETH=$(ip -o route get <IP> | sed -n 's/.* dev \([^ ]*\).*/\1/p')
 ip link set "$VETH" mtu 1200
 iptables -I OUTPUT -p icmp --icmp-type fragmentation-needed -j DROP
 ```
@@ -340,34 +443,28 @@ iptables -I OUTPUT -p icmp --icmp-type fragmentation-needed -j DROP
 From another terminal:
 
 ```bash
-kubectl -n shop exec big -- curl -s --max-time 5 http://cart:8080/hostname; echo
-kubectl -n shop exec big -- sh -c 'curl -s --max-time 5 "http://cart:8080/echo?msg=$(head -c 6000 /dev/zero | tr "\0" x)" | wc -c || echo HUNG'
+kubectl -n shop exec stale -- curl -s --max-time 5 http://cart:8080/hostname; echo
+kubectl -n shop exec stale -- sh -c 'curl -s --max-time 5 "http://cart:8080/echo?msg=$(head -c 6000 /dev/zero | tr "\0" x)" | wc -c'
 ```
 
-Predict: the small request works and the large response hangs. Explain why the handshake succeeds
-and why the server keeps retransmitting. Remove the `iptables` rule (`-D` instead of `-I`), retry,
-and explain why it now works even though the MTU is still 1200. Delete the `big` pod.
+Tested: the small request returned a pod name; the 6,000-byte response delivered **0 bytes** and
+timed out. Remove the `iptables` rule (`-D` instead of `-I`) and repeat: `6000` bytes arrive, although
+the MTU is still 1200, because path MTU discovery works once the ICMP message gets through. Restore
+the MTU to 1500.
 
 ### 9. conntrack, observed (observation only)
 
 ```bash
-nodeshell lor-worker
-# inside:
-conntrack -C                     # entries in use
-sysctl net.netfilter.nf_conntrack_max
-conntrack -S                     # per-CPU counters; note insert_failed and drop
-conntrack -L -p udp --dport 53 | head     # DNS "connections": each lookup leaves an entry for about 30 s
+nodeshell "$GW_NODE"
+conntrack -C ; sysctl net.netfilter.nf_conntrack_max ; conntrack -S
+conntrack -L -p udp --dport 53 | head
 ```
 
-This one is observation only, on purpose. kind nodes are containers that share your machine's
-kernel, and `nf_conntrack_max` is a global setting, so shrinking it to cause exhaustion would affect
-your laptop rather than the lab. Instead, compute: at the measured entries per DNS lookup and a
+Observation only on purpose: kind nodes share your machine's kernel and `nf_conntrack_max` is global,
+so exhausting it would affect the host. Compute instead: at the entries per DNS lookup you see and a
 30-second UDP timeout, how many lookups per second would fill this table?
 
 ## Verification
-
-You have finished when you can, without notes, point at the output of each step and say which hop it
-came from, what state that hop holds, and what it did to the addresses.
 
 ```bash
 kubectl -n gateway-system get gateway public -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}'   # True
@@ -382,11 +479,12 @@ make lab-request-down          # or: bash labs/02-life-of-a-request/teardown.sh
 
 ## What you should now be able to explain
 
-- How many TCP connections one request used here, and which component terminated each.
+- How many TCP connections one request used, and which component terminated each.
 - Why the gateway's upstream address is a pod IP and not the ClusterIP.
-- What a conntrack entry's reply tuple tells you, and why only the first packet is translated.
-- Where and why the client's IP was lost, and the two ways to keep it.
-- Why a rollout drops requests without a `preStop` delay, and why the delay fixes it.
+- How to read a conntrack entry's reply tuple, and how it shows whether SNAT happened.
+- What kube-proxy's nftables rules look like, and why one map lookup replaced a linear rule walk.
+- Where the client's IP is lost and the two ways it was kept here.
+- Why a rollout in a small cluster may show no errors, and why a slow consumer makes the `preStop`
+  delay essential.
 - Why a NetworkPolicy drop looks like a timeout and a missing listener looks like a refusal.
-- Why one external lookup turns into many DNS queries.
-- Why an MTU problem breaks large responses and not small ones.
+- Why an MTU problem breaks large responses and not small ones, and why allowing ICMP fixes it.

@@ -38,3 +38,6 @@
 "What source IP does the internet see for a pod in a private subnet?","The NAT gateway's public IP (after the node's SNAT, unless external SNAT is enabled).","part-b egress fundamental"
 "AWS NAT gateway connection limit?","55,000 simultaneous connections per unique destination per gateway IP; watch ErrorPortAllocation.","part-b egress senior"
 "Why does DNS failover take longer than the TTL?","Health-check detection time + TTL + resolvers or clients holding answers longer + connections already open.","part-b dns senior"
+"What do kube-proxy's nftables rules for a ClusterIP look like?","A service-ips verdict map (IP . proto . port : goto chain) and one rule per Service: dnat ip to numgen random mod N map { 0 : podIP . port, ... }.","part-b kubernetes senior"
+"Why might a rollout show zero errors in a small test cluster yet drop requests in production?","Locally the in-cluster proxy learns of endpoint removal before SIGTERM arrives. In production a slow consumer (cloud LB deregistration, large cluster) keeps sending; without preStop the pod is gone within about 0.5-1.3 s.","part-b kubernetes staff"
+"With externalTrafficPolicy Local, what happens if a node's only local endpoint is terminating?","Traffic still goes to it if it is serving (ready=false, serving=true, terminating=true) rather than being dropped.","part-b kubernetes senior"
