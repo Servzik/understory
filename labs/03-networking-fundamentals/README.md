@@ -1,11 +1,13 @@
 # Lab: networking fundamentals with network namespaces
 
 **Status: tested.** Part A10 (`run-a10.sh`, 11 checks), part A11 (`run-a11.sh`, 14 checks) part A12
-(`run-a12.sh`, 15 checks) and part A13 (`run-a13.sh`, 12 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
+(`run-a12.sh`, 15 checks) part A13 (`run-a13.sh`, 12 checks) and part A14 (`run-a14.sh`, 7 checks) ran end to end on 2026-11-17 with every check passing (Docker Desktop 29.9.3,
 WSL2 kernel 6.18; A10, A11 and A13 in `nicolaka/netshoot:v0.9` with iptables 1.8.9 legacy and OpenSSL 3.0.8, A12 in a locally
-built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41). Parts for A14 to A17 are added with those
+built Debian 13 image with BIND 9.20.30, Unbound 1.26.2 and glibc 2.41; A14 in a second local Debian 13
+image with nginx 1.26.3, curl 8.14.1 (OpenSSL 3.5.7, nghttp3; HTTP/3 on OpenSSL's QUIC stack, which curl
+labels experimental) and nghttp 1.64). Parts for A15 to A17 are added with those
 chapters. **Time:** 30 minutes per part to run and read; double that with the break-it exercises.
-**Teaches:** A10, A11, A12, A13.
+**Teaches:** A10, A11, A12, A13, A14.
 
 ## Goal
 
@@ -162,6 +164,35 @@ Break it further (predict first): issue a leaf with `extendedKeyUsage = clientAu
 put the root in the server's chain file; issue `*.lab.test` and try `a.lab.test`, `lab.test` and
 `a.b.lab.test`; start the mTLS server with `--max-tls 1.2` and compare where the rejection appears.
 
+## Part A14: HTTP/1.1, HTTP/2 and HTTP/3
+
+```bash
+bash labs/03-networking-fundamentals/run-a14.sh     # builds handbook-http-lab:1 once (Debian, nginx, curl)
+```
+
+Two namespaces, `client` 10.6.0.1 and `server` 10.6.0.2, 50 ms of `netem` delay each way. nginx serves
+HTTP/1.1 and h2c on port 80 and HTTP/1.1, HTTP/2 (TLS 1.3) and HTTP/3 (QUIC) on port 443, with
+`Alt-Svc: h3=":443"; ma=60` and `keepalive_timeout 5s`. Results from the tested runs (7 checks; the
+loss section is recorded, not checked):
+
+| Section | Measured |
+|---|---|
+| 1. New connection | Time to first byte: plain HTTP/1.1 0.20 s, HTTP/1.1 and HTTP/2 over TLS 0.30 to 0.31 s, HTTP/3 0.20 s |
+| 2. Reuse | Second request on the same connection: `num_connects=0`, 0.10 s |
+| 3. Thirty 10 KB objects | HTTP/1.1 serial 3.24 to 3.26 s; HTTP/1.1 parallel 0.73 to 0.94 s (curl opened 6 or 7 connections); HTTP/2 0.82 to 0.93 s and HTTP/3 0.42 s on one connection |
+| 4. HPACK and SETTINGS | Second request's HEADERS frame 18 bytes instead of 43 (13 and 38 without the priority fields); nginx advertises 128 concurrent streams, a 65,536-byte stream window, and raises the connection window to the maximum |
+| 5. Alt-Svc | First request HTTP/2, second HTTP/3 |
+| 6. h2c | `Upgrade: h2c` ignored (HTTP/1.1); prior knowledge gives HTTP/2 |
+| 7. Idle timeout | Reusing a connection after 6 s: `RemoteDisconnected` |
+| 8. 30 x 100 KB, 2% loss each way | Without loss: HTTP/1.1 x6 0.61 s, HTTP/2 1.3 to 1.7 s, HTTP/3 2.1 to 2.5 s. With loss, nine runs: HTTP/1.1 x6 0.8 to 3.1 s, HTTP/2 5.9 to 22.6 s, HTTP/3 2.4 to 2.9 s |
+
+First-run lessons kept in the script: nginx logged a different `$connection` for each HTTP/3 request on one QUIC connection, so
+connections are counted from curl's `num_connects`; and the loss comparison needs a no-loss baseline,
+because nginx's HTTP/3 was slower than HTTP/2 even without loss (V-024).
+
+Break it further (predict first): `http2_max_concurrent_streams 4;` and the thirty-object test; block
+UDP 443 on the server and repeat the Alt-Svc test; `keepalive_timeout 0;` and the reuse test; 5% loss.
+
 ## Teardown
 
 Nothing to do: the container and every namespace in it are removed when the script ends.
@@ -177,3 +208,5 @@ Nothing to do: the container and every namespace in it are removed when the scri
 - Why asymmetric return paths break under strict reverse-path filtering.
 - Why a missing intermediate fails in curl but can work in a browser, and why mTLS rejections in
   TLS 1.3 appear on the client's first read.
+- Why HTTP/3 saves a round trip, why one HTTP/2 connection suffers under loss, and why idle timeouts
+  must be shorter on the sending side.

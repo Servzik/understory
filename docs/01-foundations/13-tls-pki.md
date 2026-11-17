@@ -92,7 +92,7 @@ the TCP handshake: the TLS part is `time_appconnect - time_connect`. Even then, 
 image's) reported one round trip more than the wire for both versions: a capture showed the client's
 Finished and its HTTP request leaving one round trip after the ClientHello, while curl's "handshake
 complete" time coincided with the server's next data arriving. curl 8.14 with OpenSSL 3.5 (the
-A14 lab image) reported 0.107 s, one round trip. Check a tool's timer against a capture once.
+[A14](14-http.md) lab image) reported 0.107 s, one round trip. Check a tool's timer against a capture once.
 
 ### What the client checks
 

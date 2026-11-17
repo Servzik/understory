@@ -103,3 +103,27 @@ openssl x509 -noout -subject -issuer -dates -ext subjectAltName,extendedKeyUsage
 openssl verify -CAfile root.pem -untrusted int.pem leaf.pem
 curl --cacert root.pem --cert client-chain.pem --key client.key https://H/
 ```
+
+## A14 HTTP/1.1, HTTP/2, HTTP/3 and QUIC
+
+**The 60-second version.** Same semantics, different transport. HTTP/1.1: one request at a time per
+TCP connection. HTTP/2: many streams on one TCP connection, HPACK, flow control; a loss stalls every
+stream. HTTP/3: QUIC over UDP, independent streams, one combined handshake, connection IDs. Reuse
+connections; line up idle timeouts; balance HTTP/2 per request.
+
+| | |
+|---|---|
+| First byte (100 ms RTT) | h1 plain 0.20 s; h1/h2 + TLS 1.3 0.30 s; h3 0.20 s; reused 0.10 s |
+| 30 × 10 KB | h1 serial 3.25 s; h1 ×6 0.73–0.94 s; h2 0.82–0.93 s; h3 0.42 s |
+| 3 MB, 2% loss | h1 ×6 0.8 to 3.1 s; h2 one connection 5.9 to 22.6 s; h3 2.4 to 2.9 s (nginx 1.26 artefact likely) |
+| HPACK | header block 38 → 13 bytes on the repeat |
+| nginx h2 SETTINGS | 128 concurrent streams |
+| h2c | prior knowledge only; `Upgrade: h2c` ignored |
+| HTTP/3 discovery | `Alt-Svc` or DNS HTTPS record; falls back to TCP silently |
+| Idle timeouts | sender < receiver on every hop |
+| 502 / 504 / 499 | upstream failed / too slow / client gave up |
+
+```text
+curl -w 'v=%{http_version} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} new=%{num_connects}\n'
+curl --http3-only -sI https://H/    curl -sI https://H/ | grep -i alt-svc    nghttp -nv https://H/
+```

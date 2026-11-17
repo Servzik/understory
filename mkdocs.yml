@@ -78,6 +78,7 @@ nav:
       - A11 TCP in depth: 01-foundations/11-tcp.md
       - A12 UDP and DNS in depth: 01-foundations/12-udp-dns.md
       - A13 TLS, PKI and mutual TLS: 01-foundations/13-tls-pki.md
+      - A14 HTTP/1.1, HTTP/2, HTTP/3 and QUIC: 01-foundations/14-http.md
   - B. Life of a Request:
       - 02-life-of-a-request/index.md
       - B1 Client and DNS: 02-life-of-a-request/01-client-and-dns.md
