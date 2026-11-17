@@ -486,3 +486,94 @@ before an unprivileged process can install a seccomp filter.
 **Chapter:** [A5](../01-foundations/05-capabilities-seccomp-lsm.md#no_new_privs).
 
 </details>
+
+---
+
+### LIN-17 What is the difference between Requires= and After= in systemd?
+
+`SRE, Platform · fundamental · systemd`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Dependency versus ordering, the most common unit-file bug.
+
+**Strong spoken answer.** `Requires=` and `Wants=` decide which units are started together;
+`After=` and `Before=` decide the order. Without an ordering directive, required units start in
+parallel. In a lab, an app that required a slow two-second dependency but had no `After=` started two
+seconds before the dependency was done; with `After=` it started 40 ms after. `Requires=` also stops the
+unit when the dependency is explicitly stopped, and blocks its start when the dependency fails (only
+together with `After=`); `Wants=` does neither. Ordering waits only until
+the other unit counts as started, so the dependency's `Type=` matters: `notify` waits for readiness,
+`simple` only for the fork. For working network connectivity, order after `network-online.target`.
+
+**Follow-up chain.**
+
+1. *What does BindsTo= add?* The unit also stops if the other goes away unexpectedly.
+2. *How do you see the result?* `systemctl list-dependencies`, `systemd-analyze critical-chain`.
+
+**Weak answer and red flags.** "Requires makes it start after the other one."
+
+**Chapter:** [A6](../01-foundations/06-systemd-boot.md#dependencies-are-not-ordering).
+
+</details>
+
+---
+
+### LIN-18 A service keeps crashing and then systemd stops restarting it. What happened?
+
+`SRE · senior · systemd`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Restart policy and start limits.
+
+**Strong spoken answer.** `Restart=on-failure` restarts the service after `RestartSec=`, but each unit
+has a start limit (by default 5 starts in 10 seconds, set with `StartLimitBurst=` and
+`StartLimitIntervalSec=`). Once it is exceeded, systemd refuses further starts with "Start request
+repeated too quickly" and leaves the unit failed until `systemctl reset-failed` or the interval passes.
+In a lab, a unit that crashed at once with a limit of 3 starts in 20 seconds was started three times and
+then left failed. I read `journalctl -u <unit>` for the crash reason, fix it, reset and start. For
+services that must recover by themselves, I use a delay and back-off; critical node agents such as the
+packaged kubelet unit go further and disable the limit (`StartLimitInterval=0`, `RestartSec=10`). Note that
+systemd may still report `Result=exit-code`, so the journal message is the reliable sign.
+
+**Follow-up chain.**
+
+1. *Why have a limit at all?* To stop a hot loop from burning CPU and filling the journal.
+2. *How do you alert on it?* Failed units in monitoring.
+
+**Weak answer and red flags.** "systemd restarts services forever."
+
+**Chapter:** [A6](../01-foundations/06-systemd-boot.md#restarts-and-start-limits).
+
+</details>
+
+---
+
+### LIN-19 How do you find out why a Linux server boots slowly?
+
+`SRE · senior · boot`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing the boot stages and the right tool.
+
+**Strong spoken answer.** `systemd-analyze` splits boot time into firmware, loader, kernel, initrd and
+userspace, which tells me where to look. If it is userspace, `systemd-analyze critical-chain` shows the
+chain of units that actually determined when the default target was reached; `blame` lists units by
+duration but includes ones that ran in parallel and did not matter. Usual culprits: a wait for the
+network (`systemd-networkd-wait-online` or `NetworkManager-wait-online`) that a service pulled in through
+`network-online.target`, a slow or failing mount or `fsck`, a device that times out, or a service with a
+long `TimeoutStartSec`. In firmware or kernel time the causes are hardware initialisation, PXE attempts or
+missing drivers in the initramfs.
+
+**Follow-up chain.**
+
+1. *Where do you see what happened during the previous boot?* `journalctl -b -1`, if the journal is persistent.
+2. *Why does node boot time matter for Kubernetes?* Autoscaling waits for nodes to become Ready.
+
+**Weak answer and red flags.** "Look at dmesg."
+
+**Chapter:** [A6](../01-foundations/06-systemd-boot.md#units-targets-and-the-boot).
+
+</details>

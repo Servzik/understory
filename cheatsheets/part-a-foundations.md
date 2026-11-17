@@ -305,3 +305,22 @@ about 50). LSMs (AppArmor, SELinux) add mandatory access control.
 ```text
 grep -E 'Cap|Seccomp|NoNewPrivs' /proc/PID/status    capsh --decode=MASK    cat /sys/kernel/security/lsm    ausearch -m avc
 ```
+
+## A6 systemd and the boot process
+
+**The 60-second version.** Firmware → boot loader → kernel + initramfs → root → systemd → default target.
+Each service runs in its own cgroup. Dependencies (`Requires`) are not ordering (`After`). Restarts stop at
+the start limit. Stop = SIGTERM, then SIGKILL after `TimeoutStopSec`.
+
+| | |
+|---|---|
+| Ordering (measured) | `Requires=` alone: app started 2 s before its dependency finished; with `After=`: 0.04 s after |
+| Start limit (measured) | burst 3 in 20 s: 3 starts, then "Start request repeated too quickly" (Result stayed exit-code); kubelet unit disables the limit |
+| `MemoryMax=` (measured) | 32M, 128 MiB allocation: `Result=oom-kill` |
+| Stop (measured) | SIGTERM ignored, `TimeoutStopSec=3`: SIGKILL after 3.0 s, `Result=timeout` |
+| Network | order after `network-online.target` for connectivity |
+| Journal | persistent with `/var/log/journal` or `Storage=persistent`; synced every 5 min |
+
+```text
+systemctl status U    journalctl -u U -b    systemd-analyze critical-chain    systemctl edit U    systemctl reset-failed U
+```

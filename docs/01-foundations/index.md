@@ -1,6 +1,6 @@
 # Part A: Foundations
 
-Chapters A1 to A5 and A10 to A18 are written; A6 to A9 are in progress. The outline, learning objectives and the questions each
+Chapters A1 to A6 and A10 to A18 are written; A7 to A9 are in progress. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -11,7 +11,7 @@ are in `PROGRESS.md`.
 | A3 | [Memory: virtual memory, page cache, OOM](03-memory.md) | P0 | written |
 | A4 | [cgroups v2 and namespaces](04-cgroups-namespaces.md) | P0 | written |
 | A5 | [Capabilities, seccomp and LSMs](05-capabilities-seccomp-lsm.md) | P0 | written |
-| A6 | systemd and the boot process | P0 | planned |
+| A6 | [systemd and the boot process](06-systemd-boot.md) | P0 | written |
 | A7 | Filesystems and I/O | P0 | planned |
 | A8 | Performance tooling and eBPF basics | P0 | planned |
 | A9 | Kernel tuning with sysctl | P0 | planned |

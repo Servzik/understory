@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) and part A5 (`run-a5.sh`, 4 checks) ran end to end on 2026-11-17 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) part A5 (`run-a5.sh`, 4 checks) and part A6 (`run-a6.sh`, 6 checks) ran end to end on 2026-11-17 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). Parts for A6 to A9 are added with those chapters.
+strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). Parts for A7 to A9 are added with those chapters.
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1 to A5.
+**Teaches:** A1 to A6.
 
 ## Prerequisites
 
@@ -143,6 +143,34 @@ script reports the number of filters (2 by default, 1 with Docker's filter remov
 Break it further: the setuid test with `--cap-drop ALL`; `SYS_ADMIN` plus unconfined seccomp; an
 allowlist seccomp profile for `echo`; listing setuid binaries in the image.
 
+## Part A6: systemd as a supervisor
+
+```bash
+bash labs/01-linux-internals/run-a6.sh
+```
+
+`systemd.Dockerfile` builds Debian with systemd 257 as PID 1 (units that cannot work in a container,
+such as logind, getty and module loading, are masked). The script starts it privileged with a private
+cgroup namespace and runs `a6-systemd.sh` inside. A container has no firmware, boot loader, kernel or
+initramfs stage, so only userspace boot is measured. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Boot | `Startup finished in 198ms (userspace)`; slowest units journal flush and journald |
+| 2. Service cgroup | `demo-web` ran in `/system.slice/demo-web.service`; after `kill -9` it stayed failed (`Result=signal`), no `Restart=` |
+| 3. Ordering | `Requires=` without `After=`: app started 2.00 s before its dependency finished; with `After=`: 0.04 s after |
+| 4. Start limit | `Restart=on-failure`, `StartLimitBurst=3`: 3 starts logged, then "Start request repeated too quickly"; `NRestarts=3`, unit failed |
+| 5. `MemoryMax=32M`, `MemorySwapMax=0` | running unit's cgroup `memory.max` 33554432, `memory.swap.max` 0; 128 MiB allocation: `Result=oom-kill`, status 9 |
+| 6. Stop | process ignoring SIGTERM, `TimeoutStopSec=3`: stopped after 3.0 s with SIGKILL, `Result=timeout` |
+| 7. Journal | trusted fields `_SYSTEMD_UNIT`, `_SYSTEMD_CGROUP`, `_PID`, `_COMM` next to `MESSAGE` and `PRIORITY` |
+
+First-run lessons kept in the script: the unordered app's `systemctl start` returns before its
+dependency finishes, so the script waits before comparing timestamps; and this systemd reports the
+start-limit case as `Result=exit-code`, so the check uses the journal message and the restart count.
+
+Break it further: `Restart=always` and repeated kills; a longer `RestartSec=`; `Wants=` with a failing
+dependency; `ExecStartPre=/bin/false`.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -161,3 +189,4 @@ Nothing to do: every container is started with `--rm` or removed by the script.
   `memory.high` without reclaimable memory stalls instead of killing.
 - What root in a container may do, why `no_new_privs` stops setuid escalation, and what seccomp
   blocks.
+- How systemd orders, restarts, limits and stops services, and where it logs why they failed.
