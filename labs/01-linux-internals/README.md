@@ -1,10 +1,10 @@
 # Lab: Linux internals
 
-**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) and part A3 (`run-a3.sh`, 7 checks) ran end to end on 2026-11-17 with every check
+**Status: tested.** Part A1 (`run-a1.sh`, 8 checks) part A2 (`run-a2.sh`, 5 checks) part A3 (`run-a3.sh`, 7 checks) part A4 (`run-a4.sh`, 7 checks) and part A5 (`run-a5.sh`, 4 checks) ran end to end on 2026-11-17 with every check
 passing (Docker Desktop 29.9.3, WSL2 kernel 6.18; a locally built Debian 13 image with procps-ng 4.0.4,
-strace 6.13, tini 0.19.0, Python 3.13.5 and gcc 14.2). Parts for A4 to A9 are added with those chapters.
+strace 6.13, tini 0.19.0, libcap2-bin (`capsh`), iproute2, Python 3.13.5 and gcc 14.2). Parts for A6 to A9 are added with those chapters.
 **Time:** about 2 minutes to run, 30 minutes to read and try the break-it exercises.
-**Teaches:** A1, A2, A3.
+**Teaches:** A1 to A5.
 
 ## Prerequisites
 
@@ -94,6 +94,55 @@ process too.
 Break it further: tmpfs writes over the limit; the OOM test with swap allowed; `oom_score_adj` −1000 on
 the largest process; strict overcommit on a VM.
 
+## Part A4: a container by hand
+
+```bash
+bash labs/01-linux-internals/run-a4.sh
+```
+
+The script exports the files of `busybox:1.37.0` from Docker, then runs `a4-container.sh` in a privileged
+container (`--cgroupns=private`) that creates namespaces with `unshare` and cgroups by writing to
+`/sys/fs/cgroup`. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Handmade container | hostname `handmade`, the shell is PID 1, only `lo`, busybox's files as `/`; the outer hostname unchanged |
+| 2. `/proc/<pid>/ns` | an unshared process had new `uts` and `net` IDs and the same `mnt` and `pid` IDs |
+| 3. Not isolated | kernel version, `/proc/loadavg`, `vm.swappiness`, `MemTotal` and the clock identical inside and out |
+| 4. No internal processes | enabling controllers with processes in the cgroup: `Device or resource busy`; after moving them to a leaf: `cpu memory pids` |
+| 5. `pids.max` 20 | `Cannot fork`; `pids.events max 1` |
+| 6. `memory.max` vs `memory.high` (64 MiB, no swap, 80 MiB allocated) | max: OOM-killed, 137, `oom_kill 1`; high: unfinished after 60 s (stopped by `timeout`), `high 973` (reclaim attempts), `oom_kill 0`, memory pressure `some avg10` 98.7 (0.02 s with no limit) |
+| 7. `cpu.max` `20000 100000` | 0.61 s of CPU in 3 s |
+
+First-run lessons kept in the script: the first version allocated 120 MiB under `memory.high` and the
+whole run hung, because with no swap and nothing reclaimable a throttled task makes almost no progress;
+the test now allocates 80 MiB under `timeout 60` and reports the stall.
+
+Break it further: `unshare --pid` without `--fork`; the container without `--net`; `memory.high` with
+swap allowed; an unprivileged user namespace.
+
+## Part A5: capabilities, no_new_privs and seccomp
+
+```bash
+bash labs/01-linux-internals/run-a5.sh
+```
+
+Ordinary containers with different security options. Docker Desktop's WSL2 kernel has no AppArmor or
+SELinux (`docker info` lists `seccomp` and `cgroupns` only), so LSMs are not measured. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Capability sets | default root: 14 (`a80425fb`), 2 seccomp filters; `--cap-drop ALL`: 0; `--user 1000`: 0 effective, 14 bounding; `--privileged`: 41, 1 filter; `seccomp=unconfined`: 14, 1 filter (the remaining filter is inherited from Docker Desktop's environment) |
+| 2. Missing capabilities | `ip link add`: `Operation not permitted` until `NET_ADMIN`; chown fails with `--cap-drop CHOWN`; mount `permission denied` until `SYS_ADMIN`; user 1000 binds port 80 because `ip_unprivileged_port_start` is 0 |
+| 3. no_new_privs | setuid-root `id` run as user 1000: `euid=0(root)` by default; stays 1000 with `no-new-privileges` |
+| 4. seccomp | default profile: `unshare --user` not permitted; unconfined: works; custom ERRNO profile: `mkdir` not permitted; custom KILL_PROCESS profile: `Bad system call`, exit 159 |
+
+First-run lessons kept in the script: even `--privileged` showed seccomp mode 2 on Docker Desktop, so the
+script reports the number of filters (2 by default, 1 with Docker's filter removed) rather than the mode.
+
+Break it further: the setuid test with `--cap-drop ALL`; `SYS_ADMIN` plus unconfined seccomp; an
+allowlist seccomp profile for `echo`; listing setuid binaries in the image.
+
 ## Teardown
 
 Nothing to do: every container is started with `--rm` or removed by the script.
@@ -108,3 +157,7 @@ Nothing to do: every container is started with `--rm` or removed by the script.
   contended CPU, and why load average inside a container is the host's.
 - Why reserving memory is not using it, why page cache does not cause OOM kills, and how the OOM
   killer picks its victim.
+- What namespaces isolate and what they do not, the cgroup v2 no-internal-processes rule, and why
+  `memory.high` without reclaimable memory stalls instead of killing.
+- What root in a container may do, why `no_new_privs` stops setuid escalation, and what seccomp
+  blocks.

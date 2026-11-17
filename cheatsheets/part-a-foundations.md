@@ -267,3 +267,41 @@ Victim = largest badness + `oom_score_adj`. RSS double-counts shared pages; use 
 ```text
 cat /sys/fs/cgroup/memory.{max,current,events}    grep -E 'Rss|Pss' /proc/PID/smaps_rollup    dmesg | grep -i 'out of memory'
 ```
+
+## A4 cgroups v2 and namespaces
+
+**The 60-second version.** Container = namespaces (view) + cgroups (limits) + root filesystem + security
+profile, on the host kernel. Namespaces do not isolate the kernel or global `/proc` figures. cgroup v2 is
+one tree, processes only in leaves. `memory.max` kills; `memory.high` throttles (and can stall).
+
+| | |
+|---|---|
+| Namespaces | mnt, uts, ipc, pid, net, user, cgroup, time |
+| Not isolated (measured) | `uname -r`, `/proc/meminfo`, `/proc/loadavg`, `vm.swappiness`, clock |
+| No internal processes | `subtree_control` write → `EBUSY` until processes move to a leaf |
+| Measured limits | `pids.max` 20 → Cannot fork; `cpu.max 20000 100000` → 20%; `memory.max` 64M → OOM, 137; `memory.high` 64M, no swap → unfinished after 60 s |
+| v2 extras | `memory.high/low/min`, PSI, writeback accounting, delegation |
+| Kubernetes | cgroup v2 required by default (1.35+), driver over CRI, `podPidsLimit`, `RuntimeClass` sandboxes, `hostUsers: false` (GA 1.36) |
+
+```text
+lsns    ls -l /proc/PID/ns    nsenter -t PID -n CMD    cat /proc/PID/cgroup    stat -fc %T /sys/fs/cgroup
+```
+
+## A5 Capabilities, seccomp and LSMs
+
+**The 60-second version.** Root = about 40 capabilities; default container root has 14. Non-root has none
+effective. `no_new_privs` stops setuid escalation. seccomp filters system calls (default profile blocks
+about 50). LSMs (AppArmor, SELinux) add mandatory access control.
+
+| | |
+|---|---|
+| Default caps (measured) | root 14 (`a80425fb`); user 1000: 0 effective, 14 bounding; drop ALL: 0; privileged: 41 |
+| EPERM causes | missing capability, seccomp ERRNO rule; EACCES with correct modes: LSM |
+| no_new_privs (measured) | setuid `id`: euid 0 without, stays 1000 with |
+| seccomp (measured) | default (about 44 calls disabled) blocks `unshare --user`; ERRNO → EPERM; KILL → exit 159 |
+| Ports | `ip_unprivileged_port_start` = 0 in Docker containers (not host network) and containerd 2.0+ |
+| Kubernetes | PSA `restricted`: `runAsNonRoot`, drop ALL, `allowPrivilegeEscalation: false`, `RuntimeDefault`; read-only root as extra |
+
+```text
+grep -E 'Cap|Seccomp|NoNewPrivs' /proc/PID/status    capsh --decode=MASK    cat /sys/kernel/security/lsm    ausearch -m avc
+```

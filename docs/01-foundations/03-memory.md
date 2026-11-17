@@ -2,7 +2,7 @@
 
 **Reading time:** 35 minutes · **Priority:** P0 · **Last verified:** 2026-11-17
 **Prerequisites:** [A1](01-processes-signals.md) (processes, exit code 137). cgroups in depth are in
-[A4](index.md); this chapter covers what memory numbers mean and how the OOM killer decides.
+[A4](04-cgroups-namespaces.md); this chapter covers what memory numbers mean and how the OOM killer decides.
 
 **Progress**
 

@@ -300,3 +300,189 @@ QoS class (BestEffort 1000, Guaranteed −997), so BestEffort pods die first und
 **Chapter:** [A3](../01-foundations/03-memory.md#the-oom-killer).
 
 </details>
+
+---
+
+### LIN-11 What is a container, in kernel terms, and what does it not isolate?
+
+`Platform, SRE, Security · fundamental · namespaces, cgroups`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing the building blocks and their limits.
+
+**Strong spoken answer.** A container is a process on the host kernel with its own namespaces (what it
+sees: mounts, hostname, IPC, PIDs, network, users, cgroup path, clock offsets), a cgroup (what it may
+use), an image's files as its root, and a security profile. In a lab, `unshare` plus `chroot` into
+busybox gave a shell with its own hostname, PID 1 and only a loopback interface. What it does not
+isolate: the kernel and its version, global state such as `/proc/meminfo`, load average and `vm.*`
+sysctls, which read identically inside and out, the wall clock, and resource use, which only cgroups
+limit. A kernel bug is therefore a container escape, which is why untrusted code runs in sandboxed
+runtimes with their own kernel.
+
+**Follow-up chain.**
+
+1. *What are user namespaces for?* Mapping root inside to an unprivileged user outside.
+2. *Which namespaces does a pod share?* Network, IPC and UTS (PID optionally, user with `hostUsers:
+   false`), held by the pause container with containerd.
+
+**Weak answer and red flags.** "A lightweight VM with its own kernel."
+
+**Chapter:** [A4](../01-foundations/04-cgroups-namespaces.md#what-namespaces-do-not-isolate).
+
+</details>
+
+---
+
+### LIN-12 memory.max versus memory.high: what happens when a container crosses each?
+
+`Platform, SRE · senior · cgroups, memory`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** cgroup v2 memory control and its failure modes.
+
+**Strong spoken answer.** At `memory.max` the kernel reclaims, and if that cannot free enough the OOM
+killer kills a process: in a lab, a process allocating 80 MiB under a 64 MiB `memory.max` was OOM-killed
+with 137. Above `memory.high`, each return to user space triggers reclaim and then a sleep of up to 2
+seconds, but never an OOM kill. With page cache to drop or swap to use, that smooths bursts.
+With nothing reclaimable it is a near hang: the same allocation under a 64 MiB `memory.high` and no swap
+was still unfinished after 60 seconds, after 973 reclaim attempts, with memory pressure near 100%. So I always set
+`memory.max`, and use `memory.high` below it only with pressure monitoring.
+
+**Follow-up chain.**
+
+1. *Does Kubernetes set memory.high?* Only with the MemoryQoS feature (not GA) and a throttling factor
+   configured.
+2. *How would you notice the stall?* `memory.events` `high`, and `memory.pressure`.
+
+**Weak answer and red flags.** "memory.high is a warning threshold."
+
+**Chapter:** [A4](../01-foundations/04-cgroups-namespaces.md#limits-measured).
+
+</details>
+
+---
+
+### LIN-13 What changed from cgroup v1 to v2, and why does Kubernetes care?
+
+`Platform · senior · cgroups, Kubernetes`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The structural change and its consequences.
+
+**Strong spoken answer.** v1 had several hierarchies, each with one or a few controllers, so a process could sit in different
+groups for CPU and memory and controllers could not cooperate. v2 has one tree, controllers handed down
+through `cgroup.subtree_control`, and processes only in leaf cgroups (enabling controllers with processes
+present fails with EBUSY, as I saw building one by hand). New in v2: `memory.high`, `low` and `min`;
+pressure stall information per cgroup; writeback charged to the right cgroup so I/O limits work; and safe
+delegation for rootless containers. Kubernetes builds swap support, OOM group kills, per-pod pressure and
+memory QoS on these, and since 1.35 the kubelet refuses v1 by default. Migration risks: tools and runtimes
+that read v1 files, and cgroup driver mismatches with older runtimes (newer ones report their driver over CRI).
+
+**Follow-up chain.**
+
+1. *How do you tell which a node uses?* `stat -fc %T /sys/fs/cgroup` prints `cgroup2fs` for v2.
+2. *Why the systemd driver?* One manager of the cgroup tree on systemd hosts.
+
+**Weak answer and red flags.** "v2 is faster."
+
+**Chapter:** [A4](../01-foundations/04-cgroups-namespaces.md#cgroup-v1-versus-v2-and-why-kubernetes-cares).
+
+</details>
+
+---
+
+### LIN-14 What can root inside a default container do, and how do you take that away?
+
+`Security, Platform · fundamental · capabilities`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Capabilities and container defaults.
+
+**Strong spoken answer.** Root's power is split into about 40 capabilities. A default Docker container's
+root holds 14, including `CAP_DAC_OVERRIDE`, `CAP_CHOWN`, `CAP_SETUID`, `CAP_NET_RAW` and
+`CAP_NET_BIND_SERVICE`, but not `NET_ADMIN`, `SYS_ADMIN` or `SYS_MODULE`: in a lab, creating a network
+interface failed with EPERM until `NET_ADMIN` was added, and mounting a tmpfs worked only with
+`SYS_ADMIN`. To take it
+away: run as a non-root user (user 1000 had no effective capabilities), drop all capabilities so even the
+bounding set is empty, set `no_new_privs` so setuid binaries cannot raise it again, and keep the
+runtime's seccomp profile. In Kubernetes that is `runAsNonRoot`, `capabilities.drop: [ALL]`,
+`allowPrivilegeEscalation: false` and `seccompProfile: RuntimeDefault`.
+
+**Follow-up chain.**
+
+1. *Why is SYS_ADMIN dangerous?* It gates mounts and many administrative calls; close to full root.
+2. *Do you need root for port 80?* Not in Docker containers or with containerd 2.0+:
+   `ip_unprivileged_port_start` is 0.
+
+**Weak answer and red flags.** "Root in a container is the same as root on the host."
+
+**Chapter:** [A5](../01-foundations/05-capabilities-seccomp-lsm.md#capability-sets).
+
+</details>
+
+---
+
+### LIN-15 What does seccomp do, and how is it different from capabilities?
+
+`Security, Platform · senior · seccomp`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Two different layers of restriction.
+
+**Strong spoken answer.** Capabilities gate privileged operations: the kernel checks one before, say,
+configuring an interface. Seccomp filters system calls themselves, privileged or not: a BPF program sees
+each call and its arguments and allows it, returns an error, or kills the process. Docker's default
+profile disables around 44 rarely needed and often abused calls, several of them allowed back only with
+the matching capability (module loading with `SYS_MODULE`, namespace and mount calls with `SYS_ADMIN`),
+some, like the keyring calls, always; in a lab, `unshare --user` failed under the default
+profile and worked with seccomp off, a custom profile made `mkdir` return EPERM even for root, and a kill
+rule on `uname` ended the process with SIGSYS, exit 159. Seccomp reduces kernel attack surface; most
+kernel exploits need some obscure system call. In Kubernetes, pods are unconfined unless they set
+`RuntimeDefault` or the kubelet's `seccompDefault` is on.
+
+**Follow-up chain.**
+
+1. *How do you tell a seccomp denial from a permission error?* Same call works without the profile in a
+   test; audit logs; exit 159 for kill actions.
+2. *Custom profiles?* Lower attack surface, but they break on new code paths and runtime upgrades.
+
+**Weak answer and red flags.** "Seccomp is a firewall for containers."
+
+**Chapter:** [A5](../01-foundations/05-capabilities-seccomp-lsm.md#seccomp-filtering-system-calls).
+
+</details>
+
+---
+
+### LIN-16 What is no_new_privs, and what attack does it stop?
+
+`Security · senior · privilege escalation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Privilege escalation through exec.
+
+**Strong spoken answer.** A per-process flag, inherited by children and impossible to clear, that makes
+`exec` ignore setuid and setgid bits and file capabilities. It stops a compromised non-root process from
+becoming root by running a setuid-root binary: in a lab, user 1000 running a setuid copy of `id` got
+`euid=0`, and with `no-new-privileges` it stayed 1000. Kubernetes sets it with
+`allowPrivilegeEscalation: false`, required by the restricted Pod Security Standard (it is always true for
+privileged containers and those with `CAP_SYS_ADMIN`). It is also required
+before an unprivileged process can install a seccomp filter.
+
+**Follow-up chain.**
+
+1. *Is dropping all capabilities enough?* It empties the bounding set, so a setuid binary gives euid 0
+   without capabilities, which still owns root's files; set both.
+2. *What else helps?* Images without setuid binaries.
+
+**Weak answer and red flags.** "It prevents running as root."
+
+**Chapter:** [A5](../01-foundations/05-capabilities-seccomp-lsm.md#no_new_privs).
+
+</details>

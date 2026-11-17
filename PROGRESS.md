@@ -3,11 +3,10 @@
 **Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** A4 (cgroups v2 and namespaces). Lab `labs/01-linux-internals/run-a4.sh` +
-`a4-container.sh` builds a container by hand (busybox rootfs, `unshare`, cgroupfs); sections 1 to 6a pass,
-but the `memory.high` case hung (no swap, nothing reclaimable, so the throttled allocation stalls for a
-long time): bound it with `timeout` and a smaller overshoot, report the elapsed time, rerun, then write
-`docs/01-foundations/04-cgroups-namespaces.md` (and restore A3's link to it), wire, review, commit.
+**Next exact step:** A6 (systemd and the boot process). Lab `labs/01-linux-internals/run-a6.sh` +
+`a6-systemd.sh` + `systemd.Dockerfile` (systemd 257 as PID 1 in a privileged container) passes 6/6 and
+`docs/01-foundations/06-systemd-boot.md` is drafted around it. Next: wire it, bank entries, flashcards,
+cheat sheet, sceptical review, commit. Then A7 (filesystems and I/O).
 
 ## Done
 
@@ -22,6 +21,8 @@ long time): bound it with `timeout` and a smaller overshoot, report the elapsed 
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | A5 Capabilities, seccomp and LSMs | Chapter, lab **tested** (4/4): default container root has 14 of 41 capabilities, user 1000 none effective; `NET_ADMIN`/`CHOWN`/`SYS_ADMIN` effects; setuid `id` gave euid 0 except with `no-new-privileges`; default seccomp blocked `unshare --user`; custom profiles gave EPERM and SIGSYS (159). LSMs explained, not measured (none on this kernel). 3 bank entries + 5 in chapter, 19 flashcards. Reviewer findings (14) applied |
+| 3 | A4 cgroups v2 and namespaces | Chapter, lab **tested** (7/7): a container built by hand with `unshare` and a busybox root; kernel version, meminfo, loadavg, swappiness and clock identical inside and out; `EBUSY` from the no-internal-processes rule; `pids.max`, `cpu.max` (0.61 s CPU in 3 s); `memory.max` OOM vs `memory.high` with no swap unfinished after 60 s. 3 bank entries + 5 in chapter, 18 flashcards. Reviewer findings (14) applied |
 | 3 | A3 Memory: virtual memory, page cache, OOM | Chapter, lab **tested** (7/7): 1 GiB reserved cost 9 MB RSS until touched; first disk read 1 major fault but 15 ms vs 1 ms; RSS 110 MB vs PSS 55 MB for a shared file; 512 MiB read under a 128 MiB limit with no OOM; anonymous memory over the limit gave 137/OOMKilled; `oom_score_adj` 1000 flipped the victim. 3 bank entries + 5 in chapter, 20 flashcards, cheat sheet. Reviewer findings (19) applied: scaled `oom_score_adj`, decoded `oom_score`, fault-around, tmpfs not reclaimable, MemoryQoS defaults in 1.37, `file_dirty` |
 | 3 | A2 CPU scheduling and load | Chapter, lab **tested** (5/5): CFS quota throttled a container in 59 of 59 periods and turned a 5 ms task into 50 to 62 ms; `--cpu-shares` 1024/512 became weights 100/59 and split one CPU 1.68:1; nice 10 got 10%; load average is host-wide in containers. 3 bank entries + 5 in chapter, 20 flashcards, cheat sheet. Reviewer findings (15) applied: PSI avg10 lags (use `total`), the lab container sat at its limit, `SCHED_IDLE` is not strict, JVM cgroup v2 versions, runtime-dependent shares-to-weight formula |
 | 3 | A1 Processes, threads and signals | Chapter, lab **tested** (8/8; `labs/01-linux-internals`, local Debian image with tini and strace), new Linux interview bank (4 entries) + 5 in chapter, 19 flashcards, cheat sheet section. Measured: `docker stop -t 10` on `sleep` as PID 1 took 10.4 s (137), 0.5 s under tini (143); Python as PID 1 left 20 zombies, tini 0. Reviewer findings (14) applied: subreapers only within the PID namespace, shell-form `CMD` often execs, `D` state keeps signals pending, precise PID 1 signal rule. V-026 open (plain `docker stop` killed after 3.5 s) |
@@ -35,10 +36,10 @@ long time): bound it with `timeout` and a smaller overshoot, report the elapsed 
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 23 pages (A1 to A3, A10 to A18, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 148 | 600+ |
+| Chapters written | 25 pages (A1 to A5, A10 to A18, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 164 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 344 | about 1,500 |
+| Flashcards | 381 | about 1,500 |
 | Labs tested | 4 lab folders (Linux internals A1, networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
