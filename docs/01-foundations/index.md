@@ -1,12 +1,12 @@
 # Part A: Foundations
 
-Chapters A10 to A18 (the networking half of Part A) are written; the rest of this part is in progress. The outline, learning objectives and the questions each
+Chapters A1 and A10 to A18 are written; A2 to A9 are in progress. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| A1 | Processes, threads and signals | P0 | planned |
+| A1 | [Processes, threads and signals](01-processes-signals.md) | P0 | written |
 | A2 | CPU scheduling and load | P0 | planned |
 | A3 | Memory: virtual memory, page cache, OOM | P0 | planned |
 | A4 | cgroups v2 and namespaces | P0 | planned |

@@ -206,3 +206,23 @@ median. Closed-loop load tests hide stalls. Serial availability multiplies.
 | Availability | 99.9% = 43.2 min / 30 d; series multiply (independent failures) |
 | Kingman | wait ≈ S · ρ/(1−ρ) · (ca² + cs²)/2 |
 | Conversions | 1M/day ≈ 12/s; 1 Gbit/s ≈ 125 MB/s |
+
+## A1 Processes, threads and signals
+
+**The 60-second version.** fork copies, exec replaces (same PID), wait collects. Zombies are dead and
+only the parent's `wait()` removes them; orphans go to PID 1, which must reap. PID 1 gets no default
+signal actions, so without a handler it ignores SIGTERM. Exit code = 128 + signal.
+
+| | |
+|---|---|
+| Zombie | `Z`; `kill -9` does nothing; parent's `wait()` reaps |
+| docker stop -t 10 (measured) | sleep as PID 1 10.4 s / 137; `--init` 0.5 s / 143; handler 0.5 s / 0; `sh -c` 10.5 s / 137 |
+| Zombies (measured) | python PID 1: 20; tini: 0 |
+| Exit codes | 143 TERM, 137 KILL, 130 INT |
+| Uncatchable | SIGKILL, SIGSTOP |
+| Threads | same TGID; `/proc/PID/task`; count in `pids.max` |
+| Grace | Kubernetes 30 s default incl. `preStop` |
+
+```text
+ps -eo pid,ppid,stat,comm --forest    grep -E 'SigCgt|SigIgn' /proc/1/status    docker run --init    CMD ["app"]
+```

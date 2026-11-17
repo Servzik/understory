@@ -3,12 +3,12 @@
 **Current phase:** Phase 3 (build), Part A networking. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** Part A Linux. A1 (processes, threads and signals): lab
-`labs/01-linux-internals/run-a1.sh` + `a1-processes.sh` + `linux.Dockerfile` passes 8/8 (6 inside one
-container, 2 measuring `docker stop -t 10` and zombie reaping with different PID 1 programs). Next:
-write `docs/01-foundations/01-processes-signals.md` around `$TEMP/a1-run.txt`, add V-026 (plain
-`docker stop` on Docker 29.9.3 killed after 3.5 s, not the documented 10 s), create
-`docs/interview-bank/linux.md`, wire, review, flashcards, commit. Then A2 to A9.
+**Next exact step:** A2 (CPU scheduling and load). Lab `labs/01-linux-internals/run-a2.sh` +
+`cpu_tools.py` passes 5/5 (output in `$TEMP/a2-run.txt`): CFS quota turned a 5 ms task's p99 from 5.0 ms
+into 62 ms with 59 throttled periods; `--cpu-shares` 1024 vs 512 map to `cpu.weight` 100 vs 59 and split
+CPU 1.68:1; nice 10 got 10%; voluntary vs involuntary context switches; load average is host-wide inside
+containers. Next: write `docs/01-foundations/02-cpu-scheduling.md`, wire, Linux bank LIN-05+, review,
+commit. Then A3 memory.
 
 ## Done
 
@@ -23,6 +23,7 @@ write `docs/01-foundations/01-processes-signals.md` around `$TEMP/a1-run.txt`, a
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | A1 Processes, threads and signals | Chapter, lab **tested** (8/8; `labs/01-linux-internals`, local Debian image with tini and strace), new Linux interview bank (4 entries) + 5 in chapter, 19 flashcards, cheat sheet section. Measured: `docker stop -t 10` on `sleep` as PID 1 took 10.4 s (137), 0.5 s under tini (143); Python as PID 1 left 20 zombies, tini 0. Reviewer findings (14) applied: subreapers only within the PID namespace, shell-form `CMD` often execs, `D` state keeps signals pending, precise PID 1 signal rule. V-026 open (plain `docker stop` killed after 3.5 s) |
 | 3 | A18 Numbers: capacity, queueing, percentiles | Chapter, lab **tested** (7/7; six seeded simulations plus a real single-worker HTTP server), 4 bank entries + 5 in chapter, 22 flashcards, cheat sheet section. Real server matched an M/D/1 simulation of the same arrivals (p99 48.9 vs 47.5 ms); other sequences of 2,000 requests gave 73 to 161 ms. Reviewer findings (15) applied: M/M/1 percentiles scale together, pooling mechanism, Kingman, overload and load shedding, series availability wording, open-model load tools. Part A networking (A10 to A18) complete |
 | 3 | A17 Packet capture with tcpdump and Wireshark | Chapter, lab **tested** (9/9; tcpdump 4.99.5, tshark 4.4.19), 4 bank entries + 5 in chapter, 16 flashcards, cheat sheet section. Measured: handshake 40.5 ms at the client vs 0.039 ms at the server; TLS 1.3 shows only SNI and ALPN; SSLKEYLOGFILE decryption of HTTP/2; server TSO/GSO gives 113 packets of up to 34,752 bytes per MB (727 x 1,448 with offloads off); a receiver's capture labelled 17 + 3 of the sender's 32 retransmissions. Reviewer findings (17) applied |
 | 3 | A16 VPNs and firewalls | Chapter, lab **tested** (7/7; WireGuard from the host kernel, nftables 1.1.3, conntrack), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Measured: WireGuard handshake 148 + 92 bytes, 128-byte data packets, outer packets without DF; PMTUD black hole on a routed path (0 bytes in 5 s) fixed by MSS clamping; drop 3.0 s vs reject 0.02 s; an open connection survived deletion of its allow rule. Reviewer findings (20) applied: a missing AllowedIPs range breaks both directions, `accept` ends only its own base chain, IPv6 and Docker traps |
@@ -33,11 +34,11 @@ write `docs/01-foundations/01-processes-signals.md` around `$TEMP/a1-run.txt`, a
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 20 pages (A10 to A18, Part B ×10, F8) | about 165 |
-| Interview entries (full format) | 123 | 600+ |
+| Chapters written | 21 pages (A1, A10 to A18, Part B ×10, F8) | about 165 |
+| Interview entries (full format) | 132 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 285 | about 1,500 |
-| Labs tested | 3 lab folders (networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 304 | about 1,500 |
+| Labs tested | 4 lab folders (Linux internals A1, networking A10 to A14, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 

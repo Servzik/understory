@@ -5,7 +5,8 @@ Format (no header row; Anki: File > Import, field separator = comma, allow HTML 
     front, back, tags
 `tags` is a space-separated list, e.g. "part-b networking senior".
 
-Checks: exactly 3 columns, no empty front/back, no duplicate fronts within a file.
+Checks: exactly 3 columns, no empty front/back, no duplicate fronts within a file, and no
+backslash-escaped quotes (CSV escapes a quote by doubling it).
 """
 from __future__ import annotations
 
@@ -30,6 +31,8 @@ def main() -> int:
                 front, back, _tags = (c.strip() for c in row)
                 if not front or not back:
                     errors.append(f"{f.name}:{n}: empty front or back")
+                if any('\\"' in c for c in row):
+                    errors.append(f'{f.name}:{n}: backslash-escaped quote (CSV escapes " as "")')
                 if front in seen:
                     errors.append(f"{f.name}:{n}: duplicate front (first at line {seen[front]})")
                 seen.setdefault(front, n)
