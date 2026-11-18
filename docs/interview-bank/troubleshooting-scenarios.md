@@ -5,7 +5,7 @@ the commands at each step and the usual root causes in order of likelihood. Prac
 through the reasoning aloud before opening the answer. Interviewers score the *order* of your
 checks and whether each check would actually split the hypotheses.
 
-Six pilot scenarios. More are added with each part.
+Seven scenarios so far (six from the pilot). More are added with each part.
 
 ---
 
@@ -153,5 +153,35 @@ misconfigured protocol detection; the inherent two extra hops (a few millisecond
 **Fix.** Right-size proxy resources, tune pools, review retry policy, name ports with their
 protocol; consider ambient mode to remove the per-pod proxies. Chapter
 [B5](../02-life-of-a-request/05-pod-network-and-container.md#service-mesh-on-the-path).
+
+</details>
+
+### TS-07 "Pods are stuck in Terminating."
+
+`SRE, Platform · senior · kubelet, finalizers`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **How long, and how many?** One pod for longer than its grace period, or every pod on one node?
+   `kubectl get pod -o wide` gives the node; `deletionTimestamp` is the deadline, so a pod past it is
+   genuinely stuck.
+2. **Is the node alive?** `kubectl get node`: if it is `NotReady`/`Unknown`, the kubelet cannot finish
+   the termination and the API object waits. Check the node Lease's `renewTime`.
+3. **Finalizers?** `kubectl get pod -o jsonpath='{.metadata.finalizers}'`: a controller that owns one
+   (job tracking, a storage or security operator) may be down.
+4. **On the node.** Kubelet log for the pod (`journalctl -u kubelet | grep POD`), `crictl ps -a`: a
+   container the runtime cannot stop (a process in uninterruptible I/O on a dead NFS or block device),
+   a volume that will not unmount, a hung runtime (`PLEG is not healthy`).
+5. **Only then force.** `kubectl delete --force --grace-period=0` removes the object but does not stop
+   anything on an unreachable node; for StatefulSets confirm the node is down first, or use the
+   `node.kubernetes.io/out-of-service` taint.
+
+**Root causes, most likely first.** Node down or partitioned; a finalizer whose controller is gone;
+volume unmount stuck on dead storage; a hung container runtime.
+
+**Fix.** Recover or remove the node; restore the controller behind the finalizer; fix the storage; force
+deletion only with the duplicate-identity risk understood. Chapters
+[C8](../03-kubernetes/08-kubelet.md#what-kubectl-delete-pod-does),
+[C7](../03-kubernetes/07-controllers.md#finalizers).
 
 </details>

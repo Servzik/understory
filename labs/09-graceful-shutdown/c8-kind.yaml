@@ -1,0 +1,10 @@
+# Two-node kind cluster for the C8 lab: the kubelet, pod lifecycle, probes and graceful shutdown.
+# The worker mounts nothing special; the lab writes signal logs to a hostPath under /tmp/c8 on it.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c8
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0

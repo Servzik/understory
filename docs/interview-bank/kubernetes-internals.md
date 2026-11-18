@@ -385,3 +385,37 @@ clear the namespace's own finalizer through `/finalize`, which leaves objects be
 **Chapter:** [C7](../03-kubernetes/07-controllers.md#finalizers).
 
 </details>
+
+### KI-12 Why can adding a liveness probe cause an outage?
+
+`SRE · senior · kubelet, probes`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing what liveness does on failure and how correlated failures
+behave.
+
+**Strong spoken answer.** A failing liveness probe restarts the container. The probe fails not only when
+the process is stuck but whenever it is slow: a GC pause, CPU throttling, a slow dependency the health
+endpoint calls, a burst of load. Those causes hit every replica at once, so liveness restarts all of
+them together, the restarted pods lose their warm caches and connections, the remaining load lands on
+fewer pods, which become slow and fail their probes too: a restart cascade, with back-off stretching the
+outage. In a lab, a liveness probe that took 2 s against a 1 s timeout restarted a healthy container
+four times in a minute, and liveness without a startup probe killed a 20 s starter before it ever came
+up. Use readiness for "cannot serve right now"; use liveness only for a stuck state a restart fixes,
+check only the process, and give it timeouts and thresholds far above normal latency, with a startup
+probe for slow starts.
+
+**Follow-up chain.**
+
+1. *Should the health endpoint check the database?* Not for liveness; arguably not even for readiness,
+   since every replica would leave the Service at once.
+2. *How do you find this in an incident?* `Unhealthy` and `Killing ... failed liveness probe` events on
+   many pods at once, restart counts rising together, and exit code 137 (or 143 or 0 when the app handles SIGTERM) with
+   no application error before it.
+
+**Weak answer and red flags.** "Liveness probes always improve availability."
+
+**Chapter:** [C8](../03-kubernetes/08-kubelet.md#probes).
+
+</details>

@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C7.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C8.
 
 ## C1 Container images
 
@@ -124,4 +124,23 @@ Owner references drive garbage collection; finalizers hold deletion until a cont
 
 ```text
 get OBJ -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}'   get ns NS -o yaml (conditions)   -n kube-system get lease
+```
+
+## C8 Kubelet
+
+**The 60-second version.** The kubelet reconciles pods for its node through CRI; PLEG relists every
+second. Delete: deadline = now + grace; preStop, then SIGTERM, SIGKILL at the deadline. PID 1 ignores
+SIGTERM without a handler. Readiness removes traffic, liveness restarts, startup protects slow starts.
+
+| | |
+|---|---|
+| Delete (measured) | preStop +0.2 s; SIGTERM after the hook; SIGKILL within 1 s of `deletionTimestamp`, exit 137; at least 2 s between stop signal and SIGKILL |
+| PID 1 (measured) | shell without trap, bare `sleep`: full grace; trap: 0.7 s; same `sleep` not PID 1: 143 at once |
+| Probes (measured) | slow liveness: 4 restarts/min; startup probe: 0; readiness: 0 restarts |
+| Sidecars (measured) | app waits for the sidecar's startup probe; sidecar preStop at once, SIGTERM after the app exits; Job completes |
+| Node (measured) | Lease 40 s, renewed every 10 s; kubelet down: Unknown after ~50 s, taints, containers keep running |
+| Eviction (measured) | ephemeral-storage limit; exit 0 → `Succeeded`, no reason |
+
+```text
+get --raw /api/v1/nodes/N/proxy/configz   .../proxy/metrics | grep kubelet_pleg   journalctl -u kubelet
 ```

@@ -111,6 +111,7 @@ nav:
       - C5 etcd: 03-kubernetes/05-etcd.md
       - C6 Scheduler: 03-kubernetes/06-scheduler.md
       - C7 Controllers: 03-kubernetes/07-controllers.md
+      - C8 Kubelet and pod lifecycle: 03-kubernetes/08-kubelet.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -151,4 +152,5 @@ nav:
       - Supply chain: labs/supply-chain.md
       - Containers: labs/containers.md
       - Kubernetes internals: labs/kubernetes-internals.md
+      - Graceful shutdown: labs/graceful-shutdown.md
   - Glossary: glossary.md
