@@ -1,0 +1,32 @@
+# C2 lab: the same busybox pod with hostUsers: false, so the kubelet asks the runtime for a user
+# namespace. Root inside the pod is an unprivileged high UID on the node.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: userns
+spec:
+  hostUsers: false
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: c
+      image: busybox:1.37.0
+      command: ["sleep", "3602"]
+---
+# A RuntimeClass whose handler the node's containerd does not have, to see how that fails.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: missing
+handler: does-not-exist
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-runtime
+spec:
+  runtimeClassName: missing
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: c
+      image: busybox:1.37.0
+      command: ["sleep", "3603"]

@@ -106,6 +106,7 @@ nav:
   - C. Containers and Kubernetes:
       - 03-kubernetes/index.md
       - C1 Container images: 03-kubernetes/01-container-images.md
+      - C2 Runtimes: 03-kubernetes/02-runtimes.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:

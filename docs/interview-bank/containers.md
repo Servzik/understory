@@ -102,3 +102,103 @@ belong on volumes.
 **Chapter:** [C1](../03-kubernetes/01-container-images.md#overlayfs-how-a-container-sees-one-file-system).
 
 </details>
+
+---
+
+### CON-04 Walk through what happens on the node between `kubectl run` and the process running.
+
+`Platform, SRE · senior · runtimes, CRI`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The layers of the runtime stack and their interfaces.
+
+**Strong spoken answer.** The API server stores the pod, the scheduler binds it to a node, and that node's
+kubelet sees it through its watch. The kubelet calls the CRI over gRPC: `RunPodSandbox`, in which the
+runtime creates the network, IPC and UTS namespaces, has the CNI plugin configure the network and starts
+the pause container; then `PullImage` if needed, and `CreateContainer` and `StartContainer` for each
+container. containerd prepares an OCI bundle, a `config.json` and the unpacked root file system, and
+starts one `containerd-shim-runc-v2` per pod. The shim runs `runc create`, which sets up namespaces
+(joining the pause container's by path), cgroups, seccomp and the root, and leaves `runc init` waiting;
+`runc start` makes it exec the command, and runc exits. The shim stays as the parent. In a lab,
+containerd's log showed exactly that sequence, and `ps` showed pause and both containers under one shim
+with no runc process.
+
+**Follow-up chain.**
+
+1. *Where would you look if the pod is stuck in ContainerCreating?* Pod events, then the containerd
+   journal for the failing CRI call (often CNI or image pull).
+2. *Which component picks the pod's cgroup?* The kubelet creates the pod-level cgroup under its QoS
+   class; the runtime creates each container's cgroup under it.
+3. *What plays the shim's role in CRI-O?* `conmon`, a small monitor process per container (or `conmon-rs`, one per pod).
+
+**Weak answer and red flags.** "The kubelet runs `docker run`."
+
+**Chapter:** [C2](../03-kubernetes/02-runtimes.md#the-cri-and-the-kubelet).
+
+</details>
+
+---
+
+### CON-05 What is the difference between rootless containers, user-namespaced pods and sandboxed runtimes?
+
+`Security, Platform · senior · rootless, user namespaces, gVisor, Kata`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Which boundary each option moves, and what it leaves.
+
+**Strong spoken answer.** Rootless runs the runtime itself as an ordinary user, so the container's root
+maps to that user: in a lab, runc as uid 1000 gave `uid_map 0 1000 1`, files it created were owned by
+1000, and a root-owned file appeared as 65534 and could not be written. It protects the host from the
+runtime and the container, at the cost of user-space networking and needing cgroup delegation.
+User-namespaced pods (`hostUsers: false`) keep a root runtime but give each pod its own range of 65,536
+IDs, so root in the pod was uid 3630759936 on the node. Both still share the host kernel. Sandboxed
+runtimes remove or shrink that: gVisor answers system calls in a user-space kernel; Kata runs each pod in
+a lightweight VM with its own kernel. The costs grow in the same order: almost none, some features and
+volume types, then system-call overhead or a VM's memory and start time.
+
+**Follow-up chain.**
+
+1. *Which would you pick for untrusted code?* A sandboxed RuntimeClass on dedicated nodes, enforced by
+   admission.
+2. *Why do some distributions restrict unprivileged user namespaces?* Creating them exposes kernel code
+   paths that have been a source of privilege-escalation bugs.
+
+**Weak answer and red flags.** "Rootless means the container can't hurt the host."
+
+**Chapter:** [C2](../03-kubernetes/02-runtimes.md#user-namespaces-and-rootless-containers).
+
+</details>
+
+---
+
+### CON-06 Every container in one pod restarted at the same moment and the pod got a new IP. What happened?
+
+`SRE · senior · pod sandbox, debugging`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** That the pod sandbox is a separate object from its containers.
+
+**Strong spoken answer.** That is the signature of a sandbox restart, not of the application: the pause
+container, which holds the pod's network namespace, died or the sandbox was lost, so the kubelet killed
+the containers, created a new sandbox and started them again. The new network namespace usually gets a
+new address from the CNI's IPAM. In a lab, killing pause gave a `SandboxChanged` event ("Pod sandbox changed, it will
+be killed and re-created"), a new sandbox with attempt 1 in about 3 seconds, a restart count of 1 for both
+containers and a new pod IP. I would look at the pod's events, `crictl pods` for the old and new sandbox,
+the node's uptime and the containerd journal around that time (a dead shim takes the sandbox with it; an
+OOM kill of pause is unlikely, as containerd sets its `oom_score_adj` to -998).
+
+**Follow-up chain.**
+
+1. *What else causes SandboxChanged?* Anything that loses the sandbox, for example a node reboot or a
+   runtime that lost the sandbox's network state.
+2. *Who notices the old IP is gone?* The EndpointSlice controller updates endpoints when the pod's IP
+   changes.
+
+**Weak answer and red flags.** "The app crashed twice."
+
+**Chapter:** [C2](../03-kubernetes/02-runtimes.md#the-pod-sandbox-and-the-pause-container).
+
+</details>

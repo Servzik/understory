@@ -1,13 +1,13 @@
 # Part C: Containers and Kubernetes
 
-Chapter C1 is written; the others are planned. The outline, learning objectives and the questions each
+Chapters C1 and C2 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
 | C1 | [Container images: OCI spec, layers, overlayfs](01-container-images.md) | P0 | written |
-| C2 | Runtimes: runc, containerd, CRI, rootless | P0 | planned |
+| C2 | [Runtimes: runc, containerd, CRI, rootless](02-runtimes.md) | P0 | written |
 | C3 | Image builds, distroless and hardening | P1 | planned |
 | C4 | API server: request path, admission, watch | P0 | planned |
 | C5 | etcd: Raft, MVCC, compaction, backup | P0 | planned |

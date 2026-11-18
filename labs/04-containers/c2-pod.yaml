@@ -1,0 +1,15 @@
+# Two containers in one pod, for the C2 runtimes lab: they share the pod sandbox's network
+# namespace (held by the pause container) but each has its own mount and PID namespace.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: two
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: a
+      image: busybox:1.37.0
+      command: ["sleep", "3600"]
+    - name: b
+      image: busybox:1.37.0
+      command: ["sleep", "3601"]

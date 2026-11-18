@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1.
+Sections are added as each Part C chapter is written. Written so far: C1, C2.
 
 ## C1 Container images
 
@@ -20,4 +20,26 @@ a file for writing copies the whole file up. Data goes on volumes.
 
 ```text
 docker buildx imagetools inspect --raw IMG    crane digest IMG    docker save IMG -o x.tar    docker diff CTR
+```
+
+## C2 Runtimes
+
+**The 60-second version.** kubelet → CRI → containerd → one shim per pod → runc, which sets up and exits.
+The shim parents the processes, so containerd can restart. A pod is a sandbox first: pause holds net, ipc
+and uts; containers join by namespace path. Kill pause and the pod is rebuilt with a new IP. User
+namespaces map pod root to an unprivileged node UID; gVisor and Kata stop sharing the kernel.
+
+| | |
+|---|---|
+| Docker (measured) | containerd namespace `moby`; shim parent pid 1; no runc process |
+| runc (measured) | `create` → `runc init` waiting; `start` execs in the same PID |
+| Pod (measured) | pause + 2 containers under one shim; net/ipc/uts shared, pid/mnt not |
+| containerd restart (measured) | container PIDs unchanged, 0 restarts |
+| Kill pause (measured) | `SandboxChanged`, new sandbox in about 3 s, new IP |
+| `hostUsers: false` (measured, GA) | uid 0 = 3630759936 on the node, 65536 IDs (another run: 1287454720) |
+| Rootless (measured) | `0 1000 1`; root-owned file 65534, not writable |
+| Missing handler (measured) | `FailedCreatePodSandBox`: no runtime for "..." is configured |
+
+```text
+crictl pods / ps / inspectp / inspect / logs    ctr -n k8s.io containers ls    journalctl -u containerd
 ```

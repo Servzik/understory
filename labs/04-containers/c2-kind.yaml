@@ -1,0 +1,8 @@
+# One-node kind cluster for the C2 runtimes lab. The node is a container running systemd,
+# containerd and the kubelet, so crictl, ctr and ps inside it show what a real node runs.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c2
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
