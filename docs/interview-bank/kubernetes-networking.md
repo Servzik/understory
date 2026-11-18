@@ -74,3 +74,37 @@ inside, which is exactly what to look for.
 **Chapter:** [C11](../03-kubernetes/11-cluster-networking.md#native-routing-measured).
 
 </details>
+
+### KN-03 A client behind a NodePort or LoadBalancer Service needs the caller's real IP, but the pod logs node addresses. Explain and fix.
+
+`Platform · senior · Services, SNAT`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** `externalTrafficPolicy`, SNAT and the alternatives.
+
+**Strong spoken answer.** With the default `externalTrafficPolicy: Cluster`, any node accepts the
+connection, picks among all endpoints and may forward it to a pod on another node, so kube-proxy
+masquerades it: the pod sees a node address. In a lab, 20 requests through a node that had a pod showed
+either that node's pod-network gateway `10.244.x.1` (local pod picked) or its node IP (remote pod),
+never the client. `externalTrafficPolicy: Local`
+skips the SNAT, so the pod saw the client's real `172.18.0.5`, but only nodes with local endpoints serve
+the port; the control plane did not answer at all. For `type: LoadBalancer`, the Service then gets a
+`healthCheckNodePort` so the cloud load balancer sends only to nodes with endpoints; load is spread per
+node, so spread pods evenly. Alternatives at L7: an ingress or gateway that adds `X-Forwarded-For`, or
+proxy protocol from the load balancer; with load balancers that target pod IPs directly (IP mode), no
+node hop happens at all.
+
+**Follow-up chain.**
+
+1. *Why does `Cluster` need SNAT?* Replies must return through the node that did the DNAT, or the client
+   receives packets from an address it did not talk to.
+2. *Does `sessionAffinity: ClientIP` still work behind `Cluster`?* Yes: it matches before kube-proxy's
+   SNAT, on the real client address; but its table is per node, and an SNAT before the node (another
+   proxy or load balancer) makes all clients look the same.
+
+**Weak answer and red flags.** "Set `internalTrafficPolicy: Local`." That is for in-cluster traffic.
+
+**Chapter:** [C12](../03-kubernetes/12-services.md#nodeport-and-the-clients-address-measured).
+
+</details>

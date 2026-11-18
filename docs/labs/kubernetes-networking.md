@@ -3,4 +3,5 @@
 ---
 
 Source files: `labs/06-kubernetes-networking/` (`run-c11.sh`, `c11-kind.yaml`, `c11-cilium-kind.yaml`,
-`c11-ipam-kind.yaml`). Chapter: [C11](../03-kubernetes/11-cluster-networking.md).
+`c11-ipam-kind.yaml`; for C12 `run-c12.sh`, `c12-kind.yaml`, `c12-kpr-kind.yaml`, `c12-app.yaml`). Chapters:
+[C11](../03-kubernetes/11-cluster-networking.md), [C12](../03-kubernetes/12-services.md).

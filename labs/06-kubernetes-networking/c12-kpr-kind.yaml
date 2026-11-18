@@ -1,0 +1,15 @@
+# Three-node kind cluster for the C12 lab's comparison: no default CNI and no kube-proxy; the script
+# installs Cilium with kubeProxyReplacement, so Services are handled by eBPF programs.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c12-kpr
+networking:
+  disableDefaultCNI: true
+  kubeProxyMode: none
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0

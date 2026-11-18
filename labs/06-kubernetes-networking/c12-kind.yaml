@@ -1,0 +1,11 @@
+# Three-node kind cluster for the C12 lab: Services and kube-proxy (iptables mode by default, nftables after the script switches it).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c12
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0

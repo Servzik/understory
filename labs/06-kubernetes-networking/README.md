@@ -5,10 +5,12 @@ on its second run (the first failed two checks on a pod gateway address the scri
 again on a third run after review fixes that tightened several checks and added measurements.
 It uses three kind clusters in turn, all `kindest/node:v1.37.0` on Docker Desktop 29.9.3: `c11` with
 kind's default CNI (kindnet `v20260820-69b56db7`), `c11-cilium` with Cilium 1.20.4 installed by Helm in
-VXLAN tunnel mode, and `c11-ipam` with a /28 pod range per node. C12 and C13 will add their parts.
-**Time:** about 12 minutes to run (most of it Cilium image pulls), 45 minutes to read and try the
-break-it exercises.
-**Teaches:** C11.
+VXLAN tunnel mode, and `c11-ipam` with a /28 pod range per node. Part C12 (`run-c12.sh`, 6 checks; two
+more clusters, `c12` with kube-proxy and `c12-kpr` with Cilium's kube-proxy replacement) is described
+below and passed 6/6 on its fifth run (after script fixes and review fixes). C13 will add its part.
+**Time:** about 12 (C11) and 13 (C12) minutes to run (much of it Cilium image pulls), 45 minutes each
+to read and try the break-it exercises.
+**Teaches:** C11, C12.
 
 ## Prerequisites
 
@@ -45,13 +47,44 @@ a fixed wait with a poll.
 Break it further: a smaller node MTU under the overlay; delete a node route on kindnet; free addresses in
 the /28 cluster; run the hand-made ADD twice.
 
+## Part C12: Services and their dataplanes
+
+```bash
+bash labs/06-kubernetes-networking/run-c12.sh
+```
+
+Files: `c12-kind.yaml` (three nodes, kindnet, kube-proxy); `c12-kpr-kind.yaml` (three nodes, no default
+CNI, `kubeProxyMode: none`); `c12-app.yaml` (agnhost `netexec` behind ClusterIP and NodePort Services, a
+netshoot client on `c12-worker`). The script switches kube-proxy to nftables by editing its ConfigMap
+and restarting the DaemonSet, and runs `conntrack` from a privileged netshoot container in a node's
+network namespace. Results:
+
+| Section | Measured |
+|---|---|
+| 1. iptables mode | kube-proxy 1.37.0, mode `iptables`; `KUBE-SERVICES` → `KUBE-SVC-` (probability 0.33333333349, 0.5, rest) → `KUBE-SEP-` DNAT; 300 connections 109/96/95 (similar in later runs); conntrack entry with ClusterIP and pod; inside the client pod the SYN goes to the ClusterIP |
+| 2. Endpoint removed | a keep-alive connection's pod relabelled out; after the node's rules dropped it, the old connection got 8 more responses in 8 s from that pod; 60 new connections avoided it |
+| 3. NodePort | 20 requests per path from an outside container: `Cluster` via the worker 6 × its pod gateway `10.244.1.1` and 14 × its node IP, via the control plane 20 × its node IP; `Local` 20 × the client's own address, the control plane none; no `healthCheckNodePort` on a NodePort Service |
+| 4. Policies | `internalTrafficPolicy: Local` 30 of 30 to the client's node; without affinity 30 connections over 3 pods, `ClientIP` affinity 30 to one (`recent --rcheck --seconds 10800`); a Service with no endpoints: filter-table `REJECT`, curl fails in 0 ms |
+| 5. 1,000 Services | routable after 49 to 51 s, EndpointSlices written at about 21 a second; iptables 15,114 nat lines, full resync 0.46 to 0.82 s; nftables 5,664 lines, 1,006 map elements, full resync 0.13 to 0.16 s, iptables rules removed |
+| 6. Cilium KPR | no kube-proxy, no kube-proxy rules or table; `cilium-dbg service list` shows the frontend and backends; the SYN leaves the client pod addressed to a backend pod |
+
+Lessons kept in the script: an assertion's regex must match the printed line exactly (a missing colon
+failed one run); the no-endpoints REJECT lives in the filter table; with `externalTrafficPolicy:
+Cluster` the address a pod sees depends on which endpoint the ladder picked, so the check sends 20
+requests and accepts either node address; the affinity check first proves the spread without affinity and
+waits for the `recent` rules.
+
+Break it further: delete the pod under the keep-alive connection; `Local` with one replica; a selector
+that matches nothing; Services added one at a time in nftables mode.
+
 ## Teardown
 
 Nothing to do: the script deletes its clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c11`, `c11-cilium` and `c11-ipam`).
+`kind delete cluster --name c11`, `c11-cilium`, `c11-ipam`, `c12` and `c12-kpr`).
 
 ## What you should now be able to explain
 
 - What the network model requires, and what a CNI plugin does on ADD and DEL.
 - How packets cross nodes with native routing and with an overlay, and what each does to the MTU.
 - Why a node can run out of pod addresses while the scheduler still places pods.
+- How a ClusterIP connection is translated and kept, which client address a pod sees, and why iptables mode scales worse than nftables or eBPF.

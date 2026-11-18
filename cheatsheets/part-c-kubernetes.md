@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C11.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C12.
 
 ## C1 Container images
 
@@ -198,4 +198,23 @@ keeps the full MTU; overlays encapsulate (VXLAN UDP 8472, 50 bytes). Per-node ra
 
 ```text
 cat /etc/cni/net.d/*   ip route; ip -d link   ping -M do -s 1472 IP   tcpdump -ni eth0 udp port 8472
+```
+
+## C12 Services
+
+**The 60-second version.** EndpointSlices feed a dataplane on each node. iptables mode: KUBE-SERVICES →
+KUBE-SVC (probability ladder) → KUBE-SEP DNAT; conntrack keeps each connection on its pod. Cluster policy
+SNATs, Local keeps the client IP. nftables uses verdict maps; Cilium rewrites at connect().
+
+| | |
+|---|---|
+| Spread (measured) | per connection: 300 curls 109/96/95 |
+| Endpoint removed (measured) | live connection stays; new ones go elsewhere |
+| NodePort (measured) | Cluster: a node address (gateway or node IP, by pod picked); Local: client IP, other nodes silent |
+| No endpoints (measured) | REJECT, fails in 0 ms |
+| 1,000 Services (measured) | iptables 15,114 nat lines, 0.46 to 0.82 s resync; nftables 5,664 lines, 0.13 to 0.16 s |
+| Cilium KPR (measured) | SYN leaves the pod addressed to the backend |
+
+```text
+iptables-save -t nat | grep KUBE-SVC   nft list map ip kube-proxy service-ips   conntrack -L -d CIP   cilium-dbg service list
 ```
