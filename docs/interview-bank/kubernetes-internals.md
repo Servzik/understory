@@ -313,3 +313,75 @@ replacements until they are detached.
 **Chapter:** [C6](../03-kubernetes/06-scheduler.md#taints-and-tolerations).
 
 </details>
+
+### KI-10 The controller manager was down for ten minutes. What broke, and what happens when it comes back?
+
+`SRE · senior · controllers, leader election`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** That you know what the controller manager does and does not do, and
+what level-triggered reconciliation means in practice.
+
+**Strong spoken answer.** Running workloads were unaffected: the kubelets keep pods running, the
+scheduler keeps binding, Services keep their endpoints as they were. What stopped is every change
+that needs a controller: deleted or failed pods were not replaced, scaling did nothing, rollouts did not
+progress, Jobs did not start pods, endpoints were not updated for new or deleted pods, nodes that died
+were not marked or evicted, and garbage collection and namespace deletion paused. You see it as
+`metadata.generation` ahead of `status.observedGeneration`. When it comes back, the new process waits
+for the leader Lease (up to a lease duration, 15 s by default, after it first reads the record), then
+lists everything and reconciles from the current state. It does not replay history: in a lab, a
+Deployment scaled 3 → 6 → 2 while it was stopped went straight from 3 to 2 on restart, and a pod deleted
+meanwhile was simply counted as missing. Expect a burst of API traffic as every informer relists.
+
+**Follow-up chain.**
+
+1. *How would you notice?* `leader_election_master_status`, work queue depth and age, generation versus
+   observedGeneration, and the Lease's `renewTime` not moving.
+2. *Two control-plane nodes: why did it not fail over instantly?* The standby waits a full lease
+   duration from when it first sees the record unchanged; the old leader's renewTime is not trusted
+   across clocks.
+3. *What if the old leader comes back after a pause?* It keeps running until its renew loop fails
+   (up to the renew deadline) and then exits. Leader election does not fence it: resourceVersion
+   conflicts stop only stale updates, so creates and deletes in that gap must be repaired by the real
+   leader's reconcile.
+
+**Weak answer and red flags.** "The pods all went down" or "it replays the events it missed".
+
+**Chapter:** [C7](../03-kubernetes/07-controllers.md#what-a-stopped-controller-manager-means).
+
+</details>
+
+### KI-11 An operator was uninstalled last week. Now its custom resources and their namespaces will not delete. Explain and fix.
+
+`Platform · senior · finalizers`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Finalizers, and fixing them without leaking what they protect.
+
+**Strong spoken answer.** The operator put finalizers on its custom resources so it could clean up
+external things (a database, a cloud load balancer, DNS) before they disappear. Deleting a resource
+with a finalizer only sets `deletionTimestamp`; the object waits for the operator to remove its key,
+and the operator is gone. The namespace controller deletes everything else in the namespace but cannot
+finish, so the namespace sits in `Terminating` with a `NamespaceFinalizersRemaining` condition that
+names the finalizer, and no new objects can be created in it. If the CRD was deleted too, it also hangs
+in `Terminating`, because it first deletes its custom resources and they are waiting on their
+finalizers. The fix in order of preference: reinstall the operator (same version) so it
+does the cleanup, then uninstall in the right order; if it cannot run, clean up the external resources
+by hand and then remove the finalizers from those objects; only then does the namespace finish. Do not
+clear the namespace's own finalizer through `/finalize`, which leaves objects behind in etcd.
+
+**Follow-up chain.**
+
+1. *How do you prevent it?* Delete custom resources first and wait, then the operator, then CRDs; encode
+   that order in Helm hooks or GitOps sync waves.
+2. *Can you add a finalizer to stop someone deleting something?* Only before deletion starts; the API
+   server refuses new finalizers on an object being deleted.
+3. *Why does `kubectl delete` say "deleted"?* It reports the accepted request.
+
+**Weak answer and red flags.** "Remove all finalizers with a script", without asking what they guard.
+
+**Chapter:** [C7](../03-kubernetes/07-controllers.md#finalizers).
+
+</details>

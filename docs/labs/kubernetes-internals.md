@@ -4,5 +4,7 @@
 
 Source files: `labs/05-kubernetes-internals/` (`run-c4.sh`, `c4-kind.yaml`, `audit-policy.yaml`,
 `c4-admission.yaml`, `c4-apf.yaml`; for C5 `run-c5.sh`, `c5-etcd.sh`, `etcd-client.Dockerfile`,
-`c5-kind.yaml`; for C6 `run-c6.sh`, `c6-kind.yaml`). Chapters: [C4](../03-kubernetes/04-api-server.md),
-[C5](../03-kubernetes/05-etcd.md), [C6](../03-kubernetes/06-scheduler.md).
+`c5-kind.yaml`; for C6 `run-c6.sh`, `c6-kind.yaml`; for C7 `run-c7.sh`, `c7-kind.yaml`,
+`c7-mirror.py`, `c7-controller.yaml`). Chapters: [C4](../03-kubernetes/04-api-server.md),
+[C5](../03-kubernetes/05-etcd.md), [C6](../03-kubernetes/06-scheduler.md),
+[C7](../03-kubernetes/07-controllers.md).

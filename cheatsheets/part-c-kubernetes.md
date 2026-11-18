@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4, C5, C6.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C7.
 
 ## C1 Container images
 
@@ -103,4 +103,25 @@ node. Only requests count; running pods never move.
 
 ```text
 kubectl describe pod (FailedScheduling)   describe node (Allocated resources)   get events --field-selector reason=Preempted
+```
+
+## C7 Controllers
+
+**The 60-second version.** Informer (list, watch, cache) → key on a de-duplicating queue → reconcile from
+current state, idempotent, write only on difference. Events say where to look; state says what to do.
+Owner references drive garbage collection; finalizers hold deletion until a controller cleans up.
+
+| | |
+|---|---|
+| Deployment to pods | deployment controller → ReplicaSet → ReplicaSet controller → pods → scheduler → kubelet |
+| Controller manager down (measured) | 3 → 6 → 2 and a deleted pod: nothing; on restart "from 3 to 2"; `generation 3, observedGeneration 1` |
+| Leader Lease (measured) | 15 s duration; standby waited 15.5 to 16.9 s from first attempt |
+| Deletion (measured) | background: owner gone at once; foreground: `foregroundDeletion` until pods gone; orphan: links cut, re-created owner adopts |
+| Finalizer (measured) | delete sets `deletionTimestamp`, kubectl still says "deleted"; no new finalizers; namespace `Terminating`, `NamespaceFinalizersRemaining` |
+| Queue (measured) | 20 updates in 1.7 s: 20 events, 1 reconcile that changed the copy |
+| Defaults | kubectl: background; API with no policy: Orphan for Jobs and ReplicationControllers (measured for a Job) |
+| Owner refs | same namespace or cluster-scoped owner; a cross-namespace owner counts as absent: dependent deleted |
+
+```text
+get OBJ -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}'   get ns NS -o yaml (conditions)   -n kube-system get lease
 ```

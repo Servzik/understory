@@ -110,6 +110,7 @@ nav:
       - C4 API server: 03-kubernetes/04-api-server.md
       - C5 etcd: 03-kubernetes/05-etcd.md
       - C6 Scheduler: 03-kubernetes/06-scheduler.md
+      - C7 Controllers: 03-kubernetes/07-controllers.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:

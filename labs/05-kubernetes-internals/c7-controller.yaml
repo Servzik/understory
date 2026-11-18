@@ -1,0 +1,62 @@
+# The C7 lab's tiny controller: its namespaces, permissions and Deployment. The code itself
+# (c7-mirror.py) goes into the ConfigMap "mirror-code", which run-c7.sh creates from the file.
+apiVersion: v1
+kind: Namespace
+metadata: {name: c7-mirror}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: mirror, namespace: c7}
+---
+# Read and watch the sources, and add or remove its finalizer on them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: mirror-source, namespace: c7}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: mirror-source, namespace: c7}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: mirror-source}
+subjects: [{kind: ServiceAccount, name: mirror, namespace: c7}]
+---
+# Manage the copies.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: mirror-target, namespace: c7-mirror}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, create, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: mirror-target, namespace: c7-mirror}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: mirror-target}
+subjects: [{kind: ServiceAccount, name: mirror, namespace: c7}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mirror, namespace: c7}
+spec:
+  replicas: 1
+  # Recreate: never two copies of this controller at once (it has no leader election).
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: mirror}}
+  template:
+    metadata: {labels: {app: mirror}}
+    spec:
+      serviceAccountName: mirror
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: controller
+          image: python:3.13-alpine
+          command: [python, -u, /app/c7-mirror.py]
+          env:
+            - {name: RESYNC_SECONDS, value: "15"}
+            - {name: WORK_DELAY, value: "2"}
+          volumeMounts: [{name: code, mountPath: /app}]
+      volumes: [{name: code, configMap: {name: mirror-code}}]
