@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4.
 
 ## C1 Container images
 
@@ -42,4 +42,25 @@ namespaces map pod root to an unprivileged node UID; gVisor and Kata stop sharin
 
 ```text
 crictl pods / ps / inspectp / inspect / logs    ctr -n k8s.io containers ls    journalctl -u containerd
+```
+
+## C4 API server
+
+**The 60-second version.** authn (401) → APF (429) → authz (403) → mutating → schema (422) →
+validating → etcd with a new resourceVersion. Watches are served from the watch cache; resume from the
+last resourceVersion, relist on 410. Stale writes get 409; server-side apply tracks field owners.
+
+| | |
+|---|---|
+| No token / bad token (measured) | 403 `system:anonymous` / 401 |
+| Admission (measured) | mutation's label let the object pass validation; bad name failed schema first |
+| Policy denial (measured) | 422 Invalid |
+| 410 (measured) | after an API server restart: `too old resource version: 553 (569)` |
+| SSA (measured) | `conflict with "team-a": .data.replicas` |
+| APF (measured) | 3 seats: 292 of 300 rejected, `retry-after: 1`; other identity: 0 |
+| Audit | first matching rule; None, Metadata, Request, RequestResponse |
+
+```text
+kubectl get -v=6    kubectl get --raw '...?watch=1&resourceVersion=RV'    --dry-run=server    apply --server-side
+kubectl auth can-i --as    kubectl get flowschemas,prioritylevelconfigurations    /metrics apiserver_flowcontrol_*
 ```

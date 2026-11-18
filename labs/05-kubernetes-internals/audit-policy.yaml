@@ -1,0 +1,10 @@
+# Audit policy for the C4 lab. Rules are matched in order; the first match sets the level.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  # Everything in the lab namespace, with request and response bodies.
+  - level: RequestResponse
+    namespaces: ["c4"]
+  # Nothing else (keeps the log small enough to read).
+  - level: None

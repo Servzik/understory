@@ -1,0 +1,38 @@
+# C4 lab: API Priority and Fairness. A tiny priority level (1 nominal share, nothing borrowed or lent,
+# excess requests rejected rather than queued) and a FlowSchema that sends every request from the
+# ServiceAccount c4:reader to it, so a burst of parallel requests from that identity gets 429s while
+# everyone else is unaffected.
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: PriorityLevelConfiguration
+metadata:
+  name: c4-tiny
+spec:
+  type: Limited
+  limited:
+    nominalConcurrencyShares: 1
+    lendablePercent: 0
+    borrowingLimitPercent: 0
+    limitResponse:
+      type: Reject
+---
+apiVersion: flowcontrol.apiserver.k8s.io/v1
+kind: FlowSchema
+metadata:
+  name: c4-reader
+spec:
+  priorityLevelConfiguration:
+    name: c4-tiny
+  matchingPrecedence: 1000
+  distinguisherMethod:
+    type: ByUser
+  rules:
+    - subjects:
+        - kind: ServiceAccount
+          serviceAccount:
+            name: reader
+            namespace: c4
+      resourceRules:
+        - verbs: ["*"]
+          apiGroups: ["*"]
+          resources: ["*"]
+          namespaces: ["*"]

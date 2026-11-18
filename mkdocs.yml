@@ -107,6 +107,7 @@ nav:
       - 03-kubernetes/index.md
       - C1 Container images: 03-kubernetes/01-container-images.md
       - C2 Runtimes: 03-kubernetes/02-runtimes.md
+      - C4 API server: 03-kubernetes/04-api-server.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -134,6 +135,7 @@ nav:
       - interview-bank/index.md
       - Linux: interview-bank/linux.md
       - Containers: interview-bank/containers.md
+      - Kubernetes internals: interview-bank/kubernetes-internals.md
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md
@@ -145,4 +147,5 @@ nav:
       - Life of a request: labs/life-of-a-request.md
       - Supply chain: labs/supply-chain.md
       - Containers: labs/containers.md
+      - Kubernetes internals: labs/kubernetes-internals.md
   - Glossary: glossary.md

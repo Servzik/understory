@@ -1,14 +1,15 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2 done). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 done). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** C4 (API server: request path, admission, watch). Plan: new lab folder
-`labs/05-kubernetes-internals` on a kind cluster (raw watch with `kubectl get --raw` and resourceVersion,
-an audit policy and log, a mutating and a validating admission step, API Priority and Fairness metrics and
-a 429, server-side apply conflicts), write `docs/03-kubernetes/04-api-server.md`, new bank
-`kubernetes-internals.md`, wire (nav, Part C index, lab README, `docs/labs/`, LABS.md, bank index,
-`part-c-kubernetes` flashcards and cheat sheet), review, commit. Then C5 to C10 in order (C3 is P1).
+**Next exact step:** C5 (etcd: Raft, MVCC, compaction, backup). Plan: add a C5 part to
+`labs/05-kubernetes-internals` (a three-member etcd cluster in containers: leader election and a leader
+kill, quorum loss with two members down, revisions and `etcdctl get --rev`, compaction and
+defragmentation with the database size before and after, a space quota alarm, snapshot and restore;
+plus the Kubernetes keys under `/registry` in a kind cluster), write `docs/03-kubernetes/05-etcd.md`, wire
+(nav, Part C index, lab README, `docs/labs/kubernetes-internals.md`, LABS.md, `kubernetes-internals.md`
+bank and index, `part-c-kubernetes` flashcards and cheat sheet), review, commit. Then C6 to C10 in order.
 Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if
 `docker info` fails).
 
@@ -25,6 +26,7 @@ Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Des
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | C4 API server: request path, admission, watch | Chapter, new lab `labs/05-kubernetes-internals` **tested** (8/8, three runs; one-node kind 1.37.0 with an audit log): no token 403 as `system:anonymous`, bad token 401, SA 403 then 200 after a RoleBinding; a MutatingAdmissionPolicy's label let an object pass a ValidatingAdmissionPolicy, a bad name failed object validation first, policy denial logged 422 Invalid; watch ADDED/MODIFIED/DELETED after a list RV, streaming list ending in a bookmark; 410 Expired after an API server restart; 409 on a stale RV; SSA conflict and forced ownership; APF level of 3 seats rejected 292 of 300 parallel lists from one ServiceAccount, 0 for another. New `kubernetes-internals.md` bank (4) + 5 in chapter, 34 flashcards. Reviewer findings (13) applied: resourceVersions comparable since 1.35 (KEP-5504), admission changes not in managedFields, all v1 webhooks run on dry runs, validating webhooks parallel and mutating serial, decode errors are 400, the HPA `replicas` handover trap, 410 is an ERROR event in a 200 stream, bookmarks have no guaranteed interval, `failed-open` annotations, aggregation/timeouts/`system:masters` added, tighter APF assertion |
 | 3 | C2 Runtimes: runc, containerd, CRI, rootless | Chapter, C2 part of `labs/04-containers` **tested** (8/8, three full runs; one-node kind 1.37.0 with containerd 2.3.4 and runc 1.4.3, Debian runc 1.1.15 by hand): Docker container's parent is the shim (namespace `moby`, reparented to PID 1), no runc process, bundle in the shim's cwd; `runc create` leaves `runc init` waiting, `start` execs in the same PID; rootless `uid_map 0 1000 1`, root-owned file 65534 and not writable; pause + 2 containers under one shim sharing net/ipc/uts; containerd restart left container PIDs unchanged; killing pause rebuilt the sandbox in about 3 s with a new IP; `hostUsers: false` mapped root to a high UID (GA, empty feature stage); missing RuntimeClass handler fails at sandbox creation. 3 bank entries + 5 in chapter, 27 flashcards. Reviewer findings (15) applied: a kernel exploit from a rootless container still gives host root, Kata plugs in as its own shim, why create/start are split (exec.fifo, CNI runs before runc), pause has `oom_score_adj` -998, 3 s is the whole rebuild not PLEG, November 2025 runc CVEs, user-namespace requirements (Linux 6.3, containerd 2.0, CRI-O 1.25, `idsPerPod`), cgroup driver mismatch, tighter lab assertions. My draft's `stage="BETA"` line was a guess the rerun disproved: never write expected output before the run |
 | 3 | C1 Container images: OCI spec, layers, overlayfs | Chapter, new lab `labs/04-containers` **tested** (6/6; Docker 29.9.3 containerd image store, `registry:3`): busybox index of 9 platform images + 8 attestations, every blob hash equal to its name, layer digest vs diff_id; 20 MiB deleted in a later step kept the image at 23.2 MB (vs 2.2 MB) with a `.wh.big.bin` whiteout; a moved tag with the old digest still pullable; overlay copy-up of a whole 10 MiB file for a 2-byte append, 0:0 whiteouts, opaque xattr; container root = image layers + Docker's init layer. New `containers.md` bank (3) + 5 in chapter, new Part C flashcards (20) and cheat sheet. Reviewer findings (16) applied: 9 platforms not 8, `skopeo copy --all --preserve-digests`, copy-up on open-for-write and metadata change, `--squash` and multi-stage caveats, pull-policy drift |
 | 3 | A9 Kernel tuning with sysctl and limits | Chapter, lab **tested** (7/7; namespaced sysctls only, inside a privileged container, plus `docker run --sysctl/--ulimit` checks): EMFILE after 61 files at a soft limit of 64, hard limit not raisable; `listen(8)` queue held 9, `ListenOverflows` 23; `listen(4096)` capped to 16 by `somaxconn`; 10-port range exhausted per destination; `tcp_tw_reuse` 0 vs 2 with ports in `TIME_WAIT`; conntrack max read-only in the namespace, `conntrack -C` lagged expiry until a listing; Docker accepted namespaced sysctls and refused `fs.file-max`. 3 bank entries + 5 in chapter, 25 flashcards. Reviewer findings (15) applied: conntrack max is a global value checked per namespace count, Kubernetes safe sysctls now include tcp_rmem/wmem (1.32) and two more (1.37), kube-proxy flag names, Docker 29/containerd 2.x containers get 1024:524288 on systemd hosts. Part A complete |
@@ -46,11 +48,11 @@ Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Des
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 31 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, F8) | about 165 |
-| Interview entries (full format) | 213 | 600+ |
+| Chapters written | 32 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4, F8) | about 165 |
+| Interview entries (full format) | 222 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 511 | about 1,500 |
-| Labs tested | 5 lab folders (Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 545 | about 1,500 |
+| Labs tested | 6 lab folders (Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
