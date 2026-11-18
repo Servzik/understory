@@ -1,0 +1,41 @@
+# The C10 lab's StatefulSet: three replicas with a headless Service and one small volume each. On first
+# start each pod writes its name and the start time to its volume; the readiness probe passes once the
+# file exists. MODE lets the script break the pod (crash on start) for the stuck-rollout test.
+apiVersion: v1
+kind: Service
+metadata: {name: db, namespace: c10}
+spec:
+  clusterIP: None
+  selector: {app: db}
+  ports: [{port: 8080}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: db, namespace: c10}
+spec:
+  serviceName: db
+  replicas: 3
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: db
+          image: busybox:1.37
+          env: [{name: MODE, value: ok}]
+          command:
+            - sh
+            - -c
+            - |
+              [ "$MODE" = crash ] && { echo crashing; exit 1; }
+              [ -f /data/id ] || echo "$HOSTNAME first started $(date +%s)" > /data/id
+              trap 'exit 0' TERM
+              while :; do sleep 1; done
+          readinessProbe: {exec: {command: [test, -f, /data/id]}, periodSeconds: 1, initialDelaySeconds: 2}
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 16Mi}}

@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C9.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C10.
 
 ## C1 Container images
 
@@ -162,4 +162,23 @@ requests and limits sets `oom_score_adj` and eviction order.
 
 ```text
 cat cpu.max cpu.weight cpu.stat cpu.pressure memory.max memory.high memory.events   kubectl patch pod P --subresource resize
+```
+
+## C10 Workloads
+
+**The 60-second version.** Deployment = two ReplicaSets scaled within maxSurge/maxUnavailable.
+Zero-error deploys need readiness, a preStop wait and drain on SIGTERM. Stuck rollouts report
+ProgressDeadlineExceeded and wait. StatefulSets: stable name, DNS, volume, ordered; a reverted template
+does not fix a stuck pod. PDBs limit evictions (drains), not rollouts.
+
+| | |
+|---|---|
+| Bounds (measured) | 4 replicas: 1/0 → max 5, min ready 4; 0/1 → 4/3; 25%/25% → 5/3; 2/2 → 6/2 |
+| Deploy under load (measured) | no readiness 38 to 47 failed; readiness 3 to 5; + preStop 3 s: 0 in five of six runs |
+| StatefulSet (measured) | stuck `db-2` after revert: delete it; drained pod Pending on a node-local PV |
+| Jobs (measured) | back-off +10 s, +20 s; `FailJob` on exit 42 after 1 pod; indexed hostnames |
+| PDB (measured) | minAvailable = replicas: drain blocked, 429; maxUnavailable 1: drain in 9 s |
+
+```text
+rollout status|history|undo|pause|resume   get sts -o jsonpath='{.status.updateRevision}'   drain --ignore-daemonsets
 ```

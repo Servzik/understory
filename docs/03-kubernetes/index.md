@@ -1,6 +1,6 @@
 # Part C: Containers and Kubernetes
 
-Chapters C1, C2 and C4 to C9 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters C1, C2 and C4 to C10 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -15,7 +15,7 @@ are in `PROGRESS.md`.
 | C7 | [Controllers and the reconcile loop](07-controllers.md) | P0 | written |
 | C8 | [Kubelet, pod lifecycle, probes, graceful shutdown](08-kubelet.md) | P0 | written |
 | C9 | [Requests, limits, QoS, throttling and OOM](09-resources.md) | P0 | written |
-| C10 | Workloads and rollouts | P0 | planned |
+| C10 | [Workloads and rollouts](10-workloads.md) | P0 | written |
 | C11 | Cluster networking and CNI models | P0 | planned |
 | C12 | Services, kube-proxy and eBPF dataplanes | P0 | planned |
 | C13 | Cluster DNS and CoreDNS | P0 | planned |

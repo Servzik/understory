@@ -113,6 +113,7 @@ nav:
       - C7 Controllers: 03-kubernetes/07-controllers.md
       - C8 Kubelet and pod lifecycle: 03-kubernetes/08-kubelet.md
       - C9 Requests, limits, QoS and OOM: 03-kubernetes/09-resources.md
+      - C10 Workloads and rollouts: 03-kubernetes/10-workloads.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -141,6 +142,7 @@ nav:
       - Linux: interview-bank/linux.md
       - Containers: interview-bank/containers.md
       - Kubernetes internals: interview-bank/kubernetes-internals.md
+      - Kubernetes workloads: interview-bank/kubernetes-workloads.md
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md

@@ -1,0 +1,53 @@
+# The C10 lab's web app: busybox httpd that starts listening only after START_DELAY seconds (a slow
+# start), serves its pod name, and exits at once on SIGTERM (no draining). Four replicas on the workers.
+# The script patches the readiness probe, the preStop hook and the rollout strategy into it.
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: c10}
+spec:
+  selector: {app: web}
+  ports: [{port: 80, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: c10}
+spec:
+  replicas: 4
+  selector: {matchLabels: {app: web}}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 1, maxUnavailable: 0}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms: [{matchExpressions: [{key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}]}]
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: {matchLabels: {app: web}}, matchLabelKeys: [pod-template-hash]}
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: web
+          image: busybox:1.37
+          env: [{name: START_DELAY, value: "4"}]
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /www; echo "$HOSTNAME" > /www/index.html
+              sleep "$START_DELAY"
+              httpd -f -p 8080 -h /www &
+              trap 'kill $!; exit 0' TERM
+              wait
+---
+# The load generator: run-c10.sh execs a loop in it that opens one new connection per request to the
+# Service, about 20 a second, and counts successes and failures. Pinned to the worker that is not
+# drained, because kubectl drain refuses to evict a pod with no controller.
+apiVersion: v1
+kind: Pod
+metadata: {name: load, namespace: c10}
+spec:
+  nodeSelector: {kubernetes.io/hostname: c10-worker2}
+  containers:
+    - name: load
+      image: busybox:1.37
+      command: [sh, -c, 'trap "exit 0" TERM; while :; do sleep 1; done']
