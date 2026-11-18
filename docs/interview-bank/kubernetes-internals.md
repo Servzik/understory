@@ -139,3 +139,106 @@ not help here: changes made during admission are not attributed to any field man
 **Chapter:** [C4](../03-kubernetes/04-api-server.md#the-audit-log).
 
 </details>
+
+---
+
+### KI-05 What happens to a Kubernetes cluster when etcd loses quorum?
+
+`SRE, Platform · fundamental · etcd, Raft`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Quorum, and what depends on it.
+
+**Strong spoken answer.** etcd commits a write only when a majority of members has it, so with too
+many members down there is no leader and nothing can be committed. Writes time out, and so do
+linearizable reads, which the API server uses for consistent reads; in a lab, with two of three
+members down, a put and a default read both failed with "context deadline exceeded" after the timeout,
+the survivor reported "no leader", and only a serializable read, answered locally and possibly stale,
+returned a value. For Kubernetes that means no creates, updates, scheduling or scaling; controllers
+and the scheduler stall; running pods keep running because the kubelet and the data plane do not need
+etcd to keep existing containers alive, but nothing that needs a write can heal, and the scheduler and
+controller manager lose their leader-election Leases because they cannot renew them. Recovery is to bring
+members back; if they are gone for good, restore from a snapshot or force a new cluster from the best
+surviving member, accepting the loss of recent writes.
+
+**Follow-up chain.**
+
+1. *Can the API server still serve reads?* Only reads that accept cached data (`resourceVersion=0`
+   style); consistent reads, even those served from the watch cache, need etcd to confirm its current
+   revision through a quorum.
+2. *How many members can a five-member cluster lose?* Two.
+3. *What does `--force-new-cluster` do?* Starts a member with its data as a new one-member cluster,
+   dropping the others from the membership.
+
+**Weak answer and red flags.** "Everything stops, including running pods."
+
+**Chapter:** [C5](../03-kubernetes/05-etcd.md#quorum-loss).
+
+</details>
+
+---
+
+### KI-06 Why does etcd need fast disks, and how would you prove a disk is the problem?
+
+`SRE · senior · etcd, storage, performance`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The write path through the WAL.
+
+**Strong spoken answer.** A write is committed only after the leader and a majority have appended it
+to their write-ahead logs and fsynced them, so fsync latency is added to every Kubernetes write, and a
+leader whose disk stalls misses heartbeats and loses leadership. The metrics to look at are
+`etcd_disk_wal_fsync_duration_seconds` and `etcd_disk_backend_commit_duration_seconds`, with the etcd
+guidance of a 99th percentile under 10 ms and 25 ms, plus `etcd_server_leader_changes_seen_total`.
+In a lab on a cached virtual disk the WAL fsync mean was 0.66 ms, an optimistic baseline. To prove a
+disk problem, correlate fsync p99 with leader changes and API latency, and test the volume with a
+fio fsync workload or `etcdctl check perf`. Shared disks, burst-credit cloud volumes and
+co-located noisy workloads are the usual causes.
+
+**Follow-up chain.**
+
+1. *Would more members help?* No; more members means more fsyncs per write.
+2. *What about raising the election timeout?* Only for slow networks; it hides disk problems and slows
+   failover.
+
+**Weak answer and red flags.** "etcd is in memory, disks don't matter."
+
+**Chapter:** [C5](../03-kubernetes/05-etcd.md#disks-why-etcd-needs-fast-fsync).
+
+</details>
+
+---
+
+### KI-07 Someone has read access to an etcd snapshot. What can they do?
+
+`Security · senior · etcd, Secrets`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** That etcd is the cluster's crown jewels.
+
+**Strong spoken answer.** Everything in the cluster's API state is in it: every object, including every
+Secret, which Kubernetes only base64-encodes in the API. Without encryption at rest the values are in
+plain text in etcd; in a lab, `etcdctl get /registry/secrets/default/db-pass` returned a protobuf value
+starting `k8s\0` with the password readable in it. With a snapshot an attacker can restore their own
+copy and read it at leisure: cloud credentials, database passwords and TLS keys stored as Secrets, and
+also credentials for the cluster itself: long-lived ServiceAccount token Secrets, bootstrap tokens in
+`kube-system` that let a machine join as a node, and kubeadm's uploaded control-plane certificates if
+they have not expired. The ServiceAccount signing key itself is on the control-plane disks, not in etcd. Protect snapshots like the root of
+trust: encrypt them, restrict and audit access, and configure encryption at rest with a KMS provider so
+values in etcd and in snapshots are encrypted with a key held outside the cluster.
+
+**Follow-up chain.**
+
+1. *How do you tell whether encryption at rest is on?* Read a Secret's raw value in etcd: encrypted
+   values start with `k8s:enc:`.
+2. *Does encryption at rest protect against a cluster admin?* No; anyone who can read Secrets through
+   the API still can.
+
+**Weak answer and red flags.** "Secrets are encrypted, so nothing."
+
+**Chapter:** [C5](../03-kubernetes/05-etcd.md#what-kubernetes-keeps-in-etcd).
+
+</details>

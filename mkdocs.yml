@@ -108,6 +108,7 @@ nav:
       - C1 Container images: 03-kubernetes/01-container-images.md
       - C2 Runtimes: 03-kubernetes/02-runtimes.md
       - C4 API server: 03-kubernetes/04-api-server.md
+      - C5 etcd: 03-kubernetes/05-etcd.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:

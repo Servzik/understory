@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4, C5.
 
 ## C1 Container images
 
@@ -63,4 +63,25 @@ last resourceVersion, relist on 410. Stale writes get 409; server-side apply tra
 ```text
 kubectl get -v=6    kubectl get --raw '...?watch=1&resourceVersion=RV'    --dry-run=server    apply --server-side
 kubectl auth can-i --as    kubectl get flowschemas,prioritylevelconfigurations    /metrics apiserver_flowcontrol_*
+```
+
+## C5 etcd
+
+**The 60-second version.** Raft: one leader, writes commit on a majority's fsynced WAL; 3 survive 1, 5
+survive 2. Leader loss costs about one election timeout. No quorum: writes and linearizable reads time
+out. Every write is a revision (the resourceVersion); compaction drops history, defrag returns space,
+per member. Quota hit: NOSPACE, then compact, defrag, disarm. Restore makes a new cluster.
+
+| | |
+|---|---|
+| Leader kill (measured) | new leader after about 1.1 s (1,047 to 1,563 ms over runs); writes OK with 2 of 3 |
+| 1 of 3 left (measured) | writes and default reads time out; "no leader"; serializable read stale |
+| History (measured) | file 5.4 MB after delete and compact; defrag 41 kB on that member only |
+| Quota (measured) | 8 MiB: NOSPACE; delete OK; writes fail until `alarm disarm` |
+| Restore (measured) | new cluster ID, the snapshot's (older) revision |
+| Disk | WAL fsync p99 < 10 ms; backend commit p99 < 25 ms |
+| Kubernetes | `/registry/<resource>/<ns>/<name>`; Secret plain text without encryption at rest |
+
+```text
+etcdctl endpoint status -w table --cluster   get --rev=N   compact REV   defrag   alarm list|disarm   snapshot save
 ```

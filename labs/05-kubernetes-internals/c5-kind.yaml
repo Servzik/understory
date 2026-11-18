@@ -1,0 +1,7 @@
+# One-node kind cluster for the C5 lab's last section: how Kubernetes stores objects in etcd.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c5
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
