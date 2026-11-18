@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C8.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C9.
 
 ## C1 Container images
 
@@ -143,4 +143,23 @@ SIGTERM without a handler. Readiness removes traffic, liveness restarts, startup
 
 ```text
 get --raw /api/v1/nodes/N/proxy/configz   .../proxy/metrics | grep kubelet_pleg   journalctl -u kubelet
+```
+
+## C9 Resources
+
+**The 60-second version.** Request → scheduling and `cpu.weight`; CPU limit → `cpu.max` (quota per
+100 ms, all threads); memory limit → `memory.max`, OOM kill of the whole container. QoS from
+requests and limits sets `oom_score_adj` and eviction order.
+
+| | |
+|---|---|
+| cgroup (measured) | 500m → `cpu.max 50000 100000`, pod weight 20, container weight 59; 128Mi → `memory.max 134217728` |
+| Memory QoS (measured) | default kind 1.37: none; factor 0.9: `memory.high` = request + 0.9 × (limit − request); `TieredReservation`: `memory.min`/`memory.low` from requests |
+| QoS (measured) | Guaranteed -997, Burstable 996 (64Mi on 16 GB), BestEffort 1000 |
+| Throttling (measured) | 1-CPU limit, 4-thread bursts 0.5 s vs 0.11 s at 23% average |
+| OOM (measured) | `memory.oom.group 1`: whole container; `singleProcessOOMKill`: child only |
+| Resize (measured) | `--subresource resize`; CPU in place, memory restart per policy |
+
+```text
+cat cpu.max cpu.weight cpu.stat cpu.pressure memory.max memory.high memory.events   kubectl patch pod P --subresource resize
 ```

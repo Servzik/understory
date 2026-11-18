@@ -419,3 +419,41 @@ probe for slow starts.
 **Chapter:** [C8](../03-kubernetes/08-kubelet.md#probes).
 
 </details>
+
+### KI-13 Should you set CPU limits? Argue it with the mechanism.
+
+`SRE, Platform · senior · resources, CFS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Whether you understand CFS bandwidth control well enough to hold a
+position, rather than repeating a slogan either way.
+
+**Strong spoken answer.** A CPU request becomes `cpu.weight`: under contention a container gets CPU in
+proportion to its request, so its request is protected whether or not it has a limit. A CPU limit
+becomes `cpu.max`, a quota per 100 ms period shared by all its threads; when the quota is used up, every
+thread waits for the next period, even on an idle node. Bursty or multi-threaded services get throttled
+at low averages: in a lab, four-thread bursts of 0.11 s took 0.5 s under a 1-CPU limit, with over a third
+of periods throttled at 23% average use. So for latency-sensitive services I set accurate requests and
+no CPU limit, or one well above the burst need, and watch the throttled-periods ratio. Limits make sense
+for cost isolation in multi-tenant clusters, for batch work where latency does not matter, for
+benchmarking, and set equal to requests where a workload needs Guaranteed QoS or exclusive CPUs with the
+static CPU manager. Memory is different: always set memory limits, because the alternative is a node OOM
+that kills a neighbour.
+
+**Follow-up chain.**
+
+1. *What happens to a pod without a CPU limit when the node is busy?* It gets its weight's share, at
+   least its request, and can use idle CPU beyond it.
+2. *How do you see throttling?* `nr_throttled` and `throttled_usec` in `cpu.stat`, cAdvisor's
+   `container_cpu_cfs_throttled_periods_total`, PSI `cpu.pressure`.
+3. *Does the runtime know about the limit?* Check: Go since 1.25 (when `go.mod` says 1.25 or later) sets
+   GOMAXPROCS from `cpu.max`, container-aware JVMs size themselves from it; others see all the node's
+   CPUs and oversubscribe their quota.
+
+**Weak answer and red flags.** "Never set limits" or "always set limits equal to requests", with no
+mechanism.
+
+**Chapter:** [C9](../03-kubernetes/09-resources.md#cpu-throttling-at-a-low-average).
+
+</details>

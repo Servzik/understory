@@ -7,18 +7,19 @@ passing (etcd 3.6.16 from `quay.io/coreos/etcd`, a Debian client image with the 
 etcdctl and etcdutl, and a kind cluster whose etcd is 3.7.0). Part C6 (`run-c6.sh`, 8 checks) passed
 on its first run on 2026-11-18 (a four-node kind cluster) and again after review fixes that added a
 plain-rollout comparison and tighter assertions. Part C7 (`run-c7.sh`, 9 checks) passed every check
-on its third run on 2026-11-18, after fixes to the script's own checks, and again on a fourth run after review fixes (one-node kind cluster, a controller in `python:3.13-alpine`). Later
-chapters add their own parts.
-**Time:** about 3 (C4), 4 (C5), 5 (C6) and 5 (C7) minutes to run, 40 minutes each to read and try the break-it
+on its third run on 2026-11-18, after fixes to the script's own checks, and again on a fourth run after review fixes (one-node kind cluster, a controller in `python:3.13-alpine`). Part C9 (`run-c9.sh`, 7 checks)
+passed every check on 2026-11-18 (second run of the first version; first run of the version rewritten
+after review). Later chapters add their own parts.
+**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7) and 4 (C9) minutes to run, 40 minutes each to read and try the break-it
 exercises.
-**Teaches:** C4, C5, C6, C7.
+**Teaches:** C4, C5, C6, C7, C9.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it. All delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once. All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -136,10 +137,42 @@ controller's start line (`"resync": 15.0`), so it no longer waits on the bare wo
 Break it further: two replicas of the controller; `WORK_DELAY=0`; delete the controller and then a
 source; an owner reference with a made-up uid.
 
+## Part C9: requests, limits, QoS, throttling and OOM
+
+```bash
+bash labs/05-kubernetes-internals/run-c9.sh
+```
+
+`c9-kind.yaml` is a plain one-node cluster. The script reads each container's cgroup from the node
+(`/proc/PID/cgroup` of the container's main process, found with `crictl inspect`). It edits the kubelet's
+config file inside the node twice and restarts the kubelet (MemoryQoS settings in section 1b,
+`singleProcessOOMKill` in section 5); on a kept cluster it restores the original file first. The
+throttling section calibrates its busy loop on the machine and needs about four idle CPUs. Results
+(three runs; the last, after review fixes, with sections 0 and 1b added):
+
+| Section | Measured |
+|---|---|
+| 0. Settings | `memoryThrottlingFactor` not set, `memoryReservationPolicy None`, `memorySwap {}`, `cpuCFSQuotaPeriod 100ms`; InPlacePodVerticalScaling, KubeletPSI, NodeSwap, CustomCPUCFSQuotaPeriod GA, MemoryQoS and PodLevelResources beta on; `kubepods` weight 1250 (32 CPUs), `memory.max` = allocatable |
+| 1. cgroup files (default) | Guaranteed 500m/128Mi: pod weight 20, container weight 59, `cpu.max 50000 100000`, `memory.max 134217728`, `oom_score_adj -997`; Burstable 250m/64Mi to 1/256Mi: 10 / 35, `100000 100000`, 268435456, 996; BestEffort: 1 / 1, `max`, `max`, 1000; no `memory.high`, `memory.min` or `memory.low`; burstable slice weight 47 = linear map of all Burstable requests (1,200m) |
+| 1b. MemoryQoS settings | factor 0.9 and `TieredReservation`: Burstable `memory.high 248299520` (= request + 0.9 × (limit − request)) and `memory.low 67108864`; Guaranteed `memory.min 134217728`, no `memory.high`; BestEffort `memory.high` 0.9 × the `kubepods` ceiling |
+| 2. Throttling | ten 4-thread bursts: no limit 0.11 s each, 0 throttled; 1-CPU limit 0.50 to 0.56 s (max 0.68 to 0.82 s), 51 to 55 periods throttled, 23 to 24% average use, `cpu.pressure` some +3.5 to 3.8 s, `nr_bursts 0` |
+| 3. OOM | `memory.oom.group 1`; a child allocating 100 MB under 64 MiB: `OOMKilled`, exit 137, parent never printed its next line, kernel log "memory.oom.group set" |
+| 4. Resize | plain update refused; CPU via `resize`: `cpu.max` 50000 → 100000, weight 35 → 59, same container, 0 restarts, generation 2/2; memory with `RestartContainer`: 1 restart; 64 CPUs on 32: 403 Forbidden |
+| 5. Control | `singleProcessOOMKill: true`: `memory.oom.group 0`, `oom_kill 1`, `oom_group_kill 0`, no group-kill line, parent printed `child-exit-137`, 0 restarts |
+
+Lessons kept in the script: with the throttling factor set, BestEffort containers also get a
+`memory.high`, which the first draft expected to be `max`; the `Killed` and `child-exit-137` lines can
+appear in either order; the review showed that the first version stated `memory.min` and the factor's
+default without measuring them, so section 0 prints the configuration and section 1 the memory files
+before and after the MemoryQoS settings.
+
+Break it further: a 4-CPU limit; memory request equal to limit with CPU unequal; 200 MB in the burstable
+pod; resizing a Guaranteed pod out of its class.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4`, `c5`, `c6` or `c7`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5`, `c6`, `c7` or `c9`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -151,5 +184,6 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - Why etcd's database stays large after deletes, and the recovery from a space-quota alarm.
 - Why a pod is Pending, from its FailedScheduling message, and why spread constraints never rebalance.
 - How preemption chooses victims, and why a PodDisruptionBudget did not stop it.
+- How each request and limit becomes a cgroup file, and why a container is throttled at a low average.
 - Why a controller that missed events still converges, and how a Deployment becomes pods.
 - What each deletion propagation policy does, and why finalizers leave objects and namespaces stuck.

@@ -1,20 +1,22 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C8 done). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C9 done). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** C9 (requests, limits, QoS, throttling and OOM). Read the C9 entry in
-`CONTENT_PLAN.md` first. The plan puts its lab in `labs/05-kubernetes-internals` (observe `cpu.stat`
-throttling). Likely plan on kind: requests and limits mapped to cgroup v2 files (`cpu.weight`, `cpu.max`,
-`memory.max`, `memory.min`/`memory.high` if MemoryQoS is on) read from the pod's cgroup on the node; a
-CPU-bound container throttled at a low average (`nr_throttled`, `throttled_usec` against usage) and the
-same with no CPU limit; QoS classes from requests and limits and their `oom_score_adj`; an OOM kill inside
-the limit (`OOMKilled`, exit 137, `memory.events`); in-place resize (`resize` subresource) changing
-`cpu.max` without a restart, if the 1.37 status allows. Check feature stages with the kubelet's
-`kubernetes_feature_enabled` metric, not from memory. Write `docs/03-kubernetes/09-resources.md`, wire
-(nav, Part C index, lab README and page, LABS.md, `kubernetes-internals.md` bank and index,
-`part-c-kubernetes` flashcards and cheat sheet), review, commit. Then C10 (workloads and rollouts, in
-`labs/09-graceful-shutdown`, including a deploy-under-load part). Docker Desktop must be running (start
+**Next exact step:** C10 (workloads and rollouts). Read the C10 entry in `CONTENT_PLAN.md` first. Its
+lab goes in `labs/09-graceful-shutdown` (shared with C8; add `run-c10.sh` and a section to its README),
+and its bank is a new `kubernetes-workloads.md` (target 30 entries; add it to the bank index and nav).
+Likely plan on kind: a deploy-under-load test (a small HTTP server image or `registry.k8s.io` test image,
+a load generator inside the cluster counting non-2xx and connection errors) during a rolling update with
+no preStop versus a preStop wait and readiness probe; `maxSurge`/`maxUnavailable` effects on pod counts
+over time; a rollout stuck on a bad image or failing readiness, `progressDeadlineSeconds` and the
+`Progressing` condition, `kubectl rollout undo`; StatefulSet ordered start, stable names and DNS,
+`OrderedReady` versus `Parallel`, a stuck rollout from a broken pod; a DaemonSet rolling update; a Job
+with `backoffLimit`, `podFailurePolicy`, indexed completion, and `ttlSecondsAfterFinished`; a PDB
+blocking a `kubectl drain`. Check feature stages with `kubernetes_feature_enabled`. Write
+`docs/03-kubernetes/10-workloads.md`, wire (nav, Part C index, lab README and page, LABS.md, new bank and
+index, `part-c-kubernetes` flashcards and cheat sheet), review, commit. Then the remaining Part C P0
+chapters per `CONTENT_PLAN.md` (C11 to C13 networking next). Docker Desktop must be running (start
 `C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
 
 ## Done
@@ -30,6 +32,7 @@ the limit (`OOMKilled`, exit 137, `memory.events`); in-place resize (`resize` su
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | C9 Requests, limits, QoS, throttling and OOM | Chapter, C9 part of `labs/05-kubernetes-internals` **tested** (7/7 on the rewritten script's first run; 5/5 on the first version's second run; one-node kind 1.37.0, kubelet config edited and restarted inside the node): CPU request to `cpu.weight` by two maps (kubelet's linear for pod and QoS slices, 500m → 20; runc's newer one for containers, 500m → 59), burstable slice 47 = all Burstable requests, `kubepods` at allocatable; limits to `cpu.max` and `memory.max`; `oom_score_adj` -997 / 996 / 1000; by default no `memory.high`/`min`/`low` (factor unset, reservation policy None), with factor 0.9 and `TieredReservation` `memory.high` per formula (BestEffort from the `kubepods` ceiling), `memory.min` for Guaranteed, `memory.low` for Burstable; 4-thread bursts under a 1-CPU limit 0.50 to 0.56 s vs 0.11 s at 23 to 24% average, over a third of periods throttled; a child's OOM killed the whole container (`memory.oom.group 1`, kernel log), `singleProcessOOMKill` killed only the child; in-place CPU resize in the same container, memory with restart, 64 CPUs refused 403. 1 bank entry + 5 in chapter, 24 flashcards. Reviewer findings (12) applied: `memory.min` and the factor's default had not been measured (now both states are), oom clamp 3..999 in code and the kill order is not strict by class, eviction ranking puts priority before overuse, the unexplained extra CPU time is labelled so, `nr_bursts` printed, the 403 attributed and Infeasible/Deferred defined, init containers and pod-level resources in QoS, effective request and pod overhead, Go GOMAXPROCS conditions, kept-cluster reruns, calibrated busy loop, polls instead of sleeps. The review's claim that `CustomCPUCFSQuotaPeriod` is alpha was wrong for 1.37 (measured GA) |
 | 3 | C8 Kubelet, pod lifecycle, probes, graceful shutdown | Chapter, new lab `labs/09-graceful-shutdown` **tested** (9/9 on the second and fourth runs; two-node kind 1.37.0, containers log with the node's uptime into a hostPath): `deletionTimestamp` = request + grace, preStop +0.2 s, SIGTERM after the hook, SIGKILL within 1 s of the deadline (137), endpoint ready=false serving=true terminating=true; a 15 s preStop with 5 s grace: SIGTERM at 5.2 s, `FailedPreStopHook`, gone at 7.7 to 8.3 s; shell and bare `sleep` as PID 1 ignored SIGTERM (full grace, 137), a trap exited in 0.7 s, and the control (`sleep` not PID 1) died with 143; slow liveness restarted a healthy container 4 times a minute, a startup probe prevented 4 restarts, readiness removed the endpoint without restart; the app waited for the sidecar's startup probe, the sidecar's preStop ran at once but its SIGTERM waited for the app; Job with a sidecar completed; static pod mirror in 0.4 s, deleting the mirror kept the container; Lease renewed every 10.2 to 10.3 s; kubelet stopped: Unknown after 46.5 to 52.5 s, taints, container kept running; ephemeral-storage eviction left the pod that exited 0 `Succeeded` with no reason and no `DisruptionTarget`; feature stages read from `kubernetes_feature_enabled`. 1 bank entry + 1 scenario (TS-07) + 5 in chapter, 34 flashcards. Reviewer findings (15) applied: two checks could fail on correct runs (1 s timestamp resolution, two Lease renewals in one window), the 2 s minimum is per container, exact PID 1 rule (SIGKILL from an ancestor) and a control pod, Node as PID 1, eviction ranking order, the Succeeded-phase mechanism, sidecar preStop runs at once, force delete does not shorten the node's grace, StatefulSet replacements and zone eviction limits, `serving` semantics, static pod limits, `imagefs.inodesFree`, STOPSIGNAL, bounded waits |
 | 3 | C7 Controllers and the reconcile loop | Chapter, C7 part of `labs/05-kubernetes-internals` **tested** (9/9 on the third and fourth runs; one-node kind 1.37.0, plus a 150-line standard-library Python controller `c7-mirror.py` in `python:3.13-alpine`): Deployment → ReplicaSet → pods with events per controller and no managedFields entry for the scheduler's binding; a deleted pod replaced in 2.5 s; with the controller manager stopped, 3 → 6 → 2 and a deleted pod did nothing (`generation 3, observedGeneration 1`), and after restart only "from 3 to 2"; the new process waited 15.5 to 16.9 s for the Lease (observedTime rule); orphan, adoption by selector, foreground (`foregroundDeletion`, 10.5 to 11.2 s), background, a dangling owner uid collected in 0.2 s, a Job deleted through the API orphaned its pod with a warning; a finalizer kept a "deleted" ConfigMap and a namespace `Terminating` (`NamespaceFinalizersRemaining`); the tiny controller merged 20 events into one changing reconcile, caught up after downtime by listing, and repaired drift on resync. 2 bank entries + 5 in chapter, 33 flashcards. Reviewer findings (13) applied: a cross-namespace owner counts as absent and the dependent is deleted (I had it backwards), the burst explanation contradicted the worker's pop-then-sleep order, leader election does not fence creates and deletes, standby versus fresh-candidate failover timing with jittered polling, re-watch versus relist, Job and ReplicationController Orphan defaults (then measured), deleted CRDs hang behind their resources, adoption is by selector, controller bugs (finalizer removed after a failed delete, unchecked writes, threads that could die), lab gaps (missing `out/`, unmeasured "terminating", unasserted queue depths), cache sync, tombstones and `/status` added |
 | 3 | C6 Scheduler | Chapter, C6 part of `labs/05-kubernetes-internals` **tested** (8/8, three runs; four-node kind 1.37.0, three zones, 2 CPUs allocatable per node via `systemReserved`): FailedScheduling "1 untolerated taint, 3 Insufficient cpu" and `scheduler_unschedulable_pods` by plugin; required affinity with no match Pending, preferred runs anyway; NoExecute eviction at once and after `tolerationSeconds: 10`; strict zone spread with a tainted zone (taints ignored by default) 1/1/0 + 4 Pending, `nodeTaintsPolicy: Honor` 3/3/0, no rebalance after the zone returned, a plain rollout left the new ReplicaSet 0/3/3, with `matchLabelKeys` 2/2/2; required anti-affinity left a 4th replica Pending; preemption evicted one pod despite a PDB allowing 0, `preemptionPolicy: Never` waited. 2 bank entries + 5 in chapter, 31 flashcards. Reviewer findings (15) applied: autoscalers scale up for any pod a new node would fit (not only resource reasons), the matchLabelKeys claim needed a control rollout (added), PreBind binds PVCs rather than attaching, ResourceQuota fails at admission, PreEnqueue/QueueSort/WaitOnPermit and QueueingHints, percentageOfNodesToScore limits filtering, effective request maths and scoring strategies, node failure timing 50 s + 300 s and zone rate limits, out-of-service taint for StatefulSets, full preemption tie-break order, gang scheduling status in 1.37 |
@@ -56,11 +59,11 @@ the limit (`OOMKilled`, exit 137, `memory.events`); in-place resize (`resize` su
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 36 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C8, F8) | about 165 |
-| Interview entries (full format) | 250 | 600+ |
+| Chapters written | 37 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C9, F8) | about 165 |
+| Interview entries (full format) | 256 | 600+ |
 | Troubleshooting scenarios | 7 | 40 |
-| Flashcards | 671 | about 1,500 |
-| Labs tested | 7 lab folders (Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, graceful shutdown C8, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 695 | about 1,500 |
+| Labs tested | 7 lab folders (Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7 and C9, graceful shutdown C8, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
@@ -72,6 +75,10 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 - Measure before asserting. Real runs overturned three handbook claims so far (SYN retry timing, what
   a full accept queue drops, Kyverno's behaviour when stopped).
 - Check that a passing test is passing for the right reason: the first A11 run had three false passes.
+- A default you did not read from the running system is a guess: upstream said the throttling factor
+  defaults to 0.9, the 1.37 kubelet's `/configz` showed it unset. Print the configuration in the lab, and
+  measure both states (before and after) when a setting changes behaviour. A reviewer can be wrong too:
+  check its version-specific claims against the cluster (`kubernetes_feature_enabled`).
 - Timestamps with one-second resolution cannot prove "exactly": compare within a second, and say so.
   A fixed sleep between two reads of a periodic value can straddle two periods; wait for observed changes.
 - Every surprising measurement needs a control that rules out the boring explanation (C8: the same

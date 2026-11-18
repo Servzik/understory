@@ -1,0 +1,9 @@
+# One-node kind cluster for the C9 lab: requests, limits, QoS, throttling, OOM and in-place resize.
+# The kubelet starts with kind's default configuration; the lab adds settings to the kubelet's config
+# file inside the node and restarts the kubelet (memoryThrottlingFactor, then singleProcessOOMKill).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c9
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
