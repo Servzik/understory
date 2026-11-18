@@ -1,0 +1,17 @@
+# One-node kind cluster for the C11 lab's IPAM exhaustion test: the controller manager gives each node
+# a /28 pod range (16 addresses) instead of the default /24.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c11-ipam
+networking:
+  podSubnet: 10.250.0.0/24
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        controllerManager:
+          extraArgs:
+            - name: node-cidr-mask-size
+              value: "28"

@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C10.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C11.
 
 ## C1 Container images
 
@@ -181,4 +181,21 @@ does not fix a stuck pod. PDBs limit evictions (drains), not rollouts.
 
 ```text
 rollout status|history|undo|pause|resume   get sts -o jsonpath='{.status.updateRevision}'   drain --ignore-daemonsets
+```
+
+## C11 Cluster networking
+
+**The 60-second version.** The model: a pod IP per pod, pod-to-pod without NAT. The runtime runs the CNI
+plugin on sandbox creation (env + JSON in, JSON out): interface, IPAM address, routes. Native routing
+keeps the full MTU; overlays encapsulate (VXLAN UDP 8472, 50 bytes). Per-node ranges run out silently.
+
+| | |
+|---|---|
+| kindnet (measured) | `ptp` + `host-local` + `portmap`; node /32 route per pod; route per other node's podCIDR |
+| MTU (measured) | native 1500 (DF 1472 ok); VXLAN 1450 (DF 1422 ok) |
+| No CNI (measured) | nodes NotReady: "cni plugin not initialized" |
+| IPAM (measured) | /28: 13 leases; 10 of 20 pods ContainerCreating, "no IP addresses available in range set" |
+
+```text
+cat /etc/cni/net.d/*   ip route; ip -d link   ping -M do -s 1472 IP   tcpdump -ni eth0 udp port 8472
 ```

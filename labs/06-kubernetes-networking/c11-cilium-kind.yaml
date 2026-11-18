@@ -1,0 +1,14 @@
+# Three-node kind cluster for the C11 lab's overlay comparison: no default CNI; the script installs
+# Cilium in VXLAN tunnel mode.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c11-cilium
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0

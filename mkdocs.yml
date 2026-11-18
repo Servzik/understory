@@ -114,6 +114,7 @@ nav:
       - C8 Kubelet and pod lifecycle: 03-kubernetes/08-kubelet.md
       - C9 Requests, limits, QoS and OOM: 03-kubernetes/09-resources.md
       - C10 Workloads and rollouts: 03-kubernetes/10-workloads.md
+      - C11 Cluster networking and CNI: 03-kubernetes/11-cluster-networking.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -143,6 +144,7 @@ nav:
       - Containers: interview-bank/containers.md
       - Kubernetes internals: interview-bank/kubernetes-internals.md
       - Kubernetes workloads: interview-bank/kubernetes-workloads.md
+      - Kubernetes networking: interview-bank/kubernetes-networking.md
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md
@@ -156,4 +158,5 @@ nav:
       - Containers: labs/containers.md
       - Kubernetes internals: labs/kubernetes-internals.md
       - Graceful shutdown: labs/graceful-shutdown.md
+      - Kubernetes networking: labs/kubernetes-networking.md
   - Glossary: glossary.md
