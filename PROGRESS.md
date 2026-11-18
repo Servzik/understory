@@ -1,16 +1,17 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4, C5 done). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4, C5, C6 done). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** C6 (scheduler). Read the C6 entry in `CONTENT_PLAN.md` first. Likely plan: add a
-C6 part to `labs/05-kubernetes-internals` on a multi-node kind cluster (requests versus allocatable and a
-Pending pod with its FailedScheduling message, node affinity and taints/tolerations, topology spread
-constraints, pod priority and preemption, the scheduler's own metrics), write
-`docs/03-kubernetes/06-scheduler.md`, wire (nav, Part C index, lab README, `docs/labs/kubernetes-internals.md`,
-LABS.md, `kubernetes-internals.md` bank and index, `part-c-kubernetes` flashcards and cheat sheet), review,
-commit. Then C7 to C10 in order. Docker Desktop must be running (start
-`C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
+**Next exact step:** C7 (controllers and the reconcile loop). Read the C7 entry in `CONTENT_PLAN.md`
+first. Likely plan: add a C7 part to `labs/05-kubernetes-internals` on kind (owner references and
+garbage collection with foreground/background/orphan deletion, finalizers that block deletion, a
+ReplicaSet reconciling a deleted pod, level-triggered behaviour after stopping and restarting the
+controller manager, leader election Leases, a tiny shell or Python controller doing list-watch and
+reconcile), write `docs/03-kubernetes/07-controllers.md`, wire (nav, Part C index, lab README,
+`docs/labs/kubernetes-internals.md`, LABS.md, `kubernetes-internals.md` bank and index,
+`part-c-kubernetes` flashcards and cheat sheet), review, commit. Then C8 to C10 in order. Docker Desktop
+must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
 
 ## Done
 
@@ -25,6 +26,7 @@ commit. Then C7 to C10 in order. Docker Desktop must be running (start
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | C6 Scheduler | Chapter, C6 part of `labs/05-kubernetes-internals` **tested** (8/8, three runs; four-node kind 1.37.0, three zones, 2 CPUs allocatable per node via `systemReserved`): FailedScheduling "1 untolerated taint, 3 Insufficient cpu" and `scheduler_unschedulable_pods` by plugin; required affinity with no match Pending, preferred runs anyway; NoExecute eviction at once and after `tolerationSeconds: 10`; strict zone spread with a tainted zone (taints ignored by default) 1/1/0 + 4 Pending, `nodeTaintsPolicy: Honor` 3/3/0, no rebalance after the zone returned, a plain rollout left the new ReplicaSet 0/3/3, with `matchLabelKeys` 2/2/2; required anti-affinity left a 4th replica Pending; preemption evicted one pod despite a PDB allowing 0, `preemptionPolicy: Never` waited. 2 bank entries + 5 in chapter, 31 flashcards. Reviewer findings (15) applied: autoscalers scale up for any pod a new node would fit (not only resource reasons), the matchLabelKeys claim needed a control rollout (added), PreBind binds PVCs rather than attaching, ResourceQuota fails at admission, PreEnqueue/QueueSort/WaitOnPermit and QueueingHints, percentageOfNodesToScore limits filtering, effective request maths and scoring strategies, node failure timing 50 s + 300 s and zone rate limits, out-of-service taint for StatefulSets, full preemption tie-break order, gang scheduling status in 1.37 |
 | 3 | C5 etcd: Raft, MVCC, compaction, backup | Chapter, C5 part of `labs/05-kubernetes-internals` **tested** (9/9, three runs; three-member etcd 3.6.16 in containers, an 8 MiB-quota member, a kind cluster with etcd 3.7.0): new leader about 1.1 s after a leader kill (1,047 to 1,563 ms over runs); with 1 of 3 members writes and linearizable reads timed out and the survivor had no leader; old revisions readable until compaction; file stayed 5.4 MB after delete and compaction, "in use" fell only after the next write, defrag shrank one member at a time; NOSPACE alarm after 782 puts, writes back only after compact, defrag and disarm; restore gave a new cluster ID at an older revision; a Secret in plain text under `/registry`. 3 bank entries + 5 in chapter, 28 flashcards. Reviewer findings (11) applied: history was gone after compaction (only the file stayed), the quota counts file size, CheckQuorum explains "no leader" and why the timed-out write could not commit, snapshots also hold cluster credentials (bootstrap and legacy SA tokens), `--bump-revision` needs `--mark-compacted`, five members recommended for production, request size limit, Event leases, etcd 3.6/3.7 flag changes, tighter restore and protobuf assertions |
 | 3 | C4 API server: request path, admission, watch | Chapter, new lab `labs/05-kubernetes-internals` **tested** (8/8, three runs; one-node kind 1.37.0 with an audit log): no token 403 as `system:anonymous`, bad token 401, SA 403 then 200 after a RoleBinding; a MutatingAdmissionPolicy's label let an object pass a ValidatingAdmissionPolicy, a bad name failed object validation first, policy denial logged 422 Invalid; watch ADDED/MODIFIED/DELETED after a list RV, streaming list ending in a bookmark; 410 Expired after an API server restart; 409 on a stale RV; SSA conflict and forced ownership; APF level of 3 seats rejected 292 of 300 parallel lists from one ServiceAccount, 0 for another. New `kubernetes-internals.md` bank (4) + 5 in chapter, 34 flashcards. Reviewer findings (13) applied: resourceVersions comparable since 1.35 (KEP-5504), admission changes not in managedFields, all v1 webhooks run on dry runs, validating webhooks parallel and mutating serial, decode errors are 400, the HPA `replicas` handover trap, 410 is an ERROR event in a 200 stream, bookmarks have no guaranteed interval, `failed-open` annotations, aggregation/timeouts/`system:masters` added, tighter APF assertion |
 | 3 | C2 Runtimes: runc, containerd, CRI, rootless | Chapter, C2 part of `labs/04-containers` **tested** (8/8, three full runs; one-node kind 1.37.0 with containerd 2.3.4 and runc 1.4.3, Debian runc 1.1.15 by hand): Docker container's parent is the shim (namespace `moby`, reparented to PID 1), no runc process, bundle in the shim's cwd; `runc create` leaves `runc init` waiting, `start` execs in the same PID; rootless `uid_map 0 1000 1`, root-owned file 65534 and not writable; pause + 2 containers under one shim sharing net/ipc/uts; containerd restart left container PIDs unchanged; killing pause rebuilt the sandbox in about 3 s with a new IP; `hostUsers: false` mapped root to a high UID (GA, empty feature stage); missing RuntimeClass handler fails at sandbox creation. 3 bank entries + 5 in chapter, 27 flashcards. Reviewer findings (15) applied: a kernel exploit from a rootless container still gives host root, Kata plugs in as its own shim, why create/start are split (exec.fifo, CNI runs before runc), pause has `oom_score_adj` -998, 3 s is the whole rebuild not PLEG, November 2025 runc CVEs, user-namespace requirements (Linux 6.3, containerd 2.0, CRI-O 1.25, `idsPerPod`), cgroup driver mismatch, tighter lab assertions. My draft's `stage="BETA"` line was a guess the rerun disproved: never write expected output before the run |
@@ -48,11 +50,11 @@ commit. Then C7 to C10 in order. Docker Desktop must be running (start
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 33 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4, C5, F8) | about 165 |
-| Interview entries (full format) | 230 | 600+ |
+| Chapters written | 34 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C6, F8) | about 165 |
+| Interview entries (full format) | 237 | 600+ |
 | Troubleshooting scenarios | 6 | 40 |
-| Flashcards | 573 | about 1,500 |
-| Labs tested | 6 lab folders (Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 and C5, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 604 | about 1,500 |
+| Labs tested | 6 lab folders (Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C6, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
@@ -64,6 +66,8 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 - Measure before asserting. Real runs overturned three handbook claims so far (SYN retry timing, what
   a full accept queue drops, Kyverno's behaviour when stopped).
 - Check that a passing test is passing for the right reason: the first A11 run had three false passes.
+- A before-and-after claim needs a control: the C6 draft credited `matchLabelKeys` with a result that a
+  plain rollout might also have produced; the control run showed it did not (0/3/3 against 2/2/2).
 - When a measurement surprises you (C5's "in use" not dropping after compaction), add a probe that
   tests the explanation instead of describing the surprise: one extra write settled it.
 - Never type an output block before the run that produces it: the C2 draft's guessed feature stage was

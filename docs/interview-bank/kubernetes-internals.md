@@ -242,3 +242,74 @@ values in etcd and in snapshots are encrypted with a key held outside the cluste
 **Chapter:** [C5](../03-kubernetes/05-etcd.md#what-kubernetes-keeps-in-etcd).
 
 </details>
+
+---
+
+### KI-08 Six replicas with a zone topology spread constraint: two run and four stay Pending, although every node has room. Why?
+
+`Platform, SRE · senior · scheduler, topology spread`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** How skew is computed, and which nodes count.
+
+**Strong spoken answer.** With `whenUnsatisfiable: DoNotSchedule`, a pod may only go where the skew
+between the fullest and emptiest domain stays within `maxSkew`. The emptiest domain counts even if no pod
+can be placed there: with the default `nodeTaintsPolicy: Ignore`, a zone whose only nodes are tainted is
+still a domain with zero pods. So with `maxSkew: 1` and one zone unusable, each of the other zones can
+take only one pod, and the rest are Pending with "didn't match pod topology spread constraints". In a
+lab with zone-c tainted `NoSchedule`, a strict constraint ran 1/1/0 with four Pending; the same
+constraint with `nodeTaintsPolicy: Honor` ran 3/3/0. The same happens with zones that have no capacity,
+or with node affinity excluding a zone (`nodeAffinityPolicy` defaults to `Honor`, so that case is
+already handled). Fixes: `nodeTaintsPolicy: Honor`, `ScheduleAnyway` where balance is a preference, or
+capacity in every zone.
+
+**Follow-up chain.**
+
+1. *When the zone comes back, what happens?* The Pending pods schedule there; running pods do not move.
+2. *What is `minDomains` for?* Requiring a minimum number of domains, so pods wait for new zones instead
+   of piling into existing ones.
+
+**Weak answer and red flags.** "The scheduler is broken; restart it."
+
+**Chapter:** [C6](../03-kubernetes/06-scheduler.md#topology-spread-constraints).
+
+</details>
+
+---
+
+### KI-09 A node dies. How long until its pods run elsewhere, and what decides that?
+
+`SRE · senior · node lifecycle, taints`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The chain from heartbeat loss to rescheduling.
+
+**Strong spoken answer.** The kubelet stops renewing its node Lease; after the node monitor grace period
+(50 s by default) the node lifecycle controller marks the node unknown and adds the
+`node.kubernetes.io/unreachable` taint with effect `NoExecute`. Pods are evicted by the taint eviction
+controller when their toleration for that taint expires, and the `DefaultTolerationSeconds` admission
+plugin gives pods that do not set one a 300-second toleration, so by default pods are deleted about six
+minutes after the node stopped. If many nodes in a zone fail together, evictions are rate-limited or
+stopped (`--unhealthy-zone-threshold`), so a partition does not empty a zone. Their controllers (Deployments, StatefulSets)
+then create replacements, which the scheduler places on healthy nodes. In a lab, a `NoExecute` taint
+evicted a pod without a toleration at once and a pod with `tolerationSeconds: 10` after 10 seconds.
+StatefulSet pods are a special case: the evicted pod stays Terminating on the unreachable node, and its
+replacement is not created until it is really gone, because two pods with the same identity must not
+run at once. The ways out are the `node.kubernetes.io/out-of-service` taint (non-graceful node
+shutdown), which makes the pods be force-deleted and their volumes detached; deleting the Node object;
+or force-deleting the pod once the node is known to be down. ReadWriteOnce volumes can also hold up
+replacements until they are detached.
+
+**Follow-up chain.**
+
+1. *How do you make stateless pods move faster?* Shorter `tolerationSeconds` for the unreachable and
+   not-ready taints. *And DaemonSet pods?* They tolerate these taints forever.
+2. *Why not evict immediately?* Short network blips would cause mass rescheduling.
+
+**Weak answer and red flags.** "The scheduler moves the pods when the node dies."
+
+**Chapter:** [C6](../03-kubernetes/06-scheduler.md#taints-and-tolerations).
+
+</details>

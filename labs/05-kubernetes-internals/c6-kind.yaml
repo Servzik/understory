@@ -1,0 +1,24 @@
+# Four-node kind cluster for the C6 scheduler lab: one control plane and three workers, one per
+# zone. kind nodes see the whole Docker VM (here 32 CPUs), so the kubelet patch reserves most of it:
+# each node advertises 2 CPUs and about 1.5 GiB as allocatable, which makes requests matter.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c6
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    systemReserved:
+      cpu: "30"
+      memory: "14Gi"
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
+    labels: {topology.kubernetes.io/zone: zone-a}
+  - role: worker
+    image: kindest/node:v1.37.0
+    labels: {topology.kubernetes.io/zone: zone-b}
+  - role: worker
+    image: kindest/node:v1.37.0
+    labels: {topology.kubernetes.io/zone: zone-c}

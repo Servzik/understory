@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4, C5.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4, C5, C6.
 
 ## C1 Container images
 
@@ -84,4 +84,23 @@ per member. Quota hit: NOSPACE, then compact, defrag, disarm. Restore makes a ne
 
 ```text
 etcdctl endpoint status -w table --cluster   get --rev=N   compact REV   defrag   alarm list|disarm   snapshot save
+```
+
+## C6 Scheduler
+
+**The 60-second version.** Filter (requests against allocatable, taints, required affinity, strict
+spread), score (preferences), reserve, bind. Nothing fits: preemption, else Pending with a reason per
+node. Only requests count; running pods never move.
+
+| | |
+|---|---|
+| Pending (measured) | "1 untolerated taint, 3 Insufficient cpu"; `scheduler_unschedulable_pods{plugin}` |
+| Affinity (measured) | required + no match: Pending; preferred: runs anyway |
+| NoExecute (measured) | evicted at once; `tolerationSeconds: 10`: 10 s; node failure 50 s + 300 s |
+| Spread (measured) | tainted zone, default policy: 1/1/0 + 4 Pending; Honor: 3/3/0; no rebalance; plain rollout 0/3/3, `matchLabelKeys` 2/2/2 |
+| Anti-affinity (measured) | one per node: 4th replica Pending |
+| Preemption (measured) | 1 victim despite PDB 0; `preemptionPolicy: Never` waits |
+
+```text
+kubectl describe pod (FailedScheduling)   describe node (Allocated resources)   get events --field-selector reason=Preempted
 ```

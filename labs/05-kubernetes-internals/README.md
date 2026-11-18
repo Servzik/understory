@@ -4,17 +4,19 @@
 (kind with `kindest/node:v1.37.0` on Docker Desktop 29.9.3; curl and kubectl on the host, curl and jq
 inside the node). Part C5 (`run-c5.sh`, 9 checks) ran end to end on 2026-11-18 with every check
 passing (etcd 3.6.16 from `quay.io/coreos/etcd`, a Debian client image with the same release's
-etcdctl and etcdutl, and a kind cluster whose etcd is 3.7.0). Later chapters add their own parts.
-**Time:** about 3 minutes (C4) and 4 minutes (C5) to run, 40 minutes each to read and try the
-break-it exercises.
-**Teaches:** C4, C5.
+etcdctl and etcdutl, and a kind cluster whose etcd is 3.7.0). Part C6 (`run-c6.sh`, 8 checks) passed
+on its first run on 2026-11-18 (a four-node kind cluster) and again after review fixes that added a
+plain-rollout comparison and tighter assertions. Later chapters add their own parts.
+**Time:** about 3 (C4), 4 (C5) and 5 (C6) minutes to run, 40 minutes each to read and try the break-it
+exercises.
+**Teaches:** C4, C5, C6.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`. Both delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`. All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -77,10 +79,34 @@ only" instead of etcd1's row; it now matches `etcd1:2379`.
 Break it further: a four-member cluster with two down; defragment the leader under write load; restore
 into three members.
 
+## Part C6: the scheduler
+
+```bash
+bash labs/05-kubernetes-internals/run-c6.sh
+```
+
+`c6-kind.yaml` creates one control plane and three workers labelled `zone-a`, `zone-b` and `zone-c`, with
+`systemReserved: cpu: 30` so each node offers 2 of its 32 CPUs (about 1.5 GiB of memory). The script
+reads the scheduler's metrics on port 10259 with a ServiceAccount bound to `system:monitoring`. Results:
+
+| Section | Measured |
+|---|---|
+| 1. Allocatable | 32 CPUs capacity, 2 allocatable per node; 100m already requested by kindnet |
+| 2. Pending | 2500m pod: `0/4 nodes are available: 1 node(s) had untolerated taint(s), 3 Insufficient cpu`; `scheduler_unschedulable_pods` by plugin NodeResourcesFit and TaintToleration |
+| 3. Node affinity | required zone-d: Pending, `didn't match Pod's node affinity/selector`; preferred zone-d: Running; preferred zone-b: on zone-b |
+| 4. NoExecute | no toleration evicted 0 s after the taint, `tolerationSeconds: 10` after 10 s (1 s and 11 s in the first run), unlimited toleration stayed |
+| 5. Topology spread | zone-c tainted: strict 1/1/0 with 4 Pending, `nodeTaintsPolicy: Honor` 3/3/0, `ScheduleAnyway` 3/3/0; after untaint: strict 2/2/2, the others still 3/3/0; a plain rollout restart: honor 0/3/3, soft 3/0/3; a second rollout with `matchLabelKeys`: 2/2/2 |
+| 6. Anti-affinity | required per hostname, 4 replicas: 1/1/1 and 1 Pending |
+| 7. Preemption | priority-1000 pod preempted 1 of 3 priority-100 pods although their PDB allowed 0 disruptions; a priority-1000 pod with `preemptionPolicy: Never` stayed Pending |
+| 8. Metrics | 59 scheduled and 17 unschedulable attempts, cumulative since the scheduler started |
+
+Break it further: `minDomains: 3`; hostname spread with 7 replicas; a second high-priority pod; batch
+pods without requests.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4` or `--name c5`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5` or `c6`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -90,3 +116,5 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - How APF decides which requests to reject, and why one client's 429s do not affect another's.
 - What etcd does when it loses its leader and when it loses quorum.
 - Why etcd's database stays large after deletes, and the recovery from a space-quota alarm.
+- Why a pod is Pending, from its FailedScheduling message, and why spread constraints never rebalance.
+- How preemption chooses victims, and why a PodDisruptionBudget did not stop it.
