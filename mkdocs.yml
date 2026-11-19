@@ -118,6 +118,7 @@ nav:
       - C12 Services, kube-proxy and eBPF: 03-kubernetes/12-services.md
       - C13 Cluster DNS and CoreDNS: 03-kubernetes/13-dns.md
       - C14 Ingress and Gateway API: 03-kubernetes/14-ingress-gateway.md
+      - C18 Storage, CSI and snapshots: 03-kubernetes/18-storage.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -148,6 +149,7 @@ nav:
       - Kubernetes internals: interview-bank/kubernetes-internals.md
       - Kubernetes workloads: interview-bank/kubernetes-workloads.md
       - Kubernetes networking: interview-bank/kubernetes-networking.md
+      - Kubernetes storage: interview-bank/kubernetes-storage.md
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md

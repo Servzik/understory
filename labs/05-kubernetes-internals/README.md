@@ -9,17 +9,19 @@ on its first run on 2026-11-18 (a four-node kind cluster) and again after review
 plain-rollout comparison and tighter assertions. Part C7 (`run-c7.sh`, 9 checks) passed every check
 on its third run on 2026-11-18, after fixes to the script's own checks, and again on a fourth run after review fixes (one-node kind cluster, a controller in `python:3.13-alpine`). Part C9 (`run-c9.sh`, 7 checks)
 passed every check on 2026-11-18 (second run of the first version; first run of the version rewritten
-after review). Later chapters add their own parts.
-**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7) and 4 (C9) minutes to run, 40 minutes each to read and try the break-it
+after review). Part C18 (`run-c18.sh`, 8 checks) passed 8/8 on its third run on 2026-11-19, after fixes
+to the script, and on its fourth and fifth runs after review fixes (a three-node kind cluster with the CSI hostpath driver and the snapshot controller).
+Later chapters add their own parts.
+**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9) and 8 (C18) minutes to run, 40 minutes each to read and try the break-it
 exercises.
-**Teaches:** C4, C5, C6, C7, C9.
+**Teaches:** C4, C5, C6, C7, C9, C18.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once. All delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container. All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -169,10 +171,42 @@ before and after the MemoryQoS settings.
 Break it further: a 4-CPU limit; memory request equal to limit with CPU unequal; 200 MB in the burstable
 pod; resizing a Guaranteed pod out of its class.
 
+## Part C18: storage
+
+```bash
+bash labs/05-kubernetes-internals/run-c18.sh
+```
+
+Files: `c18-kind.yaml` (control plane and two workers labelled `zone-a` and `zone-b`). The script applies
+the hostpath driver's manifests from the cloned repository with `kubectl` (it does not run the project's
+deploy script) and pins the single-node driver to one worker. Results (runs 3 to 5, each 8/8; earlier runs used earlier versions of the script):
+
+| Section | Measured |
+|---|---|
+| 0. Setup | local-path (default, WaitForFirstConsumer, Delete, no expansion); csi-hostpath-sc (Immediate, expansion); CSIDriver `attachRequired true`, `fsGroupPolicy File`; driver only in one node's CSINode |
+| 1. Binding | claim Pending `WaitForFirstConsumer` until a pod; PV pinned to that pod's node; pod on the other node Pending on PV node affinity; two pods on one node shared RWO |
+| 2. Modes and sizes | RWX on local-path `ProvisioningFailed`; 50 MiB in a 10Mi claim; RWOP second pod Pending; resize `Forbidden` without `allowVolumeExpansion` |
+| 3. CSI path | Immediate claim bound with no pod; VolumeAttachment only with a pod; mount from `/var/lib/kubelet/pods/.../kubernetes.io~csi/.../mount`; kubelet volume stats for the CSI claim, none for the `hostPath` one; online resize: PV at once, claim 62 to 75 s later, no restart |
+| 4. Snapshots | ready within 1 s (runs 4 and 5); restore = data at snapshot; clone = later data; smaller restore fails |
+| 5. Reclaim | Delete: PV and directory gone in 2 to 3 s; Retain: Released, data kept, `FailedBinding` until `claimRef` removed |
+| 6. Driver down | provisioning waits; attach timeout at 120 to 121 s; unmount "not found in the list of registered CSI drivers"; running pod kept its volume; recovery 9 to 17 s after the driver returned |
+| 7. Node down | `Ready=Unknown` after 45 to 47 s; replacement `db-0` Pending on PV node affinity; back with data when the node returned |
+
+Lessons kept in the script: the repository's `deploy/kubernetes-latest` is a symlink, which a Windows
+checkout turns into a file holding the target name, so the script follows it; the hostpath driver keeps
+volumes on its own node, so it must be pinned (in one unpinned run the pod on the old volume and the
+deleted pod had not recovered after 300 s); the snapshot timer must stop when the snapshot is ready (an
+earlier version timed the restores too); wait for a volume to detach before stopping the driver, or its
+VolumeAttachment stays attached and the test takes another path.
+
+Break it further: a claim on the driver's class from a pod on the other worker; deleting a claim in
+use; `fsGroup` with many files; deleting the snapshot of a restored claim; a two-replica StatefulSet with
+anti-affinity.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4`, `c5`, `c6`, `c7` or `c9`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9` or `c18`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -187,3 +221,4 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - How each request and limit becomes a cgroup file, and why a container is throttled at a low average.
 - Why a controller that missed events still converges, and how a Deployment becomes pods.
 - What each deletion propagation policy does, and why finalizers leave objects and namespaces stuck.
+- How a claim becomes a mounted volume, and why a pod with a volume is Pending or stuck in ContainerCreating.

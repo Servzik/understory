@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18.
 
 ## C1 Container images
 
@@ -252,4 +252,24 @@ retired in March 2026; migrating changes matching behaviour.
 
 ```text
 kubectl get gateway,httproute -A   kubectl explain httproute.spec.rules.matches   ingress2gateway print --providers=ingress-nginx --all-namespaces
+```
+
+## C18 Storage
+
+**The 60-second version.** PVC → StorageClass → provisioner (CSI CreateVolume) → PV with node or zone
+affinity → bind → VolumeAttachment (attach) → kubelet stage and publish (mount). WaitForFirstConsumer for
+zonal and local storage. RWO = one node, RWOP = one pod. Volumes pin pods: zone resilience comes from
+replicas, not rescheduling.
+
+| | |
+|---|---|
+| Pending claim (measured) | `WaitForFirstConsumer` (normal); `ExternalProvisioning` waiting (driver down); `ProvisioningFailed` (unsupported mode, restore too small) |
+| Pending pod (measured) | "didn't match PersistentVolume's node affinity"; RWOP "already in-use" |
+| ContainerCreating (measured) | attach timeout after 120 to 121 s with the attacher down; unmount "not found in the list of registered CSI drivers"; running pod kept its volume |
+| Expansion (measured) | needs `allowVolumeExpansion`; online: PV at once, claim 62 to 75 s (three runs) later, no restart |
+| Snapshots (measured) | restore = data at snapshot; clone = data at clone; ready within 1 s (two runs, 1 s polling) |
+| Reclaim (measured) | Delete: gone in 2 to 3 s; Retain: Released, rebind needs `claimRef` removed |
+
+```text
+kubectl describe pvc NAME   kubectl get volumeattachment   kubectl get csinode NODE -o yaml   kubectl get volumesnapshot,volumesnapshotcontent
 ```

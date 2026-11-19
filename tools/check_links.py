@@ -18,7 +18,8 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".venv", "site", ".git", ".bin", "node_modules", "research"}
+# "out" holds gitignored lab scratch output, including repositories the labs clone.
+SKIP_DIRS = {".venv", "site", ".git", ".bin", "node_modules", "research", "out"}
 
 LINK_RE = re.compile(r"(?<!!)\[(?:[^\]\\]|\\.)*?\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 IMAGE_RE = re.compile(r"!\[(?:[^\]\\]|\\.)*?\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
