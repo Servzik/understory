@@ -1,6 +1,6 @@
 # Part C: Containers and Kubernetes
 
-Chapters C1, C2 and C4 to C13 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters C1, C2 and C4 to C14 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -19,7 +19,7 @@ are in `PROGRESS.md`.
 | C11 | [Cluster networking and CNI models](11-cluster-networking.md) | P0 | written |
 | C12 | [Services, kube-proxy and eBPF dataplanes](12-services.md) | P0 | written |
 | C13 | [Cluster DNS and CoreDNS](13-dns.md) | P0 | written |
-| C14 | Ingress and Gateway API | P0 | planned |
+| C14 | [Ingress and Gateway API](14-ingress-gateway.md) | P0 | written |
 | C15 | NetworkPolicy | P1 | planned |
 | C16 | Service mesh: Istio (sidecar and ambient), Linkerd | P1 | planned |
 | C17 | Multi-cluster networking | P2 | planned |

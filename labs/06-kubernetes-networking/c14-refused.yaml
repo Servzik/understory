@@ -1,0 +1,36 @@
+# C14 routes the Gateway should refuse or only half-accept.
+# A route from a namespace the listener does not admit (namespace other has no gateway-access label).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: outsider, namespace: other}
+spec:
+  parentRefs: [{name: shared, namespace: infra}]
+  hostnames: [outsider.example.com]
+  rules: [{backendRefs: [{name: legacy, port: 8080}]}]
+---
+# A hostname outside the listener's *.example.com.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: wronghost, namespace: app}
+spec:
+  parentRefs: [{name: shared, namespace: infra}]
+  hostnames: [app.example.org]
+  rules: [{backendRefs: [{name: v1, port: 8080}]}]
+---
+# A backend in another namespace, with no ReferenceGrant yet.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: crossns, namespace: app}
+spec:
+  parentRefs: [{name: shared, namespace: infra}]
+  hostnames: [legacy.example.com]
+  rules: [{backendRefs: [{name: legacy, namespace: other, port: 8080}]}]
+---
+# A backend Service that does not exist.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: missing, namespace: app}
+spec:
+  parentRefs: [{name: shared, namespace: infra}]
+  hostnames: [missing.example.com]
+  rules: [{backendRefs: [{name: nosuch, port: 8080}]}]

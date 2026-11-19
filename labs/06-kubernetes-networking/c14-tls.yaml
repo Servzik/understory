@@ -1,0 +1,18 @@
+# C14 section 6: an HTTPS route on the Gateway's https listener (added by the script, certificate from a
+# Secret in namespace app), and a route on the http listener that redirects the same host to HTTPS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: secure, namespace: app}
+spec:
+  parentRefs: [{name: shared, namespace: infra, sectionName: https}]
+  hostnames: [secure.example.com]
+  rules: [{backendRefs: [{name: v1, port: 8080}]}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: secure-redirect, namespace: app}
+spec:
+  parentRefs: [{name: shared, namespace: infra, sectionName: http}]
+  hostnames: [secure.example.com]
+  rules:
+    - filters: [{type: RequestRedirect, requestRedirect: {scheme: https, statusCode: 301}}]

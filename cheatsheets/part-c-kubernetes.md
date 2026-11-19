@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C13.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14.
 
 ## C1 Container images
 
@@ -234,4 +234,22 @@ forwards the rest. No CoreDNS endpoints: instant failure. NodeLocal DNSCache ans
 
 ```text
 cat /etc/resolv.conf   getent ahosts NAME   dig SRV _port._tcp.svc.ns.svc.cluster.local   kubectl -n kube-system logs -l k8s-app=kube-dns --tail=-1
+```
+
+## C14 Ingress and Gateway API
+
+**The 60-second version.** Ingress: host, path, TLS, the rest in controller annotations. Gateway API:
+GatewayClass (provider) → Gateway (platform: listeners, certificates, `allowedRoutes`) ← HTTPRoute (app
+teams: `parentRefs`) → Service; ReferenceGrant in the target namespace. Status says why. ingress-nginx
+retired in March 2026; migrating changes matching behaviour.
+
+| | |
+|---|---|
+| Status (measured) | Gateway `Programmed=False AddressNotAssigned` without an LB; route `NotAllowedByListeners`, `NoMatchingListenerHostname` → 404; `RefNotPermitted`, `BackendNotFound` → 500; no endpoints → 503 |
+| Precedence | Exact > longest prefix > method > headers > query > oldest route > ns/name > rule order; regex implementation-specific |
+| ingress-nginx (measured) | regex = case-insensitive prefix; `use-regex` host-wide (Exact → `~* ^/path`); `/x` → 301 `/x/`; forwards unnormalised paths |
+| ingress2gateway (measured) | keeps that matching; warns on body size, normalisation, default TLS; CORS `*` + credentials becomes origin echo |
+
+```text
+kubectl get gateway,httproute -A   kubectl explain httproute.spec.rules.matches   ingress2gateway print --providers=ingress-nginx --all-namespaces
 ```

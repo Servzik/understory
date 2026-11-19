@@ -143,3 +143,40 @@ from the node straight to its resolvers.
 **Chapter:** [C13](../03-kubernetes/13-dns.md#the-queries-behind-one-lookup-measured).
 
 </details>
+
+### KN-05 After moving a host from ingress-nginx to Gateway API, some URLs return 404 and one team reports a CORS finding. What happened?
+
+`Platform · senior · Gateway API`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing that the migration changes matching behaviour, and checking
+with evidence rather than reading manifests.
+
+**Strong spoken answer.** ingress-nginx and a Gateway API implementation route the same paths
+differently. Its regex paths are case-insensitive prefixes (`~* ^/path`), and `use-regex` on any
+Ingress of a host turns every path of that host into one, including another team's Exact path; it also
+redirects `/x` to `/x/` when only `/x/` is defined. Envoy Gateway (measured;
+the spec leaves regex semantics to implementations) matches regex against the whole path,
+case-sensitively, and returns 404 instead of redirecting. In a lab, `/abcdef` matched
+ingress-nginx's `/[A-Z]{3}`, `/headers` reached an Exact `/Header` backend, and `/my-path` got a 301; all
+three were 404 on hand-written Envoy Gateway routes (the converted routes did not 404). ingress2gateway reproduces most of this with `(?i)/path.*` regexes and an
+explicit redirect rule, which is why you check what was converted by hand. The CORS finding: ingress-nginx's
+`enable-cors` sent `Access-Control-Allow-Origin: *` with credentials, which browsers refuse; the converted
+filter has to echo the caller's origin when it has `*` and credentials, so every origin can now pass a
+credentialed preflight and read the responses. Fix by listing the real origins. Process: replay access-log paths against both
+controllers before moving traffic, and diff status, backend and the path the backend saw (normalisation
+differs too).
+
+**Follow-up chain.**
+
+1. *Should you reproduce the old behaviour?* For public URLs people depend on, yes, explicitly; otherwise
+   announce the change.
+2. *Why does normalisation matter?* A backend authorising by path may see a different path from the one
+   the proxy routed on.
+
+**Weak answer and red flags.** "The new controller is buggy" or "ingress2gateway output is ready to apply".
+
+**Chapter:** [C14](../03-kubernetes/14-ingress-gateway.md#what-ingress-nginx-did-that-the-gateway-does-not-measured).
+
+</details>

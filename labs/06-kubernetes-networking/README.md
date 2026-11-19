@@ -8,10 +8,12 @@ kind's default CNI (kindnet `v20260820-69b56db7`), `c11-cilium` with Cilium 1.20
 VXLAN tunnel mode, and `c11-ipam` with a /28 pod range per node. Part C12 (`run-c12.sh`, 6 checks; two
 more clusters, `c12` with kube-proxy and `c12-kpr` with Cilium's kube-proxy replacement) is described
 below and passed 6/6 on its fifth run (after script fixes and review fixes). Part C13 (`run-c13.sh`, 5
-checks; one cluster `c13`) passed 5/5 on its third and fifth runs (the fifth after review fixes).
-**Time:** about 12 (C11), 13 (C12) and 7 (C13) minutes to run (much of it Cilium image pulls), 45 minutes each
+checks; one cluster `c13`) passed 5/5 on its third and fifth runs (the fifth after review fixes). Part C14 (`run-c14.sh`, 7
+checks; one cluster `c14`) passed 7/7 on its eighth run, after review fixes that added checks and a TLS
+section (runs 2 to 4 passed the earlier six checks).
+**Time:** about 12 (C11), 13 (C12) 7 (C13) and about 3 (C14, images cached) minutes to run (much of it Cilium image pulls), 45 minutes each
 to read and try the break-it exercises.
-**Teaches:** C11, C12, C13.
+**Teaches:** C11, C12, C13, C14.
 
 ## Prerequisites
 
@@ -108,10 +110,45 @@ because an `until` loop that ran its body returns the body's last status (the fa
 Break it further: `single-request`; an unreachable CoreDNS upstream; `publishNotReadyAddresses`; a
 selector that matches nothing.
 
+## Part C14: Ingress and Gateway API
+
+```bash
+bash labs/06-kubernetes-networking/run-c14.sh
+```
+
+Files: `c14-kind.yaml` (two nodes); `c14-apps.yaml` (namespaces `infra`, `app` labelled
+`gateway-access=true`, `other` unlabelled; echo backends `v1`, `v2`, `other/legacy`); `c14-gateway.yaml`
+(GatewayClass `eg`, Gateway `infra/shared` with a namespace selector, routes for matching, weights and
+mirrors of the Ingresses); `c14-refused.yaml` (routes the Gateway should refuse); `c14-ingress.yaml`
+(Ingresses for ingress-nginx, also ingress2gateway's input); `c14-tls.yaml` (an HTTPS route and an
+HTTP-to-HTTPS redirect); `c14-ingress-nginx.yaml` (the retired
+controller's last release, v1.15.1, unmodified bare-metal manifest). Also needs `helm` (the Envoy Gateway
+chart v1.10.0 is pulled from Docker Hub into `out/`, with retries) and Go, to build ingress2gateway v1.2.0
+into `out/bin` unless it is on `PATH`, and `openssl` for a test certificate. Results (runs 2 to 8):
+
+| Section | Measured |
+|---|---|
+| 0. Install and status | Envoy Gateway v1.10.0 with Gateway API CRDs v1.6.1 experimental; Gateway `Programmed=False AddressNotAssigned` with a pending LoadBalancer Service, `Programmed=True` with a ClusterIP proxy Service (EnvoyProxy via `parametersRef`) |
+| 1. Attachment | unlabelled namespace `NotAllowedByListeners`, wrong hostname `NoMatchingListenerHostname`, both 404; `attachedRoutes` 8 = the Accepted routes (two with broken backends); labelling attached it, first 200 after 0 to 1 s |
+| 2. Matching | Exact beat an earlier PathPrefix; header match beat plain prefix; `/apifoo` and `/API/x` 404; prefix rewrite; 80/20 weights gave 198 to 204 of 1,000 |
+| 3. References | cross-namespace `RefNotPermitted` 500 until a ReferenceGrant; missing Service `BackendNotFound` 500; no endpoints 503 |
+| 4. ingress-nginx vs Gateway | regex as case-insensitive prefix; `use-regex` turned another Ingress's Exact path into `~* ^/Header`; trailing-slash 301; matched normalised, forwarded raw paths (access log: upstream `app-v1-8080`, upstream status 307 from the backend) |
+| 5. ingress2gateway | `(?i)/path.*` regexes, explicit 301 rule, CORS filter, warnings (body size, normalisation, default TLS); replay: 2 of 13 differ (normalisation); CORS preflight `*` became an echo of any origin with credentials |
+| 6. TLS | listener certificate in another namespace `RefNotPermitted` (listener `Programmed=False`, Gateway still `Programmed=True`) until a ReferenceGrant; then HTTPS 200 over HTTP/2 with `CN=secure.example.com`; HTTP redirected with 301 |
+
+Lessons kept in the script: the Envoy Gateway chart download from Docker Hub was reset mid-transfer more
+than once, so the script retries `helm pull`; Go on Windows needs `GOBIN` as a Windows path (`cygpath -w`)
+when `MSYS_NO_PATHCONV=1` is set; the ingress-nginx admission webhook can refuse objects for a few seconds
+after the controller is ready, so the script retries the apply; native `openssl` and `kubectl` on Windows
+cannot use `/tmp` paths from `mktemp` with `MSYS_NO_PATHCONV=1`, so the script passes `cygpath -w` paths.
+
+Break it further: a second listener with `from: Same`; an invalid third backend in a weighted rule; two
+routes claiming the same host and path; deleting the ReferenceGrant; a CORS filter with one real origin.
+
 ## Teardown
 
 Nothing to do: the script deletes its clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c11`, `c11-cilium`, `c11-ipam`, `c12`, `c12-kpr` and `c13`).
+`kind delete cluster --name c11`, `c11-cilium`, `c11-ipam`, `c12`, `c12-kpr`, `c13` and `c14`).
 
 ## What you should now be able to explain
 
@@ -120,3 +157,4 @@ Nothing to do: the script deletes its clusters (unless `KEEP_CLUSTER=1`; then
 - Why a node can run out of pod addresses while the scheduler still places pods.
 - How a ClusterIP connection is translated and kept, which client address a pod sees, and why iptables mode scales worse than nftables or eBPF.
 - How many queries one lookup costs, what each dnsPolicy gives a pod, and what NodeLocal DNSCache changes.
+- Who owns each Gateway API resource, what each status condition means, and what changes when moving off ingress-nginx.

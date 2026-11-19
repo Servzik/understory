@@ -1,0 +1,72 @@
+# C14 Ingress objects for ingress-nginx (class nginx). c14-gateway.yaml has hand-written Gateway API
+# routes for the same hosts and paths, so both controllers answer the same requests. This file is also
+# the input for ingress2gateway.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: regex
+  namespace: app
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: regex.example.com
+      http:
+        paths:
+          - {path: "/[A-Z]{3}", pathType: ImplementationSpecific, backend: {service: {name: v1, port: {number: 8080}}}}
+---
+# Two Ingresses on one host: one turns on regex for its own path...
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: versions
+  namespace: app
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: shared.example.com
+      http:
+        paths:
+          - {path: "/v[0-9]+", pathType: ImplementationSpecific, backend: {service: {name: v1, port: {number: 8080}}}}
+---
+# ...and the other, with no annotation, asks for an Exact path.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: exact, namespace: app}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: shared.example.com
+      http:
+        paths:
+          - {path: /Header, pathType: Exact, backend: {service: {name: v2, port: {number: 8080}}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: slash, namespace: app}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: slash.example.com
+      http:
+        paths:
+          - {path: /my-path/, pathType: Exact, backend: {service: {name: v1, port: {number: 8080}}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: plain
+  namespace: app
+  annotations:
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 8m
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: plain.example.com
+      http:
+        paths:
+          - {path: /api, pathType: Prefix, backend: {service: {name: v1, port: {number: 8080}}}}
