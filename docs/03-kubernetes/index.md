@@ -1,6 +1,6 @@
 # Part C: Containers and Kubernetes
 
-Chapters C1, C2, C4 to C14 and C18 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters C1, C2, C4 to C14, C18 and C19 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -24,7 +24,7 @@ are in `PROGRESS.md`.
 | C16 | Service mesh: Istio (sidecar and ambient), Linkerd | P1 | planned |
 | C17 | Multi-cluster networking | P2 | planned |
 | C18 | [Storage: CSI, PV/PVC, topology, snapshots](18-storage.md) | P0 | written |
-| C19 | RBAC, ServiceAccounts and workload identity | P0 | planned |
+| C19 | [RBAC, ServiceAccounts and workload identity](19-rbac-identity.md) | P0 | written |
 | C20 | Pod security and secrets | P0 | planned |
 | C21 | Extensibility: CRDs, operators, webhooks, admission policy | P1 | planned |
 | C22 | Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter | P1 | planned |

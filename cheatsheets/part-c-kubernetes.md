@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18, C19.
 
 ## C1 Container images
 
@@ -272,4 +272,25 @@ replicas, not rescheduling.
 
 ```text
 kubectl describe pvc NAME   kubectl get volumeattachment   kubectl get csinode NODE -o yaml   kubectl get volumesnapshot,volumesnapshotcontent
+```
+
+## C19 RBAC, ServiceAccounts and workload identity
+
+**The 60-second version.** RBAC = union of rules from matching bindings, no deny. It blocks granting
+what you lack unless you have `escalate`/`bind`; anything that yields another identity escalates (pods
+as a stronger ServiceAccount, `serviceaccounts/token`, `impersonate`, Secrets, wildcards). Pod tokens are
+projected, bound to pod and node, and die with the pod. Workload identity = a token for the cloud's
+audience, verified through the cluster's OIDC discovery and JWKS.
+
+| | |
+|---|---|
+| New ServiceAccount (measured) | no token Secret; can do only self-reviews, discovery, health, trust bundles |
+| Escalation (measured) | escalate, bind, create pods + read token, serviceaccounts/token, impersonate, `*` on roles; `edit` has Secrets and impersonate |
+| Pod token (measured) | asked 3607 s, issued for a year, `warnafter` 3607 s; rejected 6 to 7 s after the pod was gone |
+| Issuer (measured) | OIDC discovery at `/.well-known/openid-configuration`, keys at `/openid/v1/jwks`; must be public for clouds |
+| TokenRequest (measured) | minimum 10 min; other audience rejected by the API server |
+| Legacy token (measured) | no `exp`; rejected 8 to 10 s after its Secret was deleted if just used, at once if idle |
+
+```text
+kubectl auth can-i VERB RES --as=system:serviceaccount:NS:SA   kubectl auth can-i --list   kubectl auth whoami   kubectl create token SA --audience A --duration 1h
 ```

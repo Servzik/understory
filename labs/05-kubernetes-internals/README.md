@@ -10,18 +10,20 @@ plain-rollout comparison and tighter assertions. Part C7 (`run-c7.sh`, 9 checks)
 on its third run on 2026-11-18, after fixes to the script's own checks, and again on a fourth run after review fixes (one-node kind cluster, a controller in `python:3.13-alpine`). Part C9 (`run-c9.sh`, 7 checks)
 passed every check on 2026-11-18 (second run of the first version; first run of the version rewritten
 after review). Part C18 (`run-c18.sh`, 8 checks) passed 8/8 on its third run on 2026-11-19, after fixes
-to the script, and on its fourth and fifth runs after review fixes (a three-node kind cluster with the CSI hostpath driver and the snapshot controller).
+to the script, and on its fourth and fifth runs after review fixes (a three-node kind cluster with the CSI hostpath driver and the snapshot controller). Part C19 (`run-c19.sh`, 7 checks) passed 7/7 on its sixth and seventh runs
+on 2026-11-19, after fixes to the script's own checks, and on its tenth and eleventh after review fixes
+(a two-node kind cluster).
 Later chapters add their own parts.
-**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9) and 8 (C18) minutes to run, 40 minutes each to read and try the break-it
+**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18) and 2 (C19) minutes to run, 40 minutes each to read and try the break-it
 exercises.
-**Teaches:** C4, C5, C6, C7, C9, C18.
+**Teaches:** C4, C5, C6, C7, C9, C18, C19.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container. All delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`). All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -203,10 +205,36 @@ Break it further: a claim on the driver's class from a pod on the other worker; 
 use; `fsGroup` with many files; deleting the snapshot of a restored claim; a two-replica StatefulSet with
 anti-affinity.
 
+## Part C19: RBAC, ServiceAccounts and tokens
+
+```bash
+bash labs/05-kubernetes-internals/run-c19.sh
+```
+
+Files: `c19-kind.yaml` (control plane and one worker). Results (runs 10 and 11, each 7/7):
+
+| Section | Measured |
+|---|---|
+| 0. Defaults | no token Secrets for eight ServiceAccounts; a new one: self-reviews, cluster trust bundles, discovery, health, OIDC discovery and JWKS; the default bindings for broad groups; `--token` with the admin kubeconfig authenticated as `kubernetes-admin` |
+| 1. Evaluation | hand evaluation, `can-i`, `can-i --as` and real requests agree; the 403 names user, verb, resource, group, namespace |
+| 2. Aggregation | an aggregate with no rules filled from a labelled ClusterRole; `aggregate-to-view` added a CRD to `view` |
+| 3. Escalation | escalate, bind, create pods + `pods/log`, `serviceaccounts/token`, impersonate, `*` on roles: each refused, then allowed by one rule (`*` could not bind ClusterRole `admin`); `edit`'s Secrets and impersonate rules; `ConstrainedImpersonation` beta enabled |
+| 4. Projected token | 3607 s requested, issued for a year with `warnafter` 3607 s; bound to pod and node; rejected 6 to 7 s after the pod object was gone; `automountServiceAccountToken: false` removed it |
+| 5. TokenRequest and legacy | 10 minutes minimum; other audience rejected; a legacy Secret token without `exp`, labelled `legacy-token-last-used`, rejected 8 s after its Secret was deleted when just used and at once when idle; Secret-bound and deleted-ServiceAccount tokens rejected after 10 to 11 s |
+| 6. Workload identity token | audience `sts.amazonaws.com`, 86,400 s, `kid` in the JWKS; the API server rejected it |
+
+Lessons kept in the script: `kubectl --token` with a kubeconfig that holds a client certificate
+authenticates with the certificate, so the script uses an empty kubeconfig; a container that prints a
+token without a trailing newline leaves a partial log line that `kubectl logs` did not show, so the pod
+echoes a newline; new RBAC rules can take a moment to apply, so the script retries; never pipe a command into `grep -q` under `pipefail` (grep exits early, the command dies of SIGPIPE, and the test fails).
+
+Break it further: `create deployments` instead of pods; `edit` and RoleBindings; a binding to a whole
+ServiceAccount group; reusing a token after its pod moved; a dangerous `aggregate-to-view` label.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9` or `c18`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18` or `c19`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -222,3 +250,4 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - Why a controller that missed events still converges, and how a Deployment becomes pods.
 - What each deletion propagation policy does, and why finalizers leave objects and namespaces stuck.
 - How a claim becomes a mounted volume, and why a pod with a volume is Pending or stuck in ContainerCreating.
+- Which RBAC permissions escalate, and what a pod's token contains and when it stops working.
