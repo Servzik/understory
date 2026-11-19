@@ -120,6 +120,7 @@ nav:
       - C14 Ingress and Gateway API: 03-kubernetes/14-ingress-gateway.md
       - C18 Storage, CSI and snapshots: 03-kubernetes/18-storage.md
       - C19 RBAC, ServiceAccounts and workload identity: 03-kubernetes/19-rbac-identity.md
+      - C20 Pod security and secrets: 03-kubernetes/20-pod-security-secrets.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:

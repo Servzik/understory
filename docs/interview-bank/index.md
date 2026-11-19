@@ -28,13 +28,13 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Kubernetes workloads](kubernetes-workloads.md) | 4, plus 5 in chapter C10 | in progress |
 | [Kubernetes networking](kubernetes-networking.md) | 5, plus 20 in chapters C11 to C14 | in progress |
 | [Kubernetes storage](kubernetes-storage.md) | 2, plus 5 in chapter C18 | in progress |
-| [Kubernetes security](kubernetes-security.md) | 2, plus 5 in chapter C19 | in progress |
+| [Kubernetes security](kubernetes-security.md) | 3, plus 10 in chapters C19 and C20 | in progress |
 | [Networking fundamentals](networking.md) | 39, plus 46 in chapters A10 to A18 | in progress |
 | [Life of a request](life-of-a-request.md) | 14, plus 6 in chapter B9 | pilot |
 | [Supply chain and signed-image admission](supply-chain.md) | 12, plus 6 in chapter F8 | pilot |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 7 | in progress |
 
-Total so far: 304 full-format entries and 7 scenarios. The target for the finished handbook is in
+Total so far: 310 full-format entries and 7 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

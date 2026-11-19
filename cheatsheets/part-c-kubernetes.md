@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18, C19.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20.
 
 ## C1 Container images
 
@@ -293,4 +293,23 @@ audience, verified through the cluster's OIDC discovery and JWKS.
 
 ```text
 kubectl auth can-i VERB RES --as=system:serviceaccount:NS:SA   kubectl auth can-i --list   kubectl auth whoami   kubectl create token SA --audience A --duration 1h
+```
+
+## C20 Pod security and secrets
+
+**The 60-second version.** Namespace labels `pod-security.kubernetes.io/{enforce,warn,audit}` at
+`privileged`, `baseline` or `restricted`; checks pods only. A privileged pod owns its node. Secrets are
+base64 and plain text in etcd until an EncryptionConfiguration (KMS v2 in production) and a rewrite.
+Mounted Secrets update in about a minute; env and `subPath` never.
+
+| | |
+|---|---|
+| Baseline / Restricted (measured) | baseline rejected privileged and hostPath; restricted needs no escalation, drop ALL, runAsNonRoot, seccomp |
+| Surprises (measured) | relabel only warns; Deployment accepted, pods `FailedCreate` |
+| Privileged pod (measured) | node fs and processes, other pods' tokens, kubelet credentials, exec into another pod via CRI |
+| Encryption (measured) | `k8s:enc:aescbc:v1:key1:` for new writes; old ones after `get -o json \| replace`; prefer KMS v2 |
+| Updates (measured) | volume 66 to 86 s; env, `subPath` only after a restart; immutable refused; 1 MiB limit |
+
+```text
+kubectl label ns NS pod-security.kubernetes.io/enforce=restricted --overwrite --dry-run=server   kubectl get secrets -A -o json | kubectl replace -f -
 ```

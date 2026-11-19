@@ -69,3 +69,37 @@ it) and at audit logs for its `credential-id` (`JTI=...`) to see if it was used.
 **Chapter:** [C19](../03-kubernetes/19-rbac-identity.md#projected-serviceaccount-tokens-measured).
 
 </details>
+
+### KSEC-03 After enabling Pod Security `enforce=restricted` on a namespace, a release "succeeded" but the new version never ran. Explain.
+
+`SRE, Platform · senior · Pod Security Admission`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Knowing that Pod Security checks pods, not workload objects, and what
+that does to rollouts.
+
+**Strong spoken answer.** Pod Security Admission evaluates Pods. A Deployment whose template violates the
+level is admitted with a warning; its new ReplicaSet then fails every pod creation. In a lab, a plain
+busybox Deployment in a restricted namespace was created, had 0 pods, `ReplicaFailure=True/FailedCreate`
+and `Available=False`, and the ReplicaSet's event said `violates PodSecurity "restricted:latest":` with the
+missing settings (allowPrivilegeEscalation, capabilities, runAsNonRoot, seccompProfile). In a rolling
+update of an existing Deployment, the old ReplicaSet's pods would keep serving (reasoning, not tested),
+so nothing looks broken until someone checks the rollout; `kubectl rollout status` fails once
+`progressDeadlineSeconds` passes. Labelling the namespace did not affect running pods either (it only warned).
+Fix the template (`allowPrivilegeEscalation: false`, drop `ALL`, `runAsNonRoot`, seccomp
+`RuntimeDefault`), and make pipelines wait for `kubectl rollout status` instead of trusting `apply`.
+
+**Follow-up chain.**
+
+1. *How do you find violators before enforcing?* `kubectl label --overwrite --dry-run=server` (measured:
+   it listed the running violators and left the label unchanged), and `warn`/`audit` at restricted for a
+   release cycle.
+2. *Why pin `enforce-version`?* So that a cluster upgrade with stricter rules does not start rejecting
+   pods.
+
+**Weak answer and red flags.** "Pod Security rejected the Deployment."
+
+**Chapter:** [C20](../03-kubernetes/20-pod-security-secrets.md#pod-security-admission-measured).
+
+</details>

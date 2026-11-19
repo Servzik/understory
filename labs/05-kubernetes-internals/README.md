@@ -12,18 +12,20 @@ passed every check on 2026-11-18 (second run of the first version; first run of 
 after review). Part C18 (`run-c18.sh`, 8 checks) passed 8/8 on its third run on 2026-11-19, after fixes
 to the script, and on its fourth and fifth runs after review fixes (a three-node kind cluster with the CSI hostpath driver and the snapshot controller). Part C19 (`run-c19.sh`, 7 checks) passed 7/7 on its sixth and seventh runs
 on 2026-11-19, after fixes to the script's own checks, and on its tenth and eleventh after review fixes
-(a two-node kind cluster).
+(a two-node kind cluster). Part C20 (`run-c20.sh`, 5 checks) passed 5/5 on its second and third runs on
+2026-11-19 and again on its tenth and eleventh after review fixes (a two-node kind cluster whose API server
+the script reconfigures; it refuses to run again on a kept, already encrypted cluster).
 Later chapters add their own parts.
-**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18) and 2 (C19) minutes to run, 40 minutes each to read and try the break-it
+**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18), 2 (C19) and 5 (C20) minutes to run, 40 minutes each to read and try the break-it
 exercises.
-**Teaches:** C4, C5, C6, C7, C9, C18, C19.
+**Teaches:** C4, C5, C6, C7, C9, C18, C19, C20.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`). All delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`); the C20 script creates `c20`, runs a privileged pod in it, and adds an encryption configuration to its API server. All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -231,10 +233,36 @@ echoes a newline; new RBAC rules can take a moment to apply, so the script retri
 Break it further: `create deployments` instead of pods; `edit` and RoleBindings; a binding to a whole
 ServiceAccount group; reusing a token after its pod moved; a dangerous `aggregate-to-view` label.
 
+## Part C20: pod security and Secrets
+
+```bash
+bash labs/05-kubernetes-internals/run-c20.sh
+```
+
+Files: `c20-kind.yaml` (control plane and one worker). Results (runs 2 to 11; the review fixes added checks from run 4; runs 10 and 11 passed 5/5):
+
+| Section | Measured |
+|---|---|
+| 1. Pod Security Admission | baseline rejected privileged and hostPath pods; warn=restricted warned; restricted rejected a plain pod and admitted a hardened one; relabelling warned about a running violator; `--dry-run=server` listed violators; `runAsNonRoot` with a root image `CreateContainerConfigError`; a Deployment's pods `FailedCreate` |
+| 2. Privileged pod | node hostname and processes; 7 of 8 token files readable through the mount (the eighth, 0600 uid 1000, after `nsenter`); another namespace's token read its Secret; kubelet certificate `system:node:c20-worker`; `crictl exec` into the victim after `nsenter`; a file written onto the node |
+| 3. Secrets in etcd | base64 in the API; password in clear text in etcd |
+| 4. Encryption at rest | API server back after 37 to 45 s; new Secret `k8s:enc:aescbc:v1:key1:`; 3 of 4 Secrets without the prefix before the rewrite, 0 after (4 replaced, 0 errors) |
+| 5. Updates | volume v2 after 66 to 86 s (seven runs); env and `subPath` stayed v1; immutable Secret refused the change; Secret volume on tmpfs; a 1,100,000-byte Secret refused |
+
+Lessons kept in the script: etcd values are binary after the prefix, so compare exactly the prefix's
+length, and count encrypted Secrets key by key (a `grep` over all values cannot work on binary data);
+`crictl exec` from a pod needs `nsenter` into the node's network namespace (its streaming port is on the
+node's loopback); the first waiting reason of a new container is `ContainerCreating`, so wait for the
+real error; `kubectl apply` on a Secret made with `create` warns about a missing annotation, so the update
+uses `replace`.
+
+Break it further: a pinned older `enforce-version`; `hostPID` alone; removing `identity` before the
+rewrite; losing the key file; `defaultMode: 0400` with a non-root user.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18` or `c19`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18`, `c19` or `c20`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -251,3 +279,4 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - What each deletion propagation policy does, and why finalizers leave objects and namespaces stuck.
 - How a claim becomes a mounted volume, and why a pod with a volume is Pending or stuck in ContainerCreating.
 - Which RBAC permissions escalate, and what a pod's token contains and when it stops working.
+- What Pod Security levels allow, what a privileged pod reaches, and how Secrets are stored and updated.
