@@ -422,8 +422,10 @@ node shows `insert_failed` increasing.
 
 **Fix.** Kernel fixes have removed most instances of this race on current kernels, so first check
 how old the nodes' kernel is. The durable fix is **NodeLocal DNSCache**: pods query a cache on their
-own node at a link-local address, with no DNAT and no conntrack entry, and the cache talks to
-CoreDNS over TCP. Alternatives (glibc only): `options single-request`, which sends the two queries one
+own node, with no DNAT and no conntrack entry, and the cache talks to CoreDNS over TCP. With
+kube-proxy in iptables mode the cache answers the kube-dns Service IP itself, so pods keep their
+nameserver (measured in [C13](../03-kubernetes/13-dns.md#nodelocal-dnscache-measured)); in IPVS mode
+pods are pointed at its link-local address instead. Alternatives (glibc only): `options single-request`, which sends the two queries one
 after the other and so avoids the race at the cost of a round trip; `single-request-reopen`, which keeps
 them parallel and only switches to a fresh socket after a reply goes missing, so it softens the race
 rather than avoiding it; or `use-vc` to force TCP. Images based on musl libc (Alpine) do not support

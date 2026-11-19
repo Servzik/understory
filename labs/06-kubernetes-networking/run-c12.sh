@@ -21,7 +21,7 @@ cleanup() { [ "${KEEP_CLUSTER:-0}" = 1 ] || for c in c12 c12-kpr; do kind delete
 trap cleanup EXIT
 newcluster() { kind get clusters 2>/dev/null | grep -qx "$1" && kind delete cluster --name "$1" >/dev/null 2>&1
   kind create cluster --config "$2" ${3:-} >/dev/null 2>&1 || { bad "kind cluster $1"; exit 1; }; }
-wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 1; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; }
+wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 1; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; return 0; }
 # 1..n requests from the client pod to URL, one connection each; prints "count pod" lines on one line.
 spread() { k exec client -- sh -c "for i in \$(seq 1 $2); do curl -s --max-time 2 $1 || echo FAIL; echo; done | sort | uniq -c" | tr -s ' ' | tr '\n' ';'; }
 nat() { docker exec c12-worker iptables-save -t nat; }

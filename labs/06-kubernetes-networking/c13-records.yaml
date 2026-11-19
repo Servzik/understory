@@ -1,0 +1,56 @@
+# The C13 lab's DNS targets: a ClusterIP Service with a named port, a headless Service over the same
+# pods, a two-replica StatefulSet behind its own headless Service, and an ExternalName Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: c13}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - {name: web, image: registry.k8s.io/pause:3.10, ports: [{name: http, containerPort: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: c13}
+spec:
+  selector: {app: web}
+  ports: [{name: http, port: 80, targetPort: http, protocol: TCP}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web-headless, namespace: c13}
+spec:
+  clusterIP: None
+  selector: {app: web}
+  ports: [{name: http, port: 8080, protocol: TCP}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: db, namespace: c13}
+spec:
+  clusterIP: None
+  selector: {app: db}
+  ports: [{name: pg, port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: db, namespace: c13}
+spec:
+  serviceName: db
+  replicas: 2
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      containers:
+        - {name: db, image: registry.k8s.io/pause:3.10}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: docs, namespace: c13}
+spec:
+  type: ExternalName
+  externalName: kubernetes.io

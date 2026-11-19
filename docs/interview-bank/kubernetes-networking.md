@@ -108,3 +108,38 @@ node hop happens at all.
 **Chapter:** [C12](../03-kubernetes/12-services.md#nodeport-and-the-clients-address-measured).
 
 </details>
+
+### KN-04 Calls to external APIs from pods are slow and CoreDNS is busy. What is going on, and what do you change?
+
+`SRE · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Search-list expansion with real numbers, and safe fixes.
+
+**Strong spoken answer.** A pod's resolv.conf has three search domains and `ndots:5`, so any name with
+fewer than five dots is first tried with each search domain. Every lookup of an external host therefore
+sends six failing queries before the real ones: in a lab, one `getaddrinfo("example.com")` in a glibc pod
+produced eight queries at CoreDNS (four names, A and AAAA each), and so did a Service's full name written
+without a trailing dot. Most of CoreDNS's load becomes NXDOMAIN answers, latency adds up, and with UDP the
+parallel A and AAAA queries can hit the conntrack race and add five-second pauses. Confirm with CoreDNS's
+`log` plugin or `coredns_dns_responses_total` by rcode. Fixes, safest first: trailing dots on external
+hostnames in configuration (2 queries in the lab), `dnsConfig` with `ndots: "1"` for egress-heavy workloads
+(2 queries; `ndots: "2"` helps only names with two or more dots, so not `example.com`), connection reuse so
+lookups are rare, and NodeLocal DNSCache, which answers repeats (including the negative answers) on the
+node; then only the search-expanded `cluster.local` misses reach CoreDNS (over TCP), and external names go
+from the node straight to its resolvers.
+
+**Follow-up chain.**
+
+1. *Why not set ndots to 1 everywhere?* With glibc, `svc.ns` is tried as-is first (a wasted upstream
+   query, and a small risk of matching a real top-level domain); with musl it is not searched at all and
+   breaks. Check clients before changing it globally.
+2. *Does the runtime matter?* Yes: musl, Go's resolver and JVM caching all behave differently; measure the
+   one you run.
+
+**Weak answer and red flags.** "Add CoreDNS replicas" without looking at what the queries are.
+
+**Chapter:** [C13](../03-kubernetes/13-dns.md#the-queries-behind-one-lookup-measured).
+
+</details>

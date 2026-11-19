@@ -7,10 +7,11 @@ It uses three kind clusters in turn, all `kindest/node:v1.37.0` on Docker Deskto
 kind's default CNI (kindnet `v20260820-69b56db7`), `c11-cilium` with Cilium 1.20.4 installed by Helm in
 VXLAN tunnel mode, and `c11-ipam` with a /28 pod range per node. Part C12 (`run-c12.sh`, 6 checks; two
 more clusters, `c12` with kube-proxy and `c12-kpr` with Cilium's kube-proxy replacement) is described
-below and passed 6/6 on its fifth run (after script fixes and review fixes). C13 will add its part.
-**Time:** about 12 (C11) and 13 (C12) minutes to run (much of it Cilium image pulls), 45 minutes each
+below and passed 6/6 on its fifth run (after script fixes and review fixes). Part C13 (`run-c13.sh`, 5
+checks; one cluster `c13`) passed 5/5 on its third and fifth runs (the fifth after review fixes).
+**Time:** about 12 (C11), 13 (C12) and 7 (C13) minutes to run (much of it Cilium image pulls), 45 minutes each
 to read and try the break-it exercises.
-**Teaches:** C11, C12.
+**Teaches:** C11, C12, C13.
 
 ## Prerequisites
 
@@ -77,10 +78,40 @@ waits for the `recent` rules.
 Break it further: delete the pod under the keep-alive connection; `Local` with one replica; a selector
 that matches nothing; Services added one at a time in nftables mode.
 
+## Part C13: cluster DNS and CoreDNS
+
+```bash
+bash labs/06-kubernetes-networking/run-c13.sh
+```
+
+Files: `c13-kind.yaml` (three nodes); `c13-records.yaml` (a Deployment behind a ClusterIP Service with a
+named port and a headless Service, a two-replica StatefulSet with its headless Service, an ExternalName
+Service); `c13-nodelocaldns.yaml` (the upstream NodeLocal DNSCache manifest from the v1.37.0 tag,
+unmodified; the script fills in its placeholders with `sed`). The script adds CoreDNS's `log` plugin to
+the Corefile and runs one CoreDNS replica while counting queries. Results (five runs):
+
+| Section | Measured |
+|---|---|
+| 0. Setup | CoreDNS v1.14.6, 2 replicas, `kube-dns` 10.96.0.10; kubeadm's Corefile (`kubernetes ... pods insecure, ttl 30`, `forward . /etc/resolv.conf`, `cache 30` with `cluster.local` disabled, `loop`, `reload`, `loadbalance`) |
+| 1. dnsPolicy | ClusterFirst: three search domains, 10.96.0.10, `ndots:5`; `dnsConfig` ndots 1 merged; Default and hostNetwork+ClusterFirst: the node's file; None: only `dnsConfig`; ClusterFirstWithHostNet: cluster settings |
+| 2. Queries (glibc getaddrinfo) | `example.com` 8; `example.com.` 2; `web.c13.svc.cluster.local` 8; with trailing dot 2; `web` 2; `example.com` with ndots 1: 2 |
+| 3. Records | ClusterIP A (TTL 30); headless: every pod IP; `db-0.db...`; SRV to the Service or to each StatefulSet pod; ExternalName CNAME; dashed-IP pod record; a PTR per Service; NXDOMAIN; forwarded TTL 30 then 25 (upstream 99 or 110) |
+| 4. No CoreDNS pods | lookups fail in 0 to 1 ms (REJECT), dig "no servers could be reached" |
+| 5. NodeLocal DNSCache | node-cache 1.26.8 binds 169.254.20.10 and 10.96.0.10 on `nodelocaldns`; 16 NOTRACK rules 60 to 61 s after the DaemonSet was ready; first lookup reached CoreDNS over TCP from the node, 0 from the pod; repeat after 2 s 0 queries, after 8 s one AAAA query (5 s negative TTL); CoreDNS gone: cached name resolved in about 1 to 6 s, uncached SERVFAIL, cached name failed after 40 s |
+
+Lessons kept in the script: `kubectl logs -l` shows only 10 lines per pod unless `--tail=-1`; the node
+cache's upstream connection comes from the node's pod-network gateway address when CoreDNS runs on the
+same node, so queries are matched by name, not by the node's IP; NodeLocal's raw-table rules appear about
+a minute after its pods are ready, so the script waits for them; `wait_for` must end with `return 0`,
+because an `until` loop that ran its body returns the body's last status (the failed timeout test).
+
+Break it further: `single-request`; an unreachable CoreDNS upstream; `publishNotReadyAddresses`; a
+selector that matches nothing.
+
 ## Teardown
 
 Nothing to do: the script deletes its clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c11`, `c11-cilium`, `c11-ipam`, `c12` and `c12-kpr`).
+`kind delete cluster --name c11`, `c11-cilium`, `c11-ipam`, `c12`, `c12-kpr` and `c13`).
 
 ## What you should now be able to explain
 
@@ -88,3 +119,4 @@ Nothing to do: the script deletes its clusters (unless `KEEP_CLUSTER=1`; then
 - How packets cross nodes with native routing and with an overlay, and what each does to the MTU.
 - Why a node can run out of pod addresses while the scheduler still places pods.
 - How a ClusterIP connection is translated and kept, which client address a pod sees, and why iptables mode scales worse than nftables or eBPF.
+- How many queries one lookup costs, what each dnsPolicy gives a pod, and what NodeLocal DNSCache changes.

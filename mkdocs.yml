@@ -116,6 +116,7 @@ nav:
       - C10 Workloads and rollouts: 03-kubernetes/10-workloads.md
       - C11 Cluster networking and CNI: 03-kubernetes/11-cluster-networking.md
       - C12 Services, kube-proxy and eBPF: 03-kubernetes/12-services.md
+      - C13 Cluster DNS and CoreDNS: 03-kubernetes/13-dns.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:

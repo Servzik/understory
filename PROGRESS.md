@@ -1,22 +1,21 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C12 done). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C13 done). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** C13 (cluster DNS and CoreDNS). Read the C13 entry in `CONTENT_PLAN.md` first. Its
-lab joins `labs/06-kubernetes-networking` (add `run-c13.sh` and a README section); bank
-`kubernetes-networking.md`. Note that Part B's lab and chapters B1 and A12 already measured parts of DNS
-(ndots, search domains, the five-second delay); C13 should measure what they did not and link to them.
-Likely plan on kind: a pod's `/etc/resolv.conf` (search list, `ndots:5`, nameserver = kube-dns
-ClusterIP) and the queries one lookup of an external name really sends (CoreDNS `log` plugin or tcpdump
-on the CoreDNS pod), with `ndots:5` versus a trailing dot versus `dnsConfig` ndots 1; the Corefile
-(`kubernetes`, `forward`, `cache`, `loop`, `ready`, `health`, `prometheus`) and its metrics
-(`coredns_dns_requests_total`, cache hits); headless Service and StatefulSet pod records (A records per
-pod, `pod.svc` names), SRV records for named ports; `ExternalName` CNAMEs; CoreDNS scaled to zero (what
-fails, what cached answers survive); NodeLocal DNSCache if it installs quickly on kind; `dnsPolicy`
-values (`ClusterFirst`, `Default`, `None`, `ClusterFirstWithHostNet`). Check versions from the cluster.
-Write `docs/03-kubernetes/13-dns.md`, wire, review, commit. Then the remaining Part C P0 chapters per
-`CONTENT_PLAN.md`. Docker Desktop must be running (start
+**Next exact step:** C14 (Ingress and Gateway API). Read the C14 entry in `CONTENT_PLAN.md` first. Its
+lab joins `labs/06-kubernetes-networking` (add `run-c14.sh` and a README section); bank
+`kubernetes-networking.md`. Likely plan on kind: install the Gateway API CRDs (standard channel) and one
+implementation that runs on kind without a cloud load balancer (check versions from what is actually
+pulled; candidates: Envoy Gateway, Cilium's Gateway API, Istio, NGINX Gateway Fabric). Measure:
+GatewayClass → Gateway → HTTPRoute status conditions (`Accepted`, `Programmed`, `ResolvedRefs`) and what
+each one reports when something is wrong (a missing backend, a listener hostname that does not match,
+a route in a namespace the listener's `allowedRoutes` refuses); path and header matching precedence;
+weighted traffic split counted over many requests; a cross-namespace backendRef refused until a
+ReferenceGrant exists; an Ingress next to it for comparison (annotations versus typed fields). For the
+ingress-nginx retirement, cite the Kubernetes project's own announcement and dates; do not guess them.
+Write `docs/03-kubernetes/14-ingress-gateway.md`, wire, review, commit. Then the remaining Part C P0
+chapters per `CONTENT_PLAN.md`. Docker Desktop must be running (start
 `C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
 
 ## Done
@@ -32,6 +31,7 @@ Write `docs/03-kubernetes/13-dns.md`, wire, review, commit. Then the remaining P
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | C13 Cluster DNS and CoreDNS | Chapter, C13 part of `labs/06-kubernetes-networking` **tested** (5/5 on the third and fifth runs, the fifth after review fixes; three-node kind 1.37.0, CoreDNS v1.14.6, the upstream NodeLocal DNSCache manifest from the v1.37.0 tag, node-cache 1.26.8): each dnsPolicy's resolv.conf (ClusterFirst three search domains and `ndots:5`; a hostNetwork pod with ClusterFirst gets the node's file; None only `dnsConfig`); glibc `getaddrinfo` query counts from CoreDNS's `log` plugin: an external name 8, a Service's full name without a trailing dot 8, with the dot 2, `ndots:1` 2, a short name 2; records (ClusterIP TTL 30, headless pod IPs, `db-0.db`, SRV to the Service or each StatefulSet pod, ExternalName CNAME, dashed-IP pod records, one PTR per Service, forwarded TTL capped at 30 against the upstream's 99 and 110); CoreDNS at zero replicas: REJECT, lookups fail in 0 to 1 ms; NodeLocal: the cache binds 169.254.20.10 and the kube-dns IP, 16 NOTRACK rules 60 to 62 s after it is ready, first lookup over TCP from the node, repeat 2 s later 0 queries, 8 s later only the AAAA half (5 s negative TTL), external names bypass CoreDNS, with CoreDNS gone a cached name resolves slowly (about 1 or 6 s), an uncached one gets SERVFAIL and the cached one dies at 30 s. 1 bank entry + 5 in chapter, 22 flashcards. Reviewer findings applied: in iptables mode the cache takes over the kube-dns IP (B6 corrected; the link-local address is for IPVS mode), stub domains and `forward` settings are bypassed for external names, the node's clock for `--since-time`, the cache's upstream address can be the pod-network gateway. Run 4's failures were a `wait_for` bug in every lab script (an `until` loop returns its body's last status; fixed with `return 0`, no other lab checked the result) and a repeat lookup that fell outside the 5 s negative TTL (now measured as its own step) |
 | 3 | C12 Services, kube-proxy and eBPF dataplanes | Chapter, C12 part of `labs/06-kubernetes-networking` **tested** (6/6 on the fifth run, after script and review fixes; two kind clusters, kube-proxy 1.37.0 and Cilium 1.20.4 KPR): kind defaults to iptables mode; KUBE-SERVICES → KUBE-SVC probability ladder (0.333, 0.5, rest) → KUBE-SEP DNAT, 300 connections about a third each; conntrack entry with ClusterIP and pod; the SYN inside the client pod goes to the ClusterIP; a live keep-alive connection kept its pod after the pod left the Service and the node's rules; NodePort with 20 requests per path: Cluster shows the node's pod-network gateway when the local pod is picked (about a third) or the node IP, Local the client's own address and nodes without endpoints none; no healthCheckNodePort on NodePort; internalTrafficPolicy Local node-only; ClientIP affinity (recent match, 10800 s) after a proven spread; no endpoints = filter-table REJECT, 0 ms; 1,000 Services routable after about 50 s with EndpointSlices written at about 21 a second (the 20 QPS client limit); iptables 15,114 nat lines and 0.46 to 0.82 s full resync, nftables 5,664 lines and 0.13 to 0.16 s; Cilium KPR: no kube-proxy rules, the SYN leaves the pod addressed to a backend. 1 bank entry + 5 in chapter, 20 flashcards. Reviewer findings (12) applied: the Cluster NodePort address depends on which endpoint the ladder picks (one run had failed on it), the KUBE-EXT masquerade path, affinity keys on the real client IP, the 50 s limit is the controller manager's API QPS (then measured), healthCheckNodePort now checked, affinity and live-connection checks made unable to pass for the wrong reason, Maglev and DSR are opt-in, Cilium's own conntrack and getpeername, resync count, partial sync details, terminating endpoints and in-cluster traffic to external addresses |
 | 3 | C11 Cluster networking and CNI models | Chapter, new lab `labs/06-kubernetes-networking` **tested** (6/6 on the second and third runs; three kind clusters in turn, 1.37.0): the network model (a listener saw the peer's own pod IP; node to remote pod; IPs inside each node's podCIDR); kindnet's conflist (`ptp` + `host-local` + `portmap`), the pod's veth, /24 address and gateway route, the node's /32 route, the lease file holding the sandbox ID and `eth0`; nftables masquerade rules; kindnet enforced a deny-all NetworkPolicy; a `ptp` ADD and DEL by hand with the CNI environment variables (result JSON, lease, route, reachable from another node, all removed by DEL); native routes per node range, pod IPs on the wire, DF ping 1472 ok and 1473 "mtu=1500"; with no CNI every node NotReady (NetworkPluginNotReady); Cilium 1.20.4 VXLAN: UDP 8472 node to node, one VNI per pod identity plus 6 and 4, route MTU 1450, DF ping 1422; a /28 per node gave 13 leases and 10 of 20 pods in ContainerCreating with 29 of 110 pods bound. New `kubernetes-networking.md` bank (2) + 5 in chapter, 21 flashcards. Reviewer findings (14) applied: the 50 VXLAN bytes include the inner Ethernet header, not the outer; Cilium ENI mode cannot overlap pod ranges; the maxPods arithmetic was wrong (now measured); Transit Gateway MTU 8500; what CHECK, STATUS and GC do; containerd uses only the first config file; two checks that could not fail; overlay ports for Calico (4789, IP-in-IP, BGP); CNI_ARGS and runtimeConfig; lease content; per-provider cloud IPAM limits; kindnet's masquerade and policy role (then measured); where 10.244.0.0/16 comes from and CIDRNotAvailable; tcpdump `-T vxlan` and the VNI meaning |
 | 3 | C10 Workloads and rollouts | Chapter, C10 part of `labs/09-graceful-shutdown` **tested** (7/7 on the fourth run, after review fixes; three-node kind 1.37.0): a rolling update under load (an app slow to listen that exits at once on SIGTERM) failed 38 to 47 requests with no readiness probe, 3 to 5 with one, and 0 in five of six runs with a 3 s preStop wait as well (1 in one run, so the check allows 1); sampled bounds exactly replicas + maxSurge and replicas − maxUnavailable (1/0 → 5/4, 0/1 → 4/3, 25%/25% → 5/3, 2/2 → 6/2) with up to 9 pods counting terminating ones; a bad image gave ProgressDeadlineExceeded after 20 s with no errors, undo restored it; StatefulSet ordered start, Parallel in one second, stable name, DNS and volume; a crashing update reverted did not replace db-2 until it was deleted by hand (OrderedReady); Jobs: indexed hostnames, back-off +10 s and +20 s, FailJob after one pod, TTL; DaemonSet tolerations with empty tolerationSeconds; a PDB with 0 allowed blocked a drain (429), maxUnavailable 1 let it finish; the drain left the StatefulSet at 1 of 3 ready (local-path volume pinned, OrderedReady). New `kubernetes-workloads.md` bank (4) + 5 in chapter, 30 flashcards. Reviewer findings (14) applied: the load pod could land on the drained node (pinned), sampling claims softened and terminating pods counted, tolerationSeconds now printed, Job gate claim scoped to what the metric shows, podReplacementPolicy default with podFailurePolicy, forced rollback scoped to OrderedReady and never-Ready pods, OrderedReady needs Running and available and no ordered set deletion, drain damage stated (quorum loss), racy ready check replaced, start-up/shutdown attribution marked as inference, rounding and progress-deadline details, PDB default policy and drain retries, Recreate, out-of-service taint, publishNotReadyAddresses |
@@ -62,11 +62,11 @@ Write `docs/03-kubernetes/13-dns.md`, wire, review, commit. Then the remaining P
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 40 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C12, F8) | about 165 |
-| Interview entries (full format) | 278 | 600+ |
+| Chapters written | 41 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C13, F8) | about 165 |
+| Interview entries (full format) | 284 | 600+ |
 | Troubleshooting scenarios | 7 | 40 |
-| Flashcards | 767 | about 1,500 |
-| Labs tested | 8 lab folders (Kubernetes networking C11 and C12, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7 and C9, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 789 | about 1,500 |
+| Labs tested | 8 lab folders (Kubernetes networking C11 to C13, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7 and C9, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
@@ -109,6 +109,11 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 - Avoid long shell heredocs for content: write files with the editor tool, then run scripts.
 - Python edit scripts must write with `newline="\n"`: on Windows `write_text` otherwise turns every line
   ending into CRLF, which breaks shell scripts (`set: -: invalid option`) and bloats diffs.
+- A shell `until COND; do ...; [ timeout ] && return 1; done` returns the status of the body's last
+  command, the failed timeout test, whenever the body ran: end every wait helper with `return 0`. C13's
+  checks failed after their conditions came true because of this.
+- When a cache is involved, time repeats against its shortest TTL (NodeLocal's negative answers live 5 s):
+  a "repeat" a few seconds too late measures expiry, not caching.
 - Never background a shell *function* and then `kill`/`wait` on `$!`: it is the subshell's PID. Start
   daemons with `ip netns exec ... &` directly (ip execs the program), and never use a bare `wait`.
 

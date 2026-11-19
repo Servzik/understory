@@ -20,7 +20,7 @@ WORK="$(mktemp -d)"
 cleanup() { [ "${KEEP_CLUSTER:-0}" = 1 ] || kind delete cluster --name $CLUSTER >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
 k() { kubectl -n $NS "$@"; }
-wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 0.5; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; }
+wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 0.5; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; return 0; }
 # Load: one new connection per request to the Service, about 20 a second, for $1 seconds.
 LOAD='end=$(( $(date +%s) + $1 )); ok=0; bad=0; while [ $(date +%s) -lt $end ]; do if wget -q -T 1 -O /dev/null http://web/ 2>/dev/null; then ok=$((ok+1)); else bad=$((bad+1)); fi; sleep 0.05; done; echo "ok=$ok failed=$bad"'
 under_load() { k exec load -- sh -c "$LOAD" -- 45 > "$WORK/load.txt" & local lp=$!

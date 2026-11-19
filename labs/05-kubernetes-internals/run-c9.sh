@@ -21,7 +21,7 @@ WORK="$(mktemp -d)"
 cleanup() { [ "${KEEP_CLUSTER:-0}" = 1 ] || kind delete cluster --name $CLUSTER >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
 k() { kubectl -n $NS "$@"; }
-wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 0.5; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; }
+wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 0.5; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; return 0; }
 idle='trap "exit 0" TERM; while :; do sleep 1; done'
 # pod NAME RESOURCES-YAML [extra container fields]
 pod() { k apply -f - >/dev/null <<EOF

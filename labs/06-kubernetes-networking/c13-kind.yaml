@@ -1,0 +1,11 @@
+# Three-node kind cluster for the C13 lab: cluster DNS and CoreDNS.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c13
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0
+  - role: worker
+    image: kindest/node:v1.37.0

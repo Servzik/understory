@@ -28,7 +28,7 @@ dt() { awk -v a="$1" -v b="$2" 'BEGIN{ if (a=="" || b=="") print "?"; else print
 now() { date +%s.%N; }
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN{printf "%.1f", b-a}'; }
 # wait_for SECONDS CMD...: run CMD until it succeeds or SECONDS pass (no unbounded loops)
-wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 0.3; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; }
+wait_for() { local t=$1 s; shift; s=$(date +%s); until "$@"; do sleep 0.3; [ $(( $(date +%s) - s )) -ge "$t" ] && return 1; done; return 0; }
 ev() { k get events --field-selector "involvedObject.name=$1" -o custom-columns='REASON:.reason,COUNT:.count,MESSAGE:.message' --no-headers 2>/dev/null; }
 # A pod on the worker whose shell logs start and SIGTERM, ignores SIGTERM (so the kill is visible), and
 # optionally has a preStop hook that logs and sleeps. $1 name, $2 grace seconds, $3 preStop sleep seconds.

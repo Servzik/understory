@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C12.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C13.
 
 ## C1 Container images
 
@@ -217,4 +217,21 @@ SNATs, Local keeps the client IP. nftables uses verdict maps; Cilium rewrites at
 
 ```text
 iptables-save -t nat | grep KUBE-SVC   nft list map ip kube-proxy service-ips   conntrack -L -d CIP   cilium-dbg service list
+```
+
+## C13 DNS
+
+**The 60-second version.** resolv.conf: kube-dns IP, three search domains, `ndots:5`. A name with fewer
+than five dots tries every search domain first (A and AAAA). CoreDNS answers cluster names from the API,
+forwards the rest. No CoreDNS endpoints: instant failure. NodeLocal DNSCache answers on each node.
+
+| | |
+|---|---|
+| Queries (measured, glibc) | external name 8; Service full name without dot 8; trailing dot 2; ndots:1 2; short name 2 |
+| Records (measured) | ClusterIP TTL 30; headless → pod IPs; `db-0.db.NS.svc`; SRV per named port; ExternalName CNAME |
+| CoreDNS at 0 (measured) | REJECT, lookups fail in 0 to 1 ms |
+| NodeLocal (measured) | same nameserver IP; cluster names to CoreDNS over TCP, external names to the node's resolvers; repeat 0 queries (AAAA again after its 5 s negative TTL); cached names survive for their TTL |
+
+```text
+cat /etc/resolv.conf   getent ahosts NAME   dig SRV _port._tcp.svc.ns.svc.cluster.local   kubectl -n kube-system logs -l k8s-app=kube-dns --tail=-1
 ```
