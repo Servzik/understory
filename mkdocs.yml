@@ -121,6 +121,7 @@ nav:
       - C18 Storage, CSI and snapshots: 03-kubernetes/18-storage.md
       - C19 RBAC, ServiceAccounts and workload identity: 03-kubernetes/19-rbac-identity.md
       - C20 Pod security and secrets: 03-kubernetes/20-pod-security-secrets.md
+      - C23 Cluster operations and upgrades: 03-kubernetes/23-cluster-operations.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -153,6 +154,7 @@ nav:
       - Kubernetes networking: interview-bank/kubernetes-networking.md
       - Kubernetes storage: interview-bank/kubernetes-storage.md
       - Kubernetes security: interview-bank/kubernetes-security.md
+      - Kubernetes operations: interview-bank/kubernetes-operations.md
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md

@@ -14,18 +14,20 @@ to the script, and on its fourth and fifth runs after review fixes (a three-node
 on 2026-11-19, after fixes to the script's own checks, and on its tenth and eleventh after review fixes
 (a two-node kind cluster). Part C20 (`run-c20.sh`, 5 checks) passed 5/5 on its second and third runs on
 2026-11-19 and again on its tenth and eleventh after review fixes (a two-node kind cluster whose API server
-the script reconfigures; it refuses to run again on a kept, already encrypted cluster).
+the script reconfigures; it refuses to run again on a kept, already encrypted cluster). Part C23
+(`run-c23.sh`, 6 checks) passed 6/6 on its fifth to eighth runs on 2026-11-19 (the seventh and eighth after review fixes) (a three-node kind cluster
+built from `kindest/node:v1.36.4` and upgraded to v1.37.0 with kubeadm).
 Later chapters add their own parts.
-**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18), 2 (C19) and 5 (C20) minutes to run, 40 minutes each to read and try the break-it
+**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18), 2 (C19), 5 (C20) and 7 (C23) minutes to run, 40 minutes each to read and try the break-it
 exercises.
-**Teaches:** C4, C5, C6, C7, C9, C18, C19, C20.
+**Teaches:** C4, C5, C6, C7, C9, C18, C19, C20, C23.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`); the C20 script creates `c20`, runs a privileged pod in it, and adds an encryption configuration to its API server. All delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`); the C20 script creates `c20`, runs a privileged pod in it, and adds an encryption configuration to its API server; the C23 script pulls `kindest/node:v1.36.4`, creates `c23` from it, copies the v1.37.0 kubeadm and kubelet out of `kindest/node:v1.37.0` into `out/bin137`, and runs a load container `c23-load` on kind's Docker network. All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -259,10 +261,36 @@ uses `replace`.
 Break it further: a pinned older `enforce-version`; `hostPID` alone; removing `identity` before the
 rewrite; losing the key file; `defaultMode: 0400` with a non-root user.
 
+## Part C23: a kubeadm upgrade, v1.36.4 to v1.37.0
+
+```bash
+bash labs/05-kubernetes-internals/run-c23.sh
+```
+
+Files: `c23-kind.yaml` (control plane and two workers, all `kindest/node:v1.36.4`). Results (runs 2 to 8; runs 5 to 8 passed 6/6):
+
+| Section | Measured |
+|---|---|
+| 1. Workload | 4 web pods, 2 per worker; PDB `minAvailable: 3`; two clients outside the cluster, one to the control plane's NodePort and one to a worker's, every 0.2 s |
+| 2. APIs | `Warning: v1 Endpoints is deprecated in v1.33+`; the metric's endpoints series; `policy/v1beta1` PDB: `no matches for kind` |
+| 3. Control plane | plan: etcd 3.6.8 to 3.7.0, control plane, CoreDNS, kube-proxy; apply 171 to 195 s; kubeadm's log order (certificates, etcd, API server, controllers, kubelet config, add-ons); `/readyz` failing for 105 to 119 s; backups in `/etc/kubernetes/tmp`; kubelets still v1.36.4; control plane drained and its kubelet replaced in 23 to 29 s |
+| 4. Drain blockers | DaemonSet, emptyDir and unmanaged pods refused without flags; PDB 4 of 4: 10 refused evictions and no web pod evicted, `global timeout reached: 25s`, node left cordoned |
+| 5. Workers | each drained with web never below 3 available, `kubeadm upgrade node`, new kubelet, uncordoned in 11 to 26 s; all four web pods ended on one worker |
+| 6. Downgrade and traffic | kubeadm v1.37.0: "can only be used to upgrade to Kubernetes version 1.37"; the old kubeadm failed CoreDNS preflight checks (both dry runs); both clients got only 200s |
+
+Lessons kept in the script: in a kind node `/tmp` is a tmpfs, so `docker cp` into it writes under the
+mount where nothing sees it; a topology spread constraint counts the tainted control-plane node unless
+`nodeTaintsPolicy: Honor`; read add-on versions from the DaemonSet and Deployment specs, not from pods,
+right after an upgrade; drain the control-plane node before replacing its kubelet, so the traffic
+client runs outside the cluster.
+
+Break it further: skipping a minor; a worker three or four minors back; a single-replica PDB; losing the
+client's target node; restoring kubeadm's manifest backup after etcd 3.7.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18`, `c19` or `c20`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18`, `c19`, `c20` or `c23`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -280,3 +308,4 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - How a claim becomes a mounted volume, and why a pod with a volume is Pending or stuck in ContainerCreating.
 - Which RBAC permissions escalate, and what a pod's token contains and when it stops working.
 - What Pod Security levels allow, what a privileged pod reaches, and how Secrets are stored and updated.
+- How a cluster is upgraded one minor at a time, what users notice, and what blocks a drain.

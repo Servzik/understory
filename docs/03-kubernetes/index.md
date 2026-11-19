@@ -1,6 +1,6 @@
 # Part C: Containers and Kubernetes
 
-Chapters C1, C2, C4 to C14 and C18 to C20 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters C1, C2, C4 to C14, C18 to C20 and C23 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -28,7 +28,7 @@ are in `PROGRESS.md`.
 | C20 | [Pod security and secrets](20-pod-security-secrets.md) | P0 | written |
 | C21 | Extensibility: CRDs, operators, webhooks, admission policy | P1 | planned |
 | C22 | Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter | P1 | planned |
-| C23 | Cluster operations: upgrades and node lifecycle | P0 | planned |
+| C23 | [Cluster operations: upgrades and node lifecycle](23-cluster-operations.md) | P0 | written |
 | C24 | Multi-tenancy and cost | P1 | planned |
 | C25 | Scale limits and large clusters | P1 | planned |
 | C26 | Disaster recovery for clusters | P0 | planned |

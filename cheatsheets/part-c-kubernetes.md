@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20, C23.
 
 ## C1 Container images
 
@@ -312,4 +312,22 @@ Mounted Secrets update in about a minute; env and `subPath` never.
 
 ```text
 kubectl label ns NS pod-security.kubernetes.io/enforce=restricted --overwrite --dry-run=server   kubectl get secrets -A -o json | kubectl replace -f -
+```
+
+## C23 Upgrades and node lifecycle
+
+**The 60-second version.** One minor at a time: API server, then controllers, then kubelets node by
+node (drain first). kubelet and kube-proxy may lag three minors, never lead. `kubeadm upgrade apply` on
+the first control-plane node, `kubeadm upgrade node` everywhere else, kubelets by hand. No downgrades.
+
+| | |
+|---|---|
+| Skew (policy) | API servers within 1; controllers N/N-1; kubelet, kube-proxy N to N-3; kubectl ±1 |
+| kubeadm (measured) | apply 171 to 195 s; single control plane: `/readyz` failing 105 to 119 s; NodePort clients 0 errors |
+| Drain (measured) | refuses DaemonSet, emptyDir, unmanaged pods without flags; PDB 0 allowed: retries until `--timeout`, node stays cordoned |
+| Rollback (measured) | kubeadm refused (dry runs); backups in `/etc/kubernetes/tmp`; etcd snapshot; blue-green |
+| Deprecations (measured) | `Warning:` header; `apiserver_requested_deprecated_apis`; removed: `no matches for kind` |
+
+```text
+kubeadm upgrade plan   kubeadm upgrade apply vX.Y.Z   kubeadm upgrade node   kubectl drain N --ignore-daemonsets --delete-emptydir-data --timeout=10m   kubectl uncordon N
 ```
