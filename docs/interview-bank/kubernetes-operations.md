@@ -63,3 +63,36 @@ three control-plane nodes upgraded one at a time the API stays available; that i
 **Chapter:** [C23](../03-kubernetes/23-cluster-operations.md#a-kubeadm-upgrade-v1364-to-v1370-measured).
 
 </details>
+
+### KOPS-03 Someone deleted a production namespace an hour ago. You have last night's etcd snapshot. What do you do?
+
+`SRE · senior · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Not reaching for a full restore by reflex.
+
+**Strong spoken answer.** Data first: if the namespace's volumes had a `Delete` reclaim policy, their
+data is gone and only volume or application backups bring it back, so that is the critical path. For
+the objects, a full etcd restore would bring the namespace back, but it rewinds the whole cluster to last
+night: every other team's changes since then are lost, ServiceAccounts and Secrets
+deleted since come back (in a lab, a token rejected after its ServiceAccount was deleted worked again
+after a restore), and it means API downtime (about 33 s in the lab's single-member restore). And it does not
+bring back volume data: the restored PVC was bound to an empty volume. So first try narrower paths:
+re-apply the namespace from Git; restore just that namespace with Velero if it is in use; or restore the
+snapshot into a throwaway etcd and API server (with the same encryption configuration), then `kubectl get
+-o yaml` the namespace's objects (especially Secrets not in Git), strip `uid`, `resourceVersion` and
+`ownerReferences`, and re-apply them. Recover the data from volume or application backups. Then fix the cause: RBAC that let someone
+delete a namespace, admission policy or deletion protection for critical namespaces.
+
+**Follow-up chain.**
+
+1. *When is a full restore right?* When etcd itself is lost or corrupt, or the damage is cluster-wide.
+2. *What must you do after any restore?* Restart controllers and kubelets, reconcile from Git, rotate
+   credentials revoked since the snapshot.
+
+**Weak answer and red flags.** "Restore etcd from last night."
+
+**Chapter:** [C26](../03-kubernetes/26-disaster-recovery.md#the-restore-measured).
+
+</details>

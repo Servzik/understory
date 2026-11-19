@@ -122,6 +122,7 @@ nav:
       - C19 RBAC, ServiceAccounts and workload identity: 03-kubernetes/19-rbac-identity.md
       - C20 Pod security and secrets: 03-kubernetes/20-pod-security-secrets.md
       - C23 Cluster operations and upgrades: 03-kubernetes/23-cluster-operations.md
+      - C26 Disaster recovery for clusters: 03-kubernetes/26-disaster-recovery.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:

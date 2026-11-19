@@ -1,6 +1,6 @@
 # Part C: Containers and Kubernetes
 
-Chapters C1, C2, C4 to C14, C18 to C20 and C23 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters C1, C2, C4 to C14, C18 to C20, C23 and C26 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -31,5 +31,5 @@ are in `PROGRESS.md`.
 | C23 | [Cluster operations: upgrades and node lifecycle](23-cluster-operations.md) | P0 | written |
 | C24 | Multi-tenancy and cost | P1 | planned |
 | C25 | Scale limits and large clusters | P1 | planned |
-| C26 | Disaster recovery for clusters | P0 | planned |
+| C26 | [Disaster recovery for clusters](26-disaster-recovery.md) | P0 | written |
 | C27 | Troubleshooting playbook | P0 | planned |

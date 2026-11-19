@@ -16,18 +16,20 @@ on 2026-11-19, after fixes to the script's own checks, and on its tenth and elev
 2026-11-19 and again on its tenth and eleventh after review fixes (a two-node kind cluster whose API server
 the script reconfigures; it refuses to run again on a kept, already encrypted cluster). Part C23
 (`run-c23.sh`, 6 checks) passed 6/6 on its fifth to eighth runs on 2026-11-19 (the seventh and eighth after review fixes) (a three-node kind cluster
-built from `kindest/node:v1.36.4` and upgraded to v1.37.0 with kubeadm).
+built from `kindest/node:v1.36.4` and upgraded to v1.37.0 with kubeadm). Part C26 (`run-c26.sh`, 3
+checks) passed 3/3 on its second, third, sixth and seventh runs on 2026-11-19 (two kind clusters in turn; runs 6
+and 7 after review fixes).
 Later chapters add their own parts.
-**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18), 2 (C19), 5 (C20) and 7 (C23) minutes to run, 40 minutes each to read and try the break-it
+**Time:** about 3 (C4), 4 (C5), 5 (C6), 5 (C7), 4 (C9), 8 (C18), 2 (C19), 5 (C20), 7 (C23) and 3 (C26, about 160 s) minutes to run, 40 minutes each to read and try the break-it
 exercises.
-**Teaches:** C4, C5, C6, C7, C9, C18, C19, C20, C23.
+**Teaches:** C4, C5, C6, C7, C9, C18, C19, C20, C23, C26.
 
 ## Prerequisites
 
 Docker, `kind`, `kubectl` and `curl`. The C4 script creates the kind cluster `c4` (pulling
 `kindest/node:v1.37.0` if needed) with an audit policy mounted from `out/audit/`; the C5 script pulls
 `quay.io/coreos/etcd:v3.6.16`, builds a client image, runs etcd containers on the Docker network
-`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`); the C20 script creates `c20`, runs a privileged pod in it, and adds an encryption configuration to its API server; the C23 script pulls `kindest/node:v1.36.4`, creates `c23` from it, copies the v1.37.0 kubeadm and kubelet out of `kindest/node:v1.37.0` into `out/bin137`, and runs a load container `c23-load` on kind's Docker network. All delete what they created at the end; set
+`c5net` and creates the kind cluster `c5`; the C6 script creates the four-node cluster `c6`; the C7 script creates `c7` and runs a small Python controller in it; the C9 script creates `c9` and restarts its kubelet once; the C18 script creates the three-node `c18`, clones csi-driver-host-path v1.19.0 and external-snapshotter v8.7.0 into `out/` and fetches the CSI sidecars' RBAC files (needs `git`), and stops and restarts one node container; the C19 script creates `c19` and talks to it with ServiceAccount tokens only (an empty kubeconfig in `out/`); the C20 script creates `c20`, runs a privileged pod in it, and adds an encryption configuration to its API server; the C23 script pulls `kindest/node:v1.36.4`, creates `c23` from it, copies the v1.37.0 kubeadm and kubelet out of `kindest/node:v1.37.0` into `out/bin137`, and runs a load container `c23-load` on kind's Docker network; the C26 script creates `c26`, restores its etcd from a snapshot, then creates `c26b` from the same manifests. All delete what they created at the end; set
 `KEEP_CLUSTER=1` to keep the kind cluster.
 
 ## Part C4: the API server
@@ -287,10 +289,34 @@ client runs outside the cluster.
 Break it further: skipping a minor; a worker three or four minors back; a single-replica PDB; losing the
 client's target node; restoring kubeadm's manifest backup after etcd 3.7.
 
+## Part C26: etcd snapshot, restore, and rebuild
+
+```bash
+bash labs/05-kubernetes-internals/run-c26.sh
+```
+
+Files: `c26-kind.yaml` (control plane and one worker); the script writes its "Git" manifest into its
+work directory. Results (runs 4 to 7, the current script; runs 6 and 7 passed 3/3):
+
+| Section | Measured |
+|---|---|
+| 1. Snapshot | `etcdctl snapshot save` of 1.40 to 1.54 MB (423 to 432 keys) in 337 to 404 ms with exec overhead; the PKI (22 files) copied separately |
+| 2. Disaster | changes after the snapshot, then namespace `app` deleted in 13 s, its PV and directory gone; an unbound token rejected with its ServiceAccount |
+| 3. Restore | `/readyz` failing from 1 to 2 s until 34 to 35 s (static pods stopped after 31 s); namespace, 2 replicas, `mode=v1` and the hand-made Secret back; later objects gone; PVC bound, an empty `DirectoryOrCreate` directory; pods with identical UIDs (restartCount 1); resourceVersion about 10^9 + snapshot revision; ServiceAccount UID unchanged, its dead token accepted again, the Secret-bound one rejected |
+| 4. Rebuild | a second cluster and the manifests in 41 to 43 s; empty volume; web pods `CreateContainerConfigError` (Secret not in Git); old token and admin certificate rejected; different CA |
+
+Lessons kept in the script: the etcd image has no shell, so etcdctl and etcdutl run directly through
+`crictl exec`; the restore must reuse the member's `--name` and peer URLs from the etcd manifest; read
+a restored pod's volume only after the pod is reachable again; assign variables before `{ ...; } | tee`
+blocks (a subshell), not inside them.
+
+Break it further: restore without `--bump-revision`; restore without the PKI; an encrypted snapshot
+without its key; recover one Deployment without rewinding; a snapshot of 10,000 ConfigMaps.
+
 ## Teardown
 
 Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; then
-`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18`, `c19`, `c20` or `c23`) and the etcd containers, volumes and network.
+`kind delete cluster --name c4`, `c5`, `c6`, `c7`, `c9`, `c18`, `c19`, `c20`, `c23`, `c26` or `c26b`) and the etcd containers, volumes and network.
 
 ## What you should now be able to explain
 
@@ -309,3 +335,4 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - Which RBAC permissions escalate, and what a pod's token contains and when it stops working.
 - What Pod Security levels allow, what a privileged pod reaches, and how Secrets are stored and updated.
 - How a cluster is upgraded one minor at a time, what users notice, and what blocks a drain.
+- What an etcd snapshot restores and what it does not, and when to rebuild instead.

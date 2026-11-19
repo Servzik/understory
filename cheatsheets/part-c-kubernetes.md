@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20, C23.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20, C23, C26.
 
 ## C1 Container images
 
@@ -330,4 +330,21 @@ the first control-plane node, `kubeadm upgrade node` everywhere else, kubelets b
 
 ```text
 kubeadm upgrade plan   kubeadm upgrade apply vX.Y.Z   kubeadm upgrade node   kubectl drain N --ignore-daemonsets --delete-emptydir-data --timeout=10m   kubectl uncordon N
+```
+
+## C26 Disaster recovery
+
+**The 60-second version.** State lives in etcd, the PKI (and encryption key), volumes, registries and
+Git; back each up. An etcd restore rewinds everything and resurrects deleted objects; a rebuild from Git
+is clean but loses non-Git state and changes the cluster's identity. Test by restoring.
+
+| | |
+|---|---|
+| Snapshot (measured) | one `etcdctl snapshot save`, about 1.5 MB in about 0.4 s with exec overhead; no PKI, no PV data |
+| Restore (measured) | stop static pods, `etcdutl snapshot restore` with member flags, `--bump-revision --mark-compacted`, swap data dir; API down about 33 s |
+| After restore (measured) | snapshot-time state; PVC bound to an empty volume; pods with the same UIDs; a deleted ServiceAccount back with its UID, its token valid again |
+| Rebuild (measured) | 41 to 43 s; empty volumes; Secrets not in Git missing; old credentials rejected |
+
+```text
+etcdctl snapshot save F   etcdutl snapshot status F -w table   etcdutl snapshot restore F --data-dir D --name N --initial-cluster N=P --initial-advertise-peer-urls P --bump-revision 1000000000 --mark-compacted
 ```

@@ -1,25 +1,26 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C14, C18 to C20 and C23 done). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C14, C18 to C20, C23 and C26 done). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** C26 (Disaster recovery for clusters), the next P0 chapter in Part C. Read the C26
-entry in `CONTENT_PLAN.md` first: lab `labs/05-kubernetes-internals` (add `run-c26.sh`), bank
-`kubernetes-operations.md`. C5 already measured an etcd snapshot and restore on standalone etcd; C26
-should measure the cluster-level story on kind: take an etcd snapshot of a kind cluster (etcdctl in the
-etcd pod), change and delete things (a namespace, a Deployment, a Secret, a PVC with data), restore the
-snapshot onto the control plane (stop the API server and etcd static pods, `etcdutl snapshot restore`,
-point the etcd manifest at the restored data directory) and measure what comes back and what does not:
-objects yes, PV data no (local-path data lives on nodes), pods recreated, resourceVersions,
-ServiceAccount tokens, leases, controllers reconciling against a world that moved (the node's actual
-containers versus the restored pods), and certificates (an etcd snapshot does not contain
-`/etc/kubernetes/pki`). Then "rebuild instead of restore": a fresh cluster plus re-applying manifests
-from Git (a directory of YAML is enough to show the point; no need to install a GitOps tool), and what
-that loses (Secrets not in Git, PV data, generated objects). Velero only if it installs quickly on kind
-with a local object store (MinIO); otherwise from documentation. RPO/RTO from the timings. Check
-versions from the cluster. Write `docs/03-kubernetes/26-disaster-recovery.md`, wire, review, commit.
-Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if
-`docker info` fails).
+**Next exact step:** C27 (Troubleshooting playbook), the last P0 chapter in Part C. Read the C27 entry
+in `CONTENT_PLAN.md` first: a new lab folder `labs/10-troubleshooting` with broken-cluster scenarios
+(add a README, a `docs/labs/troubleshooting.md` page, a LABS.md row), bank
+`troubleshooting-scenarios.md` (7 entries so far; the target is 40, so add several TS entries from this
+chapter). Likely plan on one kind cluster: a script that breaks things one at a time and, for each,
+records the symptom, the first three commands' real output and the fix, then repairs it: Pending
+(insufficient CPU, unbound PVC, taint), CrashLoopBackOff (exit code, previous logs), ImagePullBackOff
+(bad tag; the exact event), OOMKilled (exit 137, last state), NotReady (kubelet stopped; the node
+conditions and taints), DNS (CoreDNS scaled to 0; the exact client error), 503 from a Service with no
+endpoints (selector typo) and a 502/504 from an ingress or a slow backend if cheap, a pod stuck
+Terminating (a finalizer), a webhook outage (a failing ValidatingWebhookConfiguration with
+`failurePolicy: Fail` and its error), and a slow API server (APF metrics, a heavy LIST) if cheap. Much of
+this was measured in earlier chapters (C6, C8, C9, C12, C13, C18, C23); link to them and reuse their
+findings rather than re-deriving, and keep the chapter a playbook: symptom, first three commands, causes
+by likelihood, fix. Check versions from the cluster. Write `docs/03-kubernetes/27-troubleshooting.md`,
+wire, review, commit. Then Part C's P0 chapters are complete; continue with the build order (Part E, G,
+D, K, M, N, L, then P1). Docker Desktop must be running (start
+`C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
 
 ## Done
 
@@ -34,6 +35,7 @@ Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Des
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | C26 Disaster recovery for clusters | Chapter, C26 part of `labs/05-kubernetes-internals` **tested** (3/3 on runs 2, 3, 6 and 7; 6 and 7 after review fixes; two kind clusters in turn): `etcdctl snapshot save` of 1.40 to 1.54 MB in about 0.4 s with exec overhead, the PKI copied separately; changes after the snapshot, then a namespace deleted (its local-path PV and directory gone, an unbound token rejected with its ServiceAccount); restore with `etcdutl snapshot restore` (member flags, `--bump-revision 1000000000 --mark-compacted`), static pods stopped by moving manifests, data dir swapped: `/readyz` down about 33 s; snapshot-time state back (namespace, 2 replicas, `mode=v1`, the hand-made Secret), later objects gone, PVC bound to an empty `DirectoryOrCreate` directory, pods with identical UIDs (restartCount 1, unexplained), resourceVersions about 10^9 + snapshot revision, ServiceAccount UID unchanged so its dead token worked again, the Secret-bound token rejected; rebuild from the manifests on a second cluster in 41 to 43 s: empty volume, pods needing the Secret not in Git `CreateContainerConfigError`, old token and admin certificate rejected. 1 bank entry (KOPS-03) + 5 in chapter, 18 flashcards. Reviewer findings applied: ranges only from runs of the current script, the bump credited to the etcd docs and described exactly, API downtime actually measured, the rebuild time without its sleep, the ServiceAccount UID and PV type measured, the restartCount mechanism left open, restart of kubelets labelled from docs, encryption and managed-control-plane claims corrected, the admin-certificate result asserted, restore failure now stops the script, multi-member, integrity, side-effect and Velero limits added |
 | 3 | C23 Cluster operations: upgrades and node lifecycle | Chapter, C23 part of `labs/05-kubernetes-internals` **tested** (6/6 on runs 5 to 8, 7 and 8 after review fixes): a three-node kind cluster built from `kindest/node:v1.36.4` and upgraded to v1.37.0 with kubeadm, binaries copied from the v1.37.0 node image; `upgrade plan` (etcd 3.6.8 to 3.7.0, control plane, CoreDNS v1.14.2 to v1.14.6, kube-proxy); `upgrade apply` in 171 to 195 s with its log order (images, etcd certificates, etcd, API server certificates, control plane, kubelet config, add-ons) and backups in `/etc/kubernetes/tmp`; single control plane: `/readyz` failing 105 to 119 s; kubelets still v1.36.4 until each node was drained and given the new kubelet; two clients outside the cluster (control-plane NodePort and a drained worker's NodePort) got only 200s; drain refused DaemonSet, emptyDir and unmanaged pods without flags; PDB 4 of 4: 10 refused evictions, no web pod evicted, `global timeout reached`, node left cordoned; worker drains kept web at 3 or more available; all web pods on one worker afterwards; both kubeadm versions refused the downgrade in dry runs; deprecated Endpoints warning and metric, removed `policy/v1beta1` error. New `kubernetes-operations.md` bank (2) + 5 in chapter, 22 flashcards. Reviewer findings applied: the zero-error headline is now asserted, downgrade attempts are dry runs with specific messages, "PDB pacing" replaced by measured availability, the blocking-PDB test waits for status and checks no web eviction, apply internals now from kubeadm's log, outage numbers attributed per run, client-test limits stated and a second client added, HA add-on deferral and etcd fault tolerance, managed-control-plane claim removed, rollback paths corrected, trap and poller cleanup fixed, other upgrade topics listed as from documentation |
 | 3 | C20 Pod security and secrets | Chapter, C20 part of `labs/05-kubernetes-internals` **tested** (5/5 on runs 2, 3, 10 and 11; two-node kind 1.37.0 whose API server the script reconfigures for encryption): an unlabelled namespace admitted a privileged pod; baseline refused privileged and hostPath with the field named; warn=restricted only warned; restricted needed allowPrivilegeEscalation false, drop ALL, runAsNonRoot, seccomp RuntimeDefault; relabelling and `--dry-run=server` warned about running violators without touching them; `runAsNonRoot` with a root image admitted then `CreateContainerConfigError`; a Deployment in a restricted namespace got a warning, 0 pods and `FailedCreate`; a privileged hostPID pod with `/` mounted read 7 of 8 token files on the node (the eighth, 0600 uid 1000, after `nsenter` into the node's mount namespace), used another namespace's token to read its Secret, found the kubelet certificate, ran `crictl exec` into another namespace's container after `nsenter`, and wrote to the node; Secrets base64 and plain in etcd; aescbc via EncryptionConfiguration (API server back in 37 to 45 s): new Secrets `k8s:enc:aescbc:v1:key1:`, 3 of 4 unencrypted until `get -o json | replace`, then 0; mounted Secret updated after 66 to 86 s, env and subPath not, immutable refused, volume on tmpfs, 1 MiB limit. 1 bank entry (KSEC-03) + 5 in chapter, 26 flashcards. Reviewer findings applied: the unencrypted count could never fail (now per key, with a control), "every token" corrected and the unreadable token identified, exec and node writes measured, a kept-cluster rerun would have broken encryption (now refused), aescbc rated weak and KMS v1 deprecated, control lists completed, PSA workload warnings, dry-run and kubelet runAsNonRoot measured, update semantics (`Watch`, `syncFrequency`, until restart, directory watches, checksum caveat), user-namespace rules, pod creators can read Secrets |
 | 3 | C19 RBAC, ServiceAccounts and workload identity | Chapter, C19 part of `labs/05-kubernetes-internals` **tested** (7/7 on runs 6, 7, 10 and 11; two-node kind 1.37.0; requests as ServiceAccounts use only their tokens): no token Secrets for new ServiceAccounts; a new one has only self-reviews, cluster trust bundles, discovery, health and issuer discovery (default bindings listed); `kubectl --token` with the admin kubeconfig authenticated as `kubernetes-admin`; hand evaluation, `can-i`, `--as` and real requests agree and the 403 names user, verb, resource, group and namespace; aggregation filled an empty ClusterRole and extended `view` for a CRD; escalate, bind, create pods + `pods/log` (stole a stronger token), `serviceaccounts/token`, impersonate (refusal text `impersonate-on:serviceaccount:get`, `ConstrainedImpersonation` beta) and `*` on roles each refused then allowed by one rule, but `*` on roles and rolebindings could not bind ClusterRole `admin`; `edit` has full Secrets verbs and impersonate on serviceaccounts; projected token bound to pod and node, 3607 s requested, issued for a year with `warnafter` 3607 s, rejected 6 to 7 s after the pod was gone; TokenRequest minimum 10 minutes, other audiences rejected; legacy Secret token without `exp`, `legacy-token-last-used` label, rejected 8 s after delete if just used and at once if idle (recent authentications are cached); Secret-bound and deleted-ServiceAccount tokens rejected after 10 to 11 s; an IRSA-style token (aud `sts.amazonaws.com`, 86,400 s) verifiable from the JWKS. New `kubernetes-security.md` bank (2) + 5 in chapter, 30 flashcards. Reviewer findings applied: default bindings corrected and measured, resourceNames rules, the one-year extension and refresh rules labelled from documentation, the admission plugin adds the volume, "immediately" replaced by measured delays and the cache explanation tested, wildcard `bind` measured (and found limited), the `--token` trap measured, public issuer requirements, ConstrainedImpersonation interpretation labelled, unmeasured escalation paths labelled, `edit` measured, workload-identity table completed (annotations, audiences, addresses, principal format), retries for RBAC propagation, a `pipefail` + `grep -q` bug that hid rejections |
@@ -70,11 +72,11 @@ Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Des
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 46 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, F8) | about 165 |
-| Interview entries (full format) | 317 | 600+ |
+| Chapters written | 47 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, F8) | about 165 |
+| Interview entries (full format) | 323 | 600+ |
 | Troubleshooting scenarios | 7 | 40 |
-| Flashcards | 922 | about 1,500 |
-| Labs tested | 8 lab folders (Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20 and C23, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 940 | about 1,500 |
+| Labs tested | 8 lab folders (Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
@@ -150,6 +152,12 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 - Assert the headline: a chapter claim such as "0 errors" needs a grep for `0 not 200`, not a count of
   requests. And run potentially destructive commands meant to be refused (downgrades) with `--dry-run`.
 - In a kind node, `/tmp` is a tmpfs: `docker cp` into it is invisible inside the node.
+- Quote measured ranges only from runs of the script version you publish; an earlier run's numbers
+  (C26's run 1) silently widen ranges and add values no current output shows.
+- "Back in N s" is not downtime: poll the service throughout and report when it failed and recovered.
+- In Python edit scripts, a replacement string must not end with a backslash-escaped double quote right
+  before the closing triple quote; end the shell text with a plain quote inside triple single quotes, or
+  use the editor tool.
 - Never background a shell *function* and then `kill`/`wait` on `$!`: it is the subshell's PID. Start
   daemons with `ip netns exec ... &` directly (ip execs the program), and never use a bare `wait`.
 
