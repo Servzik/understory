@@ -25,5 +25,6 @@ able to explain" list.
 | Networking fundamentals: routing, ARP and NAT in namespaces | Docker only | [Lab page](networking-fundamentals.md) |
 | Life of a request: trace one request hop by hop | Docker, kind | [Lab page](life-of-a-request.md) |
 | Supply chain: Checkov, Kyverno, Syft, Grype, Cosign, signed-image admission | Static part: nothing. Cluster part: Docker, kind | [Lab page](supply-chain.md) |
+| Troubleshooting: twelve broken-cluster scenarios, symptom to fix | Docker, kind | [Lab page](troubleshooting.md) |
 
 The full list of planned labs is in `CONTENT_PLAN.md`.

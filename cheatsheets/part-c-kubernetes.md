@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20, C23, C26.
+Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -347,4 +347,33 @@ is clean but loses non-Git state and changes the cluster's identity. Test by res
 
 ```text
 etcdctl snapshot save F   etcdutl snapshot status F -w table   etcdutl snapshot restore F --data-dir D --name N --initial-cluster N=P --initial-advertise-peer-urls P --bump-revision 1000000000 --mark-compacted
+```
+
+## C27 Troubleshooting playbook
+
+**The 60-second version.** Find the stage where the pod stopped, then read the one field that says why:
+the PodScheduled condition, the `Failed` pull event, `lastState` and the logs, the `Unhealthy` event,
+the EndpointSlice, by-name versus by-IP, the node's Ready condition, `deletionTimestamp` and finalizers,
+the webhook error. STATUS misleads: a crash loop read `Error`, an OOM-killed container `Running`, a pod
+held by a finalizer `Error` once its container stopped.
+
+| Symptom | Read this | Measured signature |
+|---|---|---|
+| Pending | PodScheduled | `0/2 nodes are available: 1 Insufficient cpu, ...`; PVC `storageclass ... not found` |
+| ImagePullBackOff | `Failed` event | `... docker.io/library/busybox:1.37-doesnotexist: not found` |
+| Crash loop | lastState, logs | STATUS `Error` in 120 of 120 samples; plain `logs` worked, `--previous` failed while terminated |
+| Missing binary | lastState message | `StartError` exit 128, no logs |
+| OOM | lastState | `OOMKilled exit 137`; STATUS `Running` after the restart |
+| Config error | event | `configmap "app-config" not found`; same pod started once created |
+| 0/1 Running | `Unhealthy` event | rollout stalled; old pods served |
+| Refused | EndpointSlice | empty; curl exit 7 in under 1 ms |
+| DNS | name vs IP | name exit 6 (curl image, about 4.8 s), IP 200 |
+| NotReady | Ready condition | `NodeStatusUnknown` after 44 to 53 s, `unreachable` taints, pods `1/1 Running` but out of the endpoints |
+| Will not delete | deletionTimestamp | finalizer; `Terminating` during the grace period, then `Error`, phase `Failed` |
+| Namespace stuck | its conditions | `NamespaceDeletionDiscoveryFailure` from an unavailable APIService |
+| Writes fail | the error | `failed calling webhook ... not found`; only within its `namespaceSelector` |
+
+```text
+kubectl describe pod P   kubectl events --for pod/P   kubectl logs P [--previous]   kubectl get endpointslices -l kubernetes.io/service-name=S
+kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 --target=C   kubectl debug node/N -it --image=busybox:1.37
 ```

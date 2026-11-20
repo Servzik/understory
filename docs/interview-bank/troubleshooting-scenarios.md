@@ -5,7 +5,7 @@ the commands at each step and the usual root causes in order of likelihood. Prac
 through the reasoning aloud before opening the answer. Interviewers score the *order* of your
 checks and whether each check would actually split the hypotheses.
 
-Seven scenarios so far (six from the pilot). More are added with each part.
+Thirteen scenarios so far (six from the pilot, six from C27). More are added with each part.
 
 ---
 
@@ -183,5 +183,183 @@ volume unmount stuck on dead storage; a hung container runtime.
 deletion only with the duplicate-identity risk understood. Chapters
 [C8](../03-kubernetes/08-kubelet.md#what-kubectl-delete-pod-does),
 [C7](../03-kubernetes/07-controllers.md#finalizers).
+
+</details>
+
+---
+
+### TS-08 "The new pods are Pending and the deploy is stuck."
+
+`SRE, Platform · fundamental · scheduling, storage`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Read the scheduler's verdict.** `kubectl describe pod`: the `PodScheduled` condition and the
+   `FailedScheduling` event count nodes per reason. In the C27 lab a 64-CPU request on 32-CPU nodes gave
+   "0/2 nodes are available: 1 Insufficient cpu, 1 node(s) had untolerated taint(s)".
+2. **Follow what it names.** Insufficient CPU or memory: `kubectl describe node` (allocatable and the
+   requests already placed), and the pod's requests for a typo (`64` instead of `64m`). Unbound PVC:
+   `kubectl get pvc` and its events; in the lab a missing class gave `storageclass.storage.k8s.io
+   "fast-ssd" not found`. Taints, affinity, topology spread: the node labels and taints.
+3. **Is something supposed to add capacity?** If a cluster autoscaler or Karpenter runs, its events on
+   the pod say whether a new node would fit and why not.
+4. **Rule out admission.** Quota and policy failures never create the pod; they show on the ReplicaSet's
+   events (`FailedCreate`), not as Pending.
+
+**Root causes, most likely first.** Requests too large for any node's free allocatable; a PVC that cannot
+bind (class, zone, provisioner); taints without tolerations; affinity or spread that cannot be met; the
+autoscaler at its maximum or unable to provision the instance type.
+
+**Fix.** What the message names. Chapters [C27](../03-kubernetes/27-troubleshooting.md#pending),
+[C6](../03-kubernetes/06-scheduler.md), [C18](../03-kubernetes/18-storage.md).
+
+</details>
+
+---
+
+### TS-09 "A pod keeps restarting, and the logs are empty."
+
+`SRE, Platform, Backend · fundamental · kubelet, containers`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Exit code and reason first.** `kubectl describe pod`: `Last State: Terminated`, reason and exit
+   code. 137 with `OOMKilled` is memory; 137 with `Liveness probe failed` events is a liveness kill;
+   another code is the application's own exit.
+2. **The right logs.** While the container is shown terminated (the STATUS column often reads `Error`
+   rather than `CrashLoopBackOff`; measured in C27), plain `kubectl logs` returns the container that just
+   died, and `--previous` can fail; once it is running again, `--previous` gives the dead one.
+3. **Still nothing?** The process may die before logging: check the command and arguments, the image's
+   entrypoint, file permissions, and missing configuration (`kubectl get pod -o yaml` for env and
+   mounts). Run the image with a shell: `kubectl debug POD -it --copy-to=dbg --container=c -- sh`.
+4. **Start-up dependencies.** An application that exits when its database is unreachable crash-loops
+   for as long as the database is down; its last log line usually says so.
+
+**Root causes, most likely first.** Configuration missing or wrong; a dependency unreachable at
+start-up; a liveness probe that kills a slow starter (C8); OOM (C9); a wrong command.
+
+**Fix.** What the exit code and logs say; a startup probe for slow starters; retries inside the
+application. Chapters [C27](../03-kubernetes/27-troubleshooting.md#crashloopbackoff),
+[C8](../03-kubernetes/08-kubelet.md#probes).
+
+</details>
+
+---
+
+### TS-10 "The Service returns connection refused, but the pods are Running."
+
+`SRE, Platform · senior · Services`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **How fast does it fail?** An immediate refusal to a ClusterIP means no ready endpoints: kube-proxy's
+   REJECT rule answered in under a millisecond in C12 and C27. A timeout points elsewhere (policy, a node,
+   the CNI).
+2. **The endpoints.** `kubectl get endpointslices -l kubernetes.io/service-name=SVC`: empty means the
+   selector matches no pod, or none is ready. In the C27 lab the selector said `app: wbe`.
+3. **Selector against labels.** `kubectl get svc SVC -o jsonpath='{.spec.selector}'` and `kubectl get
+   pods --show-labels`.
+4. **Ready?** `0/1` pods and `Unhealthy` events mean readiness; check the probe and what the readiness
+   endpoint depends on.
+5. **Endpoints exist and are ready?** Then the pod itself refuses: compare `targetPort` with the port
+   the process listens on (`kubectl exec` and `ss -ltn`, or the image's documentation).
+
+**Root causes, most likely first.** Selector and labels do not match (a rename in one place); pods not
+ready; `targetPort` wrong; all pods on a node that went NotReady.
+
+**Fix.** Fix the selector, labels, probe or port; alert on Services with no ready endpoints. Chapters
+[C27](../03-kubernetes/27-troubleshooting.md#a-service-that-refuses-connections-no-endpoints),
+[C12](../03-kubernetes/12-services.md).
+
+</details>
+
+---
+
+### TS-11 "A node went NotReady."
+
+`SRE, Platform · senior · kubelet, nodes`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **What does the condition say?** `kubectl describe node`: `NodeStatusUnknown: Kubelet stopped
+   posting node status.` (measured in C27 and C8) means the control plane hears nothing: the kubelet is
+   down or the node is unreachable. A `KubeletNotReady` message means the kubelet is alive and names the
+   problem (runtime, CNI, PLEG).
+2. **On the node.** `systemctl status kubelet`, `journalctl -u kubelet` (certificate expiry, a bad
+   configuration after an upgrade, the runtime socket), `crictl ps`, disk (`df`), memory, the kernel log.
+   With no access: the cloud console's instance status and serial log.
+3. **Impact.** The node is tainted `unreachable` at once; its pods stay `Running` in the API with their
+   containers still running, are marked not ready (so they leave Services), and are evicted after their
+   300 s toleration. Is anything single-replica or a StatefulSet on it?
+4. **Many nodes at once?** A network partition or a control-plane problem, not the nodes; eviction
+   slows or stops when a zone is mostly unhealthy.
+
+**Root causes, most likely first.** The kubelet stopped or crash-looping (certificates, configuration,
+upgrades); the runtime hung; disk or memory pressure; the node or its network gone.
+
+**Fix.** Restart and repair the kubelet or runtime; replace the node (cordon, drain, delete) if it is
+broken; for a StatefulSet on a dead node, the `node.kubernetes.io/out-of-service` taint once the node is
+confirmed off. Chapters [C27](../03-kubernetes/27-troubleshooting.md#a-notready-node),
+[C8](../03-kubernetes/08-kubelet.md#node-heartbeats-and-notready), [C23](../03-kubernetes/23-cluster-operations.md).
+
+</details>
+
+---
+
+### TS-12 "Every `kubectl apply` in one namespace fails with an internal error."
+
+`SRE, Platform · senior · admission`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Read the whole error.** "failed calling webhook NAME" is an admission webhook; the rest of the
+   message says why (in the C27 lab: `service "policy" not found`; otherwise connection refused, a
+   timeout, a certificate error).
+2. **Find it.** `kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations`; match the
+   webhook name; read its `rules`, `namespaceSelector`, `failurePolicy` and `timeoutSeconds`. Its scope
+   explains why only some namespaces or resources fail (measured: writes outside its selector worked).
+3. **Its backend.** The Service, EndpointSlice and pods behind `clientConfig`, and the `caBundle` against
+   the serving certificate.
+4. **Unblock.** Restore the backend. If that will take time and the policy is not critical, set
+   `failurePolicy: Ignore` or delete the configuration (and recreate it after); write down that you did.
+
+**Root causes, most likely first.** The webhook's pods down or not ready (often after a node drain or an
+upgrade); an expired or rotated certificate not matching `caBundle`; a NetworkPolicy blocking the API
+server; a webhook slower than its timeout.
+
+**Fix.** Run webhooks with replicas and a PodDisruptionBudget; exclude `kube-system` and their own
+namespace; short timeouts; alert on admission webhook rejections. Chapters
+[C27](../03-kubernetes/27-troubleshooting.md#a-webhook-outage),
+[C4](../03-kubernetes/04-api-server.md#admission-mutate-validate-the-schema-validate-with-policy).
+
+</details>
+
+---
+
+### TS-13 "Nothing can resolve names, cluster-wide."
+
+`SRE, Platform · senior · DNS`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **By name and by IP from one pod.** If the ClusterIP answers and the name does not, it is DNS. In the
+   C27 lab, with CoreDNS at zero, curl by name failed (exit 6) and by IP got 200.
+2. **CoreDNS itself.** `kubectl -n kube-system get pods -l k8s-app=kube-dns`, the `kube-dns`
+   EndpointSlice, CoreDNS logs (`forward` errors, `SERVFAIL`, plugin errors after a ConfigMap change),
+   CPU throttling and OOM kills.
+3. **The shape of the failure.** Instant failures for glibc clients mean no CoreDNS endpoints (REJECT;
+   C13); timeouts mean CoreDNS exists but does not answer, or packets to it are dropped (policy, conntrack,
+   the node). Client libraries differ: the lab's curl image waited about five seconds where glibc failed
+   in a millisecond.
+4. **Recent changes.** The CoreDNS ConfigMap, a NetworkPolicy on port 53, a node pool change that moved
+   both CoreDNS pods, an upstream resolver.
+
+**Root causes, most likely first.** CoreDNS overloaded or throttled (often `ndots:5` amplification); a
+bad CoreDNS configuration; a policy blocking DNS; the upstream resolver down; all replicas on one failed
+node.
+
+**Fix.** Restore CoreDNS (scale, revert the configuration, raise limits); spread its replicas;
+NodeLocal DNSCache; lower query volume. Chapters [C27](../03-kubernetes/27-troubleshooting.md#dns-down),
+[C13](../03-kubernetes/13-dns.md).
 
 </details>

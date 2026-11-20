@@ -1,26 +1,21 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part C in progress (C1, C2, C4 to C14, C18 to C20, C23 and C26 done). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part C P0 chapters complete (C1, C2, C4 to C14, C18 to C20, C23, C26 and C27 done; P1 chapters C3, C15 to C17, C21, C22, C24, C25 later). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** C27 (Troubleshooting playbook), the last P0 chapter in Part C. Read the C27 entry
-in `CONTENT_PLAN.md` first: a new lab folder `labs/10-troubleshooting` with broken-cluster scenarios
-(add a README, a `docs/labs/troubleshooting.md` page, a LABS.md row), bank
-`troubleshooting-scenarios.md` (7 entries so far; the target is 40, so add several TS entries from this
-chapter). Likely plan on one kind cluster: a script that breaks things one at a time and, for each,
-records the symptom, the first three commands' real output and the fix, then repairs it: Pending
-(insufficient CPU, unbound PVC, taint), CrashLoopBackOff (exit code, previous logs), ImagePullBackOff
-(bad tag; the exact event), OOMKilled (exit 137, last state), NotReady (kubelet stopped; the node
-conditions and taints), DNS (CoreDNS scaled to 0; the exact client error), 503 from a Service with no
-endpoints (selector typo) and a 502/504 from an ingress or a slow backend if cheap, a pod stuck
-Terminating (a finalizer), a webhook outage (a failing ValidatingWebhookConfiguration with
-`failurePolicy: Fail` and its error), and a slow API server (APF metrics, a heavy LIST) if cheap. Much of
-this was measured in earlier chapters (C6, C8, C9, C12, C13, C18, C23); link to them and reuse their
-findings rather than re-deriving, and keep the chapter a playbook: symptom, first three commands, causes
-by likelihood, fix. Check versions from the cluster. Write `docs/03-kubernetes/27-troubleshooting.md`,
-wire, review, commit. Then Part C's P0 chapters are complete; continue with the build order (Part E, G,
-D, K, M, N, L, then P1). Docker Desktop must be running (start
-`C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
+**Next exact step:** Part E, starting with E1 (Terraform core: graph, plan, apply, providers). Read
+the Part E section of `CONTENT_PLAN.md` first (E1 to E4, E6 to E8, E10 and E11 are P0): lab
+`labs/11-terraform-localstack`, bank `terraform-iac.md` (target 50; create it and add it to the bank
+index and the nav). Plan the lab so it runs here: Terraform or OpenTofu and LocalStack in Docker (pin
+versions; check that the LocalStack image's free tier covers the services used), or, if LocalStack is
+not workable, providers that need no cloud (`local`, `random`, `null`, `terraform_data`, the Docker or
+Kubernetes provider against kind) and say so. Measure what the chapter claims: the graph
+(`terraform graph`), what `plan` compares (refresh, state, configuration), "known after apply", `count`
+versus `for_each` addresses in state and what removing a middle element does, the lock file's hashes,
+provider plugin start-up (`TF_LOG`). Create `docs/05-iac-cicd-gitops/01-terraform-core.md`, a Part E
+cheat sheet and flashcard file (check `tools/check_flashcards.py` for the file list), wire, review,
+commit. Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if
+`docker info` fails).
 
 ## Done
 
@@ -35,6 +30,7 @@ D, K, M, N, L, then P1). Docker Desktop must be running (start
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | C27 Troubleshooting playbook | Chapter, new lab `labs/10-troubleshooting` **tested** (16/16 on runs 11 and 12; runs 1 to 10 of earlier versions; a review after run 7): fifteen faults on a two-node kind cluster, each with its first commands' real output and the fix: Pending (`Insufficient cpu` message; a PVC naming a missing class, `ProvisioningFailed ... not found`, PVC and pod recreated), ImagePullBackOff (the first `Failed` event), a crash loop (STATUS `Error` with state terminated in 120 of 120 samples of the final runs, `CrashLoopBackOff` in 16 to 18 of 60 in earlier runs; `logs --previous` failed whenever terminated, plain `logs` worked), a missing binary (`StartError` exit 128, `RunContainerError`, no logs), an init container (`Init:Error`, `logs -c`), OOMKilled (exit 137 in lastState, STATUS cycling), CreateContainerConfigError (same pod UID after the fix), a selector typo (empty slice, curl exit 7 in 0.65 ms), a bad readiness probe (0/1, old pods served 30 of 30, `ProgressDeadlineExceeded`), DNS down (glibc in C13 0 to 1 ms vs Alpine curl 4.77 s, exit 6; by IP 200), NotReady (44 to 53 s; pods 1/1 Running, containers running, but Ready False, out of the slice, Service refused), finalizers (`Terminating` only during the grace period, then `Error` phase `Failed`), a webhook outage (111 to 112 ms, only in its namespaceSelector), a namespace stuck on an unavailable APIService (`NamespaceDeletionDiscoveryFailure`). Unmeasured: 5xx at the edge, slow API server, etcd, unreachable control plane, Multi-Attach, CoreDNS loop (documentation, labelled). 6 bank scenarios (TS-08 to TS-13) + 5 in chapter, 22 flashcards. Reviewer findings applied: claims contradicted by later runs rewritten, ranges only from the final runs, silent wait timeouts now failures, the grace-period dependence measured, readiness proven with 30 requests and a deadline, UID checked, kernel-log line dropped, technical fixes (startup probes restart, ConsistentListFromCache, APF headers are UIDs, NOSPACE alarm, quota is FailedCreate), hands-on split into run and documented commands, gaps added (namespace, init, evictions, Multi-Attach, unreachable API server, 5xx first commands) |
 | 3 | C26 Disaster recovery for clusters | Chapter, C26 part of `labs/05-kubernetes-internals` **tested** (3/3 on runs 2, 3, 6 and 7; 6 and 7 after review fixes; two kind clusters in turn): `etcdctl snapshot save` of 1.40 to 1.54 MB in about 0.4 s with exec overhead, the PKI copied separately; changes after the snapshot, then a namespace deleted (its local-path PV and directory gone, an unbound token rejected with its ServiceAccount); restore with `etcdutl snapshot restore` (member flags, `--bump-revision 1000000000 --mark-compacted`), static pods stopped by moving manifests, data dir swapped: `/readyz` down about 33 s; snapshot-time state back (namespace, 2 replicas, `mode=v1`, the hand-made Secret), later objects gone, PVC bound to an empty `DirectoryOrCreate` directory, pods with identical UIDs (restartCount 1, unexplained), resourceVersions about 10^9 + snapshot revision, ServiceAccount UID unchanged so its dead token worked again, the Secret-bound token rejected; rebuild from the manifests on a second cluster in 41 to 43 s: empty volume, pods needing the Secret not in Git `CreateContainerConfigError`, old token and admin certificate rejected. 1 bank entry (KOPS-03) + 5 in chapter, 18 flashcards. Reviewer findings applied: ranges only from runs of the current script, the bump credited to the etcd docs and described exactly, API downtime actually measured, the rebuild time without its sleep, the ServiceAccount UID and PV type measured, the restartCount mechanism left open, restart of kubelets labelled from docs, encryption and managed-control-plane claims corrected, the admin-certificate result asserted, restore failure now stops the script, multi-member, integrity, side-effect and Velero limits added |
 | 3 | C23 Cluster operations: upgrades and node lifecycle | Chapter, C23 part of `labs/05-kubernetes-internals` **tested** (6/6 on runs 5 to 8, 7 and 8 after review fixes): a three-node kind cluster built from `kindest/node:v1.36.4` and upgraded to v1.37.0 with kubeadm, binaries copied from the v1.37.0 node image; `upgrade plan` (etcd 3.6.8 to 3.7.0, control plane, CoreDNS v1.14.2 to v1.14.6, kube-proxy); `upgrade apply` in 171 to 195 s with its log order (images, etcd certificates, etcd, API server certificates, control plane, kubelet config, add-ons) and backups in `/etc/kubernetes/tmp`; single control plane: `/readyz` failing 105 to 119 s; kubelets still v1.36.4 until each node was drained and given the new kubelet; two clients outside the cluster (control-plane NodePort and a drained worker's NodePort) got only 200s; drain refused DaemonSet, emptyDir and unmanaged pods without flags; PDB 4 of 4: 10 refused evictions, no web pod evicted, `global timeout reached`, node left cordoned; worker drains kept web at 3 or more available; all web pods on one worker afterwards; both kubeadm versions refused the downgrade in dry runs; deprecated Endpoints warning and metric, removed `policy/v1beta1` error. New `kubernetes-operations.md` bank (2) + 5 in chapter, 22 flashcards. Reviewer findings applied: the zero-error headline is now asserted, downgrade attempts are dry runs with specific messages, "PDB pacing" replaced by measured availability, the blocking-PDB test waits for status and checks no web eviction, apply internals now from kubeadm's log, outage numbers attributed per run, client-test limits stated and a second client added, HA add-on deferral and etcd fault tolerance, managed-control-plane claim removed, rollback paths corrected, trap and poller cleanup fixed, other upgrade topics listed as from documentation |
 | 3 | C20 Pod security and secrets | Chapter, C20 part of `labs/05-kubernetes-internals` **tested** (5/5 on runs 2, 3, 10 and 11; two-node kind 1.37.0 whose API server the script reconfigures for encryption): an unlabelled namespace admitted a privileged pod; baseline refused privileged and hostPath with the field named; warn=restricted only warned; restricted needed allowPrivilegeEscalation false, drop ALL, runAsNonRoot, seccomp RuntimeDefault; relabelling and `--dry-run=server` warned about running violators without touching them; `runAsNonRoot` with a root image admitted then `CreateContainerConfigError`; a Deployment in a restricted namespace got a warning, 0 pods and `FailedCreate`; a privileged hostPID pod with `/` mounted read 7 of 8 token files on the node (the eighth, 0600 uid 1000, after `nsenter` into the node's mount namespace), used another namespace's token to read its Secret, found the kubelet certificate, ran `crictl exec` into another namespace's container after `nsenter`, and wrote to the node; Secrets base64 and plain in etcd; aescbc via EncryptionConfiguration (API server back in 37 to 45 s): new Secrets `k8s:enc:aescbc:v1:key1:`, 3 of 4 unencrypted until `get -o json | replace`, then 0; mounted Secret updated after 66 to 86 s, env and subPath not, immutable refused, volume on tmpfs, 1 MiB limit. 1 bank entry (KSEC-03) + 5 in chapter, 26 flashcards. Reviewer findings applied: the unencrypted count could never fail (now per key, with a control), "every token" corrected and the unreadable token identified, exec and node writes measured, a kept-cluster rerun would have broken encryption (now refused), aescbc rated weak and KMS v1 deprecated, control lists completed, PSA workload warnings, dry-run and kubelet runAsNonRoot measured, update semantics (`Watch`, `syncFrequency`, until restart, directory watches, checksum caveat), user-namespace rules, pod creators can read Secrets |
@@ -72,11 +68,11 @@ D, K, M, N, L, then P1). Docker Desktop must be running (start
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 47 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, F8) | about 165 |
-| Interview entries (full format) | 323 | 600+ |
-| Troubleshooting scenarios | 7 | 40 |
-| Flashcards | 940 | about 1,500 |
-| Labs tested | 8 lab folders (Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
+| Chapters written | 48 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, F8) | about 165 |
+| Interview entries (full format) | 328 | 600+ |
+| Troubleshooting scenarios | 13 | 40 |
+| Flashcards | 962 | about 1,500 |
+| Labs tested | 9 lab folders (troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
@@ -158,6 +154,13 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 - In Python edit scripts, a replacement string must not end with a backslash-escaped double quote right
   before the closing triple quote; end the shell text with a plain quote inside triple single quotes, or
   use the editor tool.
+- Never edit a script while a background run of it is executing (bash reads the file as it runs), and
+  check that every edit landed (a count, not `sed` silence) before starting the next run: C27 lost a
+  pair of runs to a `sed` that matched nothing.
+- Poll for a stable signal, not a transient one: one-second polling missed `waiting:CrashLoopBackOff`
+  for 180 s while 60 later samples caught it 16 times in another run. Wait for a counter (restarts).
+- A later run can contradict a measured claim (C27's crash-loop STATUS, nslookup's error): write the
+  claim from all runs of the published script, and name earlier runs when citing them.
 - Never background a shell *function* and then `kill`/`wait` on `$!`: it is the subshell's PID. Start
   daemons with `ip netns exec ... &` directly (ip execs the program), and never use a bare `wait`.
 

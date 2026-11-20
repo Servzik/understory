@@ -123,6 +123,7 @@ nav:
       - C20 Pod security and secrets: 03-kubernetes/20-pod-security-secrets.md
       - C23 Cluster operations and upgrades: 03-kubernetes/23-cluster-operations.md
       - C26 Disaster recovery for clusters: 03-kubernetes/26-disaster-recovery.md
+      - C27 Troubleshooting playbook: 03-kubernetes/27-troubleshooting.md
   - D. Cloud:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
@@ -170,4 +171,5 @@ nav:
       - Kubernetes internals: labs/kubernetes-internals.md
       - Graceful shutdown: labs/graceful-shutdown.md
       - Kubernetes networking: labs/kubernetes-networking.md
+      - Troubleshooting: labs/troubleshooting.md
   - Glossary: glossary.md
