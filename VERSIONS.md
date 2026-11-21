@@ -22,6 +22,9 @@ Re-check this file before an interview loop: several of these change every few m
 | Trivy | v0.76.2 | Docs | <https://github.com/aquasecurity/trivy/releases> |
 | Checkov | v3.4.5 (2026-11-12) | Installed (runs on Python 3.14 although PyPI classifiers stop at 3.13) | <https://pypi.org/project/checkov/> |
 | Terraform | v1.17.1 | Installed; labs run the `hashicorp/terraform:1.17.1` image (the Windows binary's registry downloads were reset over IPv6) | `terraform version` |
+| OpenTofu | v1.13.9 (2026-11-05) | Lab image `ghcr.io/opentofu/opentofu:1.13.9` (E4) | `tofu version`; <https://github.com/opentofu/opentofu/releases> |
+| conftest / OPA | conftest v0.71.1, OPA 1.21.1 | Lab image `openpolicyagent/conftest:v0.71.1` (E4) | `conftest --version` |
+| tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |
 | LocalStack | 2026.10.8 (image of 2026-11-18) | Refuses to start without `LOCALSTACK_AUTH_TOKEN` (an account); not used | `docker run localstack/localstack` |
 | crane (go-containerregistry) | v0.22.1 | Installed (built with `go install`) | `crane version` |
@@ -74,5 +77,5 @@ Re-check this file before an interview loop: several of these change every few m
 ## Not yet checked (to verify when the relevant chapter is written)
 
 Dynamic Resource Allocation status, Kueue API version, vLLM and Triton metric names, Karpenter version,
-Terraform vs OpenTofu licensing status, Argo CD and Flux versions, NVIDIA GPU Operator version, KWOK version,
+Argo CD and Flux versions, NVIDIA GPU Operator version, KWOK version,
 Prometheus 3.x and OpenTelemetry Collector versions.

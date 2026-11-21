@@ -298,3 +298,97 @@ disappears because teams no longer share one lock.
 **Chapter:** [E3](../05-iac-cicd-gitops/03-modules-environments.md#how-big-should-a-state-be-measured-partly).
 
 </details>
+
+### TF-11 How do you test a Terraform module, and what does each kind of test miss?
+
+`DevOps, Platform · senior · testing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Whether you know what each layer sees, and the cost of real tests.
+
+**Strong spoken answer.** In layers by cost. `fmt -check` and `validate` on every commit: no credentials,
+but validate checks syntax, references, types and argument names only; in a lab it passed a value that
+broke a validation rule and a provider pointed at a dead socket. Then `terraform test`: mocked runs
+(`mock_provider`, `command = plan`) for logic, with `expect_failures` on validation rules and
+preconditions; four such runs took about 1.6 s. Mocks invent values (a random 8-character string for a
+data source's `driver`, empty lists), so pin what conditions read with `mock_data` or overrides, and
+remember they know nothing about the API. Before a release, real-provider runs (about 5.5 s for one
+container in the lab, minutes in a cloud) in a sandbox account. Those can leak: when teardown failed the
+command exited 1 with `2 passed, 0 failed` and saved the leftover state in `.terraform/test/`, so names
+carry the run ID, everything is tagged, and a sweeper cleans up.
+
+**Follow-up chain.**
+
+1. *Why did a plan-run assertion on an ID fail?* `Unknown condition value`: known after apply; and errors
+   skip the file's remaining runs, while failed assertions do not.
+2. *Terratest?* When you must probe the result (HTTP, SSH, SDK calls) after apply.
+
+**Weak answer and red flags.** "We run plan in CI, that is our test." "Mocks prove it works."
+
+**Chapter:** [E4](../05-iac-cicd-gitops/04-testing-policy-opentofu.md#terraform-test-with-a-mocked-provider-measured).
+
+</details>
+
+### TF-12 Our policy check passed a change it should have blocked. How could that happen?
+
+`Platform, Security · senior · policy as code`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The failure modes of plan-time policy.
+
+**Strong spoken answer.** Four ways, each seen in a lab. A static scan of the `.tf` files saw the
+variable's default, while CI passed the real value in the environment: Checkov passed the directory and
+failed the plan JSON. A Rego rule that skipped resources being deleted also skipped a replacement, whose
+actions are `["delete","create"]`, so a privileged container got through. Unknown values are absent from
+`change.after` (18 attributes of one container were unknown), so a "deny if X" rule on them never fires.
+And the engine may not have run: `terraform plan -policies` without the `tfpolicy` plugin printed `Failed
+to connect to policy engine`, planned anyway and exited 0. Fixes: evaluate `show -json` of the real plan;
+test every rule on create, update, replace and delete plans; decide what unknown means per rule; fail the
+job on engine errors; run enforcement in the platform (Sentinel, OPA or Terraform Policy in HCP Terraform)
+so authors cannot skip it.
+
+**Follow-up chain.**
+
+1. *Where does policy sit relative to tests?* Tests check the author's intent; policy checks what the
+   organisation allows, on every plan, owned by another team.
+
+**Weak answer and red flags.** "The tool must have a bug." "We scan the repository with Checkov."
+
+**Chapter:** [E4](../05-iac-cicd-gitops/04-testing-policy-opentofu.md#policy-on-the-plan-conftest-checkov-and-terraform-policy-measured).
+
+</details>
+
+### TF-13 Terraform or OpenTofu? What actually differs, and how would you switch?
+
+`Platform, Staff · staff · OpenTofu`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Judgement, the history, and migration mechanics.
+
+**Strong spoken answer.** HashiCorp moved future releases to the BSL 1.1 in August 2023 (the repository's
+licence is MPL at v1.5.7 and BSL at v1.6.0); OpenTofu forked the MPL code, went GA with 1.6.0 in January
+2024 and joined the CNCF Sandbox in April 2025; IBM completed its HashiCorp purchase in February 2025. For
+internal use the licence rarely decides; features and governance do. On the same code in a lab: the same
+provider installed from `registry.opentofu.org`; each tool read the other's state and planned no change,
+rewriting provider addresses and `terraform_version`; the lock file flipped and broke the other's plan
+(`Inconsistent dependency lock file`) until `init`; four of five Terraform test files failed under
+OpenTofu (mock values at plan time, run outputs in assertions). OpenTofu adds client-side state
+encryption, `-exclude`, `.tofu` files and provider `for_each`; Terraform has HCP Terraform, Stacks,
+Terraform Policy, `query` and actions. To switch: back up, one root at a time, `tofu init`, require a
+no-change plan, apply, pin the binary and commit the lock file; rollback is restoring backups until
+encryption is on, after which Terraform cannot read the state.
+
+**Follow-up chain.**
+
+1. *Can both share modules?* The common language, yes; tool-only features go in `.tofu` files, which
+   Terraform ignores.
+
+**Weak answer and red flags.** "OpenTofu is illegal to use commercially" or "Terraform is illegal now."
+"It is a drop-in, nothing changes."
+
+**Chapter:** [E4](../05-iac-cicd-gitops/04-testing-policy-opentofu.md#opentofu-on-the-same-configuration-tests-and-state-measured).
+
+</details>

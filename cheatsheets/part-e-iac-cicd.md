@@ -67,3 +67,30 @@ resource count. Wire states with data sources or published values, not `terrafor
 module "x" { source = "git::https://...?ref=<tag|sha>" }   module "y" { source = "org/name/provider"  version = "~> 1.2" }
 terraform init [-upgrade]   terraform workspace new|select|show   data "terraform_remote_state" "n" { backend = "..." config = {...} }
 ```
+
+## E4 Testing, policy and the OpenTofu split
+
+**The 60-second version.** Test in layers by cost: fmt and validate (no values, no provider), conditions in
+plan, mocked `terraform test` for logic, real-provider tests before release (they can leak). Put policy on
+`show -json` of the real plan, test rules on replace and delete plans, decide what unknown means, and fail
+on engine errors. OpenTofu is the MPL fork: same language and providers, different registry, lock entries,
+test details and state encryption. One tool per state.
+
+| | |
+|---|---|
+| validate (measured) | exit 0 with no values, a rule-breaking value, a dead provider socket; caught a misspelt argument |
+| terraform test (measured) | default `command = apply`; 4 mocked runs 1.6 s, a real one 5.5 to 5.6 s; failed assertion: next run runs; error: rest skipped |
+| Mocks (measured) | random 8-character strings, empty lists; pin with `mock_data`, `override_resource` |
+| Leaks (measured) | teardown failure: exit 1, `2 passed, 0 failed`, state in `.terraform/test/*.tfstate` |
+| Conditions (measured) | precondition: error; `check`: warning; a check's data source makes `-detailed-exitcode` 2 with no changes |
+| Policy (measured) | static scan missed a TF_VAR value; a skip-deletes rule missed a replacement; unknowns absent from `after`; `-policies` without plugin: exit 0 |
+| Licence (documentation) | BSL 1.1 from August 2023 (MPL at v1.5.7, BSL at v1.6.0); OpenTofu 1.6.0 January 2024, CNCF Sandbox April 2025 |
+| OpenTofu (measured) | `registry.opentofu.org`; state read with no changes, addresses rewritten; lock file flips; `.tofu` beats `.tf`; `-exclude`; encryption unreadable to Terraform |
+
+```text
+terraform fmt -check -diff   terraform validate   terraform test [-filter=F] [-junit-xml=F] [-verbose]
+run "x" { command = plan  variables {...}  assert { condition = ...  error_message = "..." }  expect_failures = [var.v] }
+mock_provider "p" { mock_data "t" { defaults = {...} } }   override_resource { target = r.x  values = {...} }
+terraform plan -out=p && terraform show -json p > plan.json   conftest test -p policy plan.json
+checkov -f plan.json --framework terraform_plan   tofu plan -exclude=ADDR   terraform { encryption { ... } }  (OpenTofu)
+```

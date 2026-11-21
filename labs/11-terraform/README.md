@@ -8,6 +8,8 @@ Runs 1 to 7 were of earlier versions; what they taught is listed below.
 **Teaches:** E1 (`run-e1.sh`), E2 (`run-e2.sh`, 12 checks, 12/12 on its seventh and eighth runs on
 2026-11-21, with PostgreSQL 17.12 as a `pg` backend; about 3.5 minutes).
 E3 (`run-e3.sh`, 8 checks, 8/8 on its eighth and ninth runs; about 6 minutes).
+E4 (`run-e4.sh`, 12 checks, 12/12 on its fourth and fifth runs on 2026-11-22, with OpenTofu 1.13.9,
+conftest 0.71.1 and Checkov 3.4.5; about 5 minutes).
 
 ## Prerequisites
 
@@ -151,6 +153,39 @@ What the earlier runs taught:
     unchanged);
   - the cause of the failed rename was inferred (now the attached containers are recorded).
 
+## Part E4: testing, policy and OpenTofu (runs 4 and 5)
+
+```bash
+bash labs/11-terraform/run-e4.sh
+```
+
+The script writes one configuration (a volume and a container with a validated name, a precondition, a
+postcondition and a `check` block), four test files, a Rego policy, a naive Rego policy, a Checkov YAML
+check and a Terraform Policy file into the work folder. Containers and volumes are named `e4-*` and
+labelled `e4=lab`; it refuses to start if any exist and removes them at the end. OpenTofu's providers are
+cached in the `opentofu-plugin-cache` volume. Checkov runs from the handbook's `.venv`.
+
+| Section | Measured |
+|---|---|
+| 1. fmt, validate | `fmt -check` exit 3 on a bad file, 0 on the lab's; `validate` exit 0 with no values, with `name=web-1` (breaks the rule) and with the provider on a socket that does not exist; plan with that socket exit 0 (`Plan: 2 to add`, a warning from the check's data source), apply exit 1; `privilegd` caught: `Unsupported argument` |
+| 2. Mocked tests | 4 runs passed in 1.59 and 1.64 s; `-junit-xml` 4 testcases; a failed assertion, then the next run passed; `Unknown condition value` on an ID in a plan run, then `skip`; without `mock_data` the check failed on a random `driver` (`jxar4lcr`, `iv0urko0`) |
+| 3. Real tests | 2 runs passed in 5.54 and 5.59 s, `e4-int` seen during the run, nothing after; with the volume held: exit 1, `Failure! 2 passed, 0 failed.`, `timeout while waiting for state to become 'removed'`, `docker_volume.data` to clean up manually, a state in `.terraform/test/`, destroyed with `destroy -state=` (`1 destroyed`) |
+| 4. Conditions | prod and privileged: exit 1, `Resource precondition failed`; check on `host`: exit 2, `Warning: Check block assertion failed`; missing network: a warning; after apply with nothing changed: `-detailed-exitcode` 2 (`0 to add, 0 to change, 0 to destroy`, the check's data source read during apply); without the check block: exit 0 |
+| 5. Policy | conftest: ordinary plan 0, privileged 1, prod destroy 1 (both resources), replacement `['delete', 'create']` 1; a rule skipping deletes: 1 on the new root, 0 on the replacement; Checkov custom check: static scan passed (default), plan scan failed; built-in checks `passed 0 failed 0 resource_count 0`; `plan -policies` without the plugin: `Failed to connect to policy engine`, `Plan: 2 to add`, exit 0; a missing path exit 1; 18 attributes in `after_unknown`, `id` absent from `after` |
+| 6. OpenTofu | `registry.opentofu.org/kreuzwerker/docker` 4.7.0 signed; lock file 12 `h1:` and 12 `zh:` (Terraform 1 and 12); Terraform's tests under tofu `1 passed, 4 failed, 6 skipped` (`self.network_data is empty list of object`, `There is no variable named "run".`); a portable file passed in both; shared state: tofu planned no change on Terraform's state, rewrote `terraform_version` 1.13.9 and the provider address; Terraform then `Inconsistent dependency lock file` until `init`, and rewrote them back |
+| 7. Encryption and more | top-level keys `encrypted_data`, `encryption_version`, `lineage`, `meta`, `serial`; the name 0 times; PBKDF2 600,000 iterations, SHA-512; wrong passphrase `message authentication failed`; Terraform `init` and `plan` failed (`does not have a "version" attribute`); migration without fallback `encountered unencrypted payload`, with an `unencrypted` fallback state and backup encrypted; `x.tf` / `x.tofu`: Terraform `x.tf`, tofu `x.tofu`; `-exclude` planned only the volume in tofu, `flag provided but not defined` in Terraform |
+
+What the earlier runs taught:
+
+- **Run 1 (6 of 11):** a plan with the Docker provider pointed at a dead socket exited 0 (the provider
+  needed no API to plan new resources), so the check now also applies; plan JSON came from a root that
+  had state, so the privileged change was a replacement, and the first policy, which skipped deletes, passed
+  it (now a measured finding with its own naive policy); Checkov's path was a POSIX path given to a
+  Windows Python; OpenTofu `init` was run after adding encryption, so its plugins were missing.
+- **Run 2 (9 of 12):** wrapped and truncated error lines broke three checks (the plugin name, the
+  passphrase error, the `-exclude` message).
+- **Run 3 (11 of 12):** one more truncated line.
+
 ## Break it further
 
 1. `count` from an unknown value (`length(random_pet.suffix.id) > 0 ? 1 : 0`): what does plan say?
@@ -163,8 +198,8 @@ What the earlier runs taught:
 
 Nothing to do: `run-e1.sh` destroys everything it applied and removes containers and networks labelled
 `e1=lab`; `run-e2.sh` removes the PostgreSQL container, the `e2-net` network and every `e2-*` container; `run-e3.sh`
-removes its `e3-*` containers, volumes and network. The work folders under `out/` and the `e1-plugin-cache` volume stay
-(`docker volume rm e1-plugin-cache` removes the cache).
+removes its `e3-*` containers, volumes and network; `run-e4.sh` removes its `e4-*` containers and volumes. The work folders under `out/` and the `e1-plugin-cache` and `opentofu-plugin-cache` volumes stay
+(`docker volume rm e1-plugin-cache opentofu-plugin-cache` removes the caches).
 
 ## What you should now be able to explain
 
