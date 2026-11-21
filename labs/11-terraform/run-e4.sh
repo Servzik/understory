@@ -334,6 +334,26 @@ deny contains msg if {
 	msg := sprintf("%s: privileged containers are not allowed", [rc.address])
 }
 EOF
+mkdir -p "$OUT/policy/unknown"; cat > "$OUT/policy/unknown/plan.rego" <<'EOF'
+package main
+
+import rego.v1
+
+# hostname is unknown at plan time for a new container
+deny contains msg if {
+	some rc in input.resource_changes
+	rc.type == "docker_container"
+	rc.change.after.hostname == "forbidden"
+	msg := sprintf("%s: rule A (value present and bad) fired", [rc.address])
+}
+
+deny contains msg if {
+	some rc in input.resource_changes
+	rc.type == "docker_container"
+	not rc.change.after.hostname
+	msg := sprintf("%s: rule B (value missing) fired", [rc.address])
+}
+EOF
 cat > "$OUT/policy/checkov/no_privileged.yaml" <<'EOF'
 metadata:
   id: "CKV2_E4_1"
@@ -372,12 +392,13 @@ echo "  validate -var name=web-1 (breaks the validation rule): exit $V4, $(grep 
   && ok "fmt -check exited 3 on an unformatted file; validate passed with no variable values, with a value that breaks a validation rule, and with an unreachable provider (only apply failed), and caught a misspelt argument" || bad "fmt and validate"
 
 section "2. terraform test with a mocked provider"
+jt() { "$PY" -c "import re,sys; t=[float(x) for x in re.findall(r'<testcase [^>]*time=\"([0-9.]+)\"', open(sys.argv[1]).read())]; print('%d runs, %.3f to %.3f s each, %.2f s in total' % (len(t), min(t), max(t), sum(t)) if t else 'no times')" "$(winpath "$1")"; }
 t0=$(ms); tf app test -filter=tests/unit.tftest.hcl -junit-xml=unit.xml > "$OUT/test-unit.txt" 2>&1; TU=$?; TUMS=$(( $(ms) - t0 ))
 tf app test -filter=tests/failing.tftest.hcl > "$OUT/test-failing.txt" 2>&1; TFL=$?
 tf app test -filter=tests/nomockdata.tftest.hcl > "$OUT/test-nomock.txt" 2>&1; TNM=$?
 {
-echo "  unit.tftest.hcl (mock provider, no Docker calls): exit $TU in $TUMS ms; $(grep -E '^  run ' "$OUT/test-unit.txt" | sed -E 's/^ +run //; s/\.\.\. / /' | tr '\n' ',' ); $(grep -m1 -E '^(Success|Failure)!' "$OUT/test-unit.txt")"
-echo "    JUnit XML: $(grep -o '<testcase ' "$OUT/app/unit.xml" 2>/dev/null | wc -l) testcase elements"
+echo "  unit.tftest.hcl (mock provider, no Docker calls): exit $TU in $TUMS ms wall clock, including the Terraform container's start; $(grep -E '^  run ' "$OUT/test-unit.txt" | sed -E 's/^ +run //; s/\.\.\. / /' | tr '\n' ',' ); $(grep -m1 -E '^(Success|Failure)!' "$OUT/test-unit.txt")"
+echo "    JUnit XML: $(grep -o '<testcase ' "$OUT/app/unit.xml" 2>/dev/null | wc -l) testcase elements; $(jt "$OUT/app/unit.xml")"
 echo "  failing.tftest.hcl: exit $TFL; $(grep -E '^  run ' "$OUT/test-failing.txt" | sed -E 's/^ +run //; s/\.\.\. / /' | tr '\n' ',' ); $(grep -m1 -E '^(Success|Failure)!' "$OUT/test-failing.txt")"
 echo "    errors: $(grep -E '^Error: ' "$OUT/test-failing.txt" | sort | uniq -c | sed -E 's/^ +//' | tr '\n' ';')"
 echo "  nomockdata.tftest.hcl (mock provider without mock_data): exit $TNM; $(grep -m1 -E '^Error: ' "$OUT/test-nomock.txt"); $(grep -m1 -oE 'driver is "[^"]*"' "$OUT/test-nomock.txt")"
@@ -391,7 +412,7 @@ echo "  nomockdata.tftest.hcl (mock provider without mock_data): exit $TNM; $(gr
 
 section "3. terraform test against real Docker, and a teardown that fails"
 ( for i in $(seq 1 300); do names; echo; sleep 0.1; done ) > "$OUT/watch.txt" 2>/dev/null & WP=$!
-t0=$(ms); tf app test -filter=tests/integration.tftest.hcl > "$OUT/test-int.txt" 2>&1; TI=$?; TIMS=$(( $(ms) - t0 ))
+t0=$(ms); tf app test -filter=tests/integration.tftest.hcl -junit-xml=int.xml > "$OUT/test-int.txt" 2>&1; TI=$?; TIMS=$(( $(ms) - t0 ))
 kill $WP 2>/dev/null; wait $WP 2>/dev/null
 SEEN=$(grep -c 'e4-int' "$OUT/watch.txt"); AFTER=$(names)
 # the same file again, while an outside container holds the volume the test created
@@ -399,20 +420,21 @@ SEEN=$(grep -c 'e4-int' "$OUT/watch.txt"); AFTER=$(names)
 tf app test -filter=tests/integration.tftest.hcl > "$OUT/test-int2.txt" 2>&1; TI2=$?
 wait $BP 2>/dev/null
 LEFT=$(names); TSTATE=$(ls "$OUT/app/.terraform/test/"*.tfstate 2>/dev/null | head -1)
+TSRES=$(grep -c '"type": "docker_' "$TSTATE" 2>/dev/null)
 docker rm -f e4-blocker >/dev/null 2>&1
 [ -n "$TSTATE" ] && tf app destroy -auto-approve -input=false -var name=e4-int -state=".terraform/test/$(basename "$TSTATE")" > "$OUT/test-recover.txt" 2>&1; TR=$?
 {
-echo "  integration.tftest.hcl: exit $TI in $TIMS ms (mocked file: $TUMS ms); $(grep -m1 -E '^(Success|Failure)!' "$OUT/test-int.txt"); e4-int seen in $SEEN of the 0.1 s samples; e4 objects afterwards: [${AFTER% }]"
+echo "  integration.tftest.hcl: exit $TI in $TIMS ms wall clock (mocked file: $TUMS ms); JUnit: $(jt "$OUT/app/int.xml"); $(grep -m1 -E '^(Success|Failure)!' "$OUT/test-int.txt"); e4-int seen in $SEEN of the 0.1 s samples; e4 objects afterwards: [${AFTER% }]"
 echo "  with e4-int-data held by another container: exit $TI2; $(grep -m1 -E '^(Success|Failure)!' "$OUT/test-int2.txt")"
 echo "    $(grep -m1 -E '^Error: ' "$OUT/test-int2.txt")"
 echo "    $(grep -m1 -oE 'need to be cleaned up manually' "$OUT/test-int2.txt"): $(grep -E '^  - ' "$OUT/test-int2.txt" | sed 's/^ *//' | tr '\n' ' ')"
-echo "    left behind: [${LEFT% }]; test state saved: ${TSTATE:+.terraform/test/$(basename "$TSTATE")} ($(grep -c '"type": "docker_' "$TSTATE" 2>/dev/null) resource)"
+echo "    left behind: [${LEFT% }]; test state saved: ${TSTATE:+.terraform/test/$(basename "$TSTATE")} ($TSRES resource)"
 echo "    blocker removed, destroy -state=that file: exit $TR, $(grep -m1 -oE 'Destroy complete.*' "$OUT/test-recover.txt"); e4 objects now: [$(names)]"
 } | tee "$OUT/s3.txt"
 [ $TI = 0 ] && grep -q 'Success! 2 passed, 0 failed' "$OUT/test-int.txt" && [ "$SEEN" -ge 1 ] && [ -z "${AFTER// /}" ] \
   && ok "the integration test created a real container and volume, checked the real 64-character ID, and removed both" || bad "integration test"
 [ $TI2 = 1 ] && grep -q 'Failure! 2 passed, 0 failed' "$OUT/test-int2.txt" && grep -q 'docker_volume.data' "$OUT/s3.txt" && grep -q 'e4-int-data' <<<"$LEFT" \
-  && [ -n "$TSTATE" ] && [ $TR = 0 ] && grep -q 'Resources: 1 destroyed' "$OUT/s3.txt" \
+  && [ -n "$TSTATE" ] && [ "$TSRES" = 1 ] && [ $TR = 0 ] && grep -q 'Resources: 1 destroyed' "$OUT/s3.txt" \
   && ok "a failed teardown exited 1 with every assertion passed, left the volume and a state file in .terraform/test, and that file could destroy it" || bad "failed teardown"
 
 section "4. Conditions and check blocks in a normal plan"
@@ -453,9 +475,14 @@ tf prod plan -destroy -input=false -var name=e4-prod -var env=prod -out=destroy.
 tf pol plan -input=false -var name=e4-pol -var privileged=true -policies=../policy/tfpolicy > "$OUT/plan-tfpolicy.txt" 2>&1; TP=$?
 tf pol plan -input=false -var name=e4-pol -policies=../policy/nonexistent > "$OUT/plan-tfpolicy-bad.txt" 2>&1; TPB=$?
 ct() { docker run --rm -v "$(winpath "$OUT"):/work" -w /work $CONFTEST test --no-color -p policy/${2:-rego} "$1" > "$OUT/conftest-${2:-rego}-$1.txt" 2>&1; echo $?; }
+CU=$(ct good.json unknown)
 CG=$(ct good.json); CP=$(ct priv.json); CD=$(ct destroy.json); CR=$(ct replace.json); NP=$(ct priv.json naive); NR=$(ct replace.json naive)
 RA=$("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); print([r['change']['actions'] for r in d['resource_changes'] if r['address']=='docker_container.app'][0])" "$(winpath "$OUT/replace.json")")
 ( cd "$OUT" && TF_VAR_privileged=true "${CKV[@]}" -d app --framework terraform --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-static.txt 2>&1; echo $? > ckv-static.rc
+  printf 'privileged = true\n' > priv.tfvars
+  "${CKV[@]}" -d app --framework terraform --var-file priv.tfvars --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-varfile.txt 2>&1; echo $? > ckv-varfile.rc
+  mkdir -p deftrue; sed '/variable "privileged"/,/^}/ s/default = false/default = true/' app/main.tf > deftrue/main.tf
+  "${CKV[@]}" -d deftrue --framework terraform --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-deftrue.txt 2>&1; echo $? > ckv-deftrue.rc
   "${CKV[@]}" -f priv.json --framework terraform_plan --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-plan.txt 2>&1; echo $? > ckv-plan.rc
   "${CKV[@]}" -f priv.json --framework terraform_plan --skip-download -o json > ckv-builtin.json 2>/dev/null )
 {
@@ -464,6 +491,7 @@ echo "  conftest, privileged plan in a new root (privileged set by TF_VAR_privil
 echo "  conftest, destroy plan in prod: exit $CD, $(grep '^FAIL' "$OUT/conftest-rego-destroy.json.txt" | sed 's/^FAIL - destroy.json - main - //' | tr '\n' ';')"
 echo "  the same privileged change to an existing container, actions $RA: policy exit $CR; a naive policy that skips deletes: new root exit $NP, replacement exit $NR ($(grep -m1 -E 'tests?, ' "$OUT/conftest-naive-replace.json.txt"))"
 echo "  Checkov static scan of the directory, same TF_VAR_privileged in its environment: exit $(cat "$OUT/ckv-static.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-static.txt")"
+echo "    the same static scan with --var-file (privileged = true): exit $(cat "$OUT/ckv-varfile.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-varfile.txt"); with the default changed to true: exit $(cat "$OUT/ckv-deftrue.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-deftrue.txt")"
 echo "  Checkov on the privileged plan JSON: exit $(cat "$OUT/ckv-plan.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-plan.txt")"
 echo "  Checkov built-in checks on the plan (no custom check): $("$PY" -c "import json,sys
 try: d=json.load(open(sys.argv[1]))
@@ -471,12 +499,14 @@ except Exception: print('no JSON report'); sys.exit()
 d=d if isinstance(d,dict) else (d[0] if d else {}); s=d.get('summary',d); print('passed', s.get('passed'), 'failed', s.get('failed'), 'resource_count', s.get('resource_count'))" "$(winpath "$OUT/ckv-builtin.json")")"
 echo "  terraform plan -policies (Terraform Policy, GA in 1.17.0) with a privileged container, no tfpolicy plugin installed: exit $TP, $(grep -m1 -E '^Error: ' "$OUT/plan-tfpolicy.txt"): $(tr -s '\n' ' ' < "$OUT/plan-tfpolicy.txt" | grep -m1 -oE 'exec: "tfpolicy-plugin": executable file not found in \$PATH'); $(grep -m1 -E '^Plan:' "$OUT/plan-tfpolicy.txt")"
 echo "    -policies naming a directory that does not exist: exit $TPB, $(grep -m1 -E '^Error: ' "$OUT/plan-tfpolicy-bad.txt")"
+echo "  two rules on hostname, unknown at plan (conftest exit $CU): $(grep '^FAIL' "$OUT/conftest-unknown-good.json.txt" | sed 's/^FAIL - good.json - main - //' | tr '\n' ';'); $(grep -m1 -E 'tests?, ' "$OUT/conftest-unknown-good.json.txt")"
 echo "  in the plan JSON, docker_container.app: $("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); c=[r for r in d['resource_changes'] if r['address']=='docker_container.app'][0]['change']; u=[k for k,v in c['after_unknown'].items() if v is True]; print(len(u), 'attributes unknown at plan time, id among them:', 'id' in u, '| id in after:', 'id' in c['after'])" "$(winpath "$OUT/good.json")")"
 } | tee "$OUT/s5.txt"
 [ "$CG" = 0 ] && [ "$CP" = 1 ] && grep -q 'privileged containers are not allowed' "$OUT/s5.txt" && [ "$CD" = 1 ] && [ "$CR" = 1 ] && [ "$NP" = 1 ] && [ "$NR" = 0 ] && grep -q "\['delete', 'create'\]" "$OUT/s5.txt" && grep -q 'docker_volume.data: the plan deletes a resource in prod' "$OUT/s5.txt" \
   && [ "$(cat "$OUT/ckv-static.rc")" = 0 ] && grep -q 'Passed checks: 1, Failed checks: 0' "$OUT/ckv-static.txt" && [ "$(cat "$OUT/ckv-plan.rc")" = 1 ] && grep -q 'Passed checks: 0, Failed checks: 1' "$OUT/ckv-plan.txt" \
-  && grep -q 'id among them: True | id in after: False' "$OUT/s5.txt" && grep -q 'built-in checks on the plan (no custom check): passed 0 failed 0' "$OUT/s5.txt" \
-  && ok "conftest denied the privileged plan, the replacement and the prod destroy, while a policy that skipped deletes passed the replacement; Checkov's static scan passed what only the plan scan caught; unknown values are absent from 'after'" || bad "policy"
+  && grep -q 'id among them: True | id in after: False' "$OUT/s5.txt" && [ "$CU" = 1 ] && grep -q 'rule B (value missing) fired' "$OUT/s5.txt" && ! grep -q 'rule A' "$OUT/s5.txt" \
+  && [ "$(cat "$OUT/ckv-varfile.rc")" = 1 ] && [ "$(cat "$OUT/ckv-deftrue.rc")" = 1 ] && grep -q 'built-in checks on the plan (no custom check): passed 0 failed 0' "$OUT/s5.txt" \
+  && ok "conftest denied the privileged plan, the replacement and the prod destroy, while a policy that skipped deletes passed the replacement; Checkov's static scan, which read defaults and var files but not the environment, passed what the plan scan caught; on an unknown value a present-and-bad rule stayed silent and a missing-value rule fired" || bad "policy"
 [ $TP = 0 ] && grep -q 'Error: Failed to connect to policy engine' "$OUT/s5.txt" && grep -q '"tfpolicy-plugin": executable file not found' "$OUT/s5.txt" && grep -q 'Plan: 2 to add' "$OUT/plan-tfpolicy.txt" && [ $TPB = 1 ] \
   && ok "terraform plan -policies printed an error when the policy plugin was missing, yet planned the privileged container and exited 0 (a bad path did exit 1)" || bad "native policy without its plugin"
 
@@ -505,6 +535,28 @@ run "same_container_via_variable" {
 }
 EOF
 to tofu test -filter=tests/portable.tftest.hcl > "$OUT/tofu-portable.txt" 2>&1; TOP=$?
+{ echo "$MOCK"; cat <<'EOF'
+
+override_resource {
+  target = docker_container.app
+  values = {
+    network_data = [{ network_name = "bridge" }]
+  }
+}
+
+run "plan_with_override" {
+  command = plan
+  assert {
+    condition     = docker_container.app.name == "e4-unit"
+    error_message = "wrong container name"
+  }
+}
+EOF
+} > "$OUT/tofu/tests/override.tftest.hcl"
+to tofu test -filter=tests/override.tftest.hcl > "$OUT/tofu-override.txt" 2>&1; TOO=$?
+cp "$OUT/tofu/tests/override.tftest.hcl" "$OUT/app/tests/"; tf app test -filter=tests/override.tftest.hcl > "$OUT/tf-override.txt" 2>&1; TFO=$?
+mkdir -p "$OUT/rv"; printf 'terraform {\n  required_version = ">= 1.17.0"\n}\noutput "x" {\n  value = 1\n}\n' > "$OUT/rv/main.tf"
+to rv init -input=false > "$OUT/rv-tofu.txt" 2>&1; RVO=$?; tf rv init -input=false > "$OUT/rv-tf.txt" 2>&1; RVT=$?
 cp "$OUT/tofu/tests/portable.tftest.hcl" "$OUT/app/tests/"; tf app test -filter=tests/portable.tftest.hcl > "$OUT/tf-portable.txt" 2>&1; TFP=$?
 res() { grep -E '^  run ' "$1" | sed -E 's/^ +run //; s/\.\.\. / /' | tr '\n' ',' ; }
 {
@@ -512,7 +564,9 @@ echo "  tofu init: exit $TOI; $(grep -m1 -oE 'Installed kreuzwerker/docker[^)]*\
 echo "  tofu test on the four Terraform test files: exit $TOT in $TOMS ms; $(grep -m1 -E '^(Success|Failure)!' "$OUT/tofu-test.txt")"
 echo "    runs: $(res "$OUT/tofu-test.txt")"
 echo "    errors: $(grep -E '^Error: ' "$OUT/tofu-test.txt" | sort | uniq -c | sed -E 's/^ +//' | tr '\n' ';')"
-echo "    $(grep -m1 -E 'self.network_data is' "$OUT/tofu-test.txt" | sed 's/^[ │]*//'); $(grep -m1 -E 'There is no variable named "run"' "$OUT/tofu-test.txt")"
+echo "    $(grep -m1 -E 'self.network_data is' "$OUT/tofu-test.txt" | sed 's/^[ │]*//'); $(grep -E 'There is no (variable named|managed resource) "[a-z_]+"' "$OUT/tofu-test.txt" | sed 's/^[ │]*//' | sort -u | tr '\n' ' '); mock driver under tofu: $(grep -m1 -oE 'driver is "[^"]*"' "$OUT/tofu-test.txt")"
+echo "  a file-level override_resource setting only network_name: tofu exit $TOO, $(grep -m1 -E '^Error: ' "$OUT/tofu-override.txt"): $(tr -s '\n' ' ' < "$OUT/tofu-override.txt" | grep -m1 -oE 'attributes [^.]* are required'); terraform exit $TFO, $(grep -m1 -E '^(Success|Failure)!' "$OUT/tf-override.txt")"
+echo "  required_version = \">= 1.17.0\": tofu init exit $RVO, $(grep -m1 -E '^Error: ' "$OUT/rv-tofu.txt"); terraform init exit $RVT"
 echo "  a portable file (the earlier run's output passed through variables): tofu exit $TOP, $(grep -m1 -E '^(Success|Failure)!' "$OUT/tofu-portable.txt"); terraform exit $TFP, $(grep -m1 -E '^(Success|Failure)!' "$OUT/tf-portable.txt")"
 } | tee "$OUT/s6.txt"
 # one state, both tools
@@ -521,24 +575,26 @@ tf shared init -input=false >/dev/null 2>&1; tf shared apply -input=false -auto-
 st() { "$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); p=sorted({r['provider'] for r in d['resources']}); print('terraform_version', d['terraform_version'], '| serial', d['serial'], '| provider', ','.join(p))" "$(winpath "$OUT/shared/terraform.tfstate")"; }
 S1=$(st)
 to shared init -input=false > "$OUT/sh-to-init.txt" 2>&1; LOCK1=$(grep '^provider' "$OUT/shared/.terraform.lock.hcl")
-to shared plan -input=false -var name=e4-shared > "$OUT/sh-to-plan.txt" 2>&1; SP=$?
+to shared plan -input=false -var name=e4-shared -detailed-exitcode > "$OUT/sh-to-plan.txt" 2>&1; SP=$?
 to shared apply -input=false -auto-approve -var name=e4-shared > "$OUT/sh-to-apply.txt" 2>&1; S2=$(st)
 tf shared plan -input=false -var name=e4-shared > "$OUT/sh-tf-plan-nolock.txt" 2>&1; SPN=$?
-tf shared init -input=false > "$OUT/sh-tf-init2.txt" 2>&1
+tf shared init -input=false > "$OUT/sh-tf-init2.txt" 2>&1; LOCK2=$(grep '^provider' "$OUT/shared/.terraform.lock.hcl")
+tf shared plan -input=false -var name=e4-shared > "$OUT/sh-tf-plan2.txt" 2>&1
 tf shared apply -input=false -auto-approve -var name=e4-shared > "$OUT/sh-tf-apply2.txt" 2>&1; S3=$(st)
 {
 echo "  Terraform applies (exit $SA): $S1"
 echo "    tofu init: $(grep -m1 -oE 'OpenTofu has made some changes to the provider dependency selections' "$OUT/sh-to-init.txt"); lock file now: $LOCK1"
-echo "    tofu plan on that state: exit $SP, $(grep -m1 -E '^Plan:|No changes' "$OUT/sh-to-plan.txt"); tofu apply: $(grep -m1 -oE 'Apply complete.*' "$OUT/sh-to-apply.txt") $S2"
-echo "    Terraform plan without init: exit $SPN, $(grep -m1 -E '^Error: ' "$OUT/sh-tf-plan-nolock.txt"); after terraform init: $(grep -m1 -oE 'Terraform has made some changes to the provider dependency selections' "$OUT/sh-tf-init2.txt")"
+echo "    tofu plan -detailed-exitcode on that state: exit $SP, $(grep -m1 -E '^Plan:|No changes' "$OUT/sh-to-plan.txt"); tofu apply: $(grep -m1 -oE 'Apply complete.*' "$OUT/sh-to-apply.txt") $S2"
+echo "    Terraform plan without init: exit $SPN, $(grep -m1 -E '^Error: ' "$OUT/sh-tf-plan-nolock.txt"); after terraform init: $(grep -m1 -oE 'Terraform has made some changes to the provider dependency selections' "$OUT/sh-tf-init2.txt"), lock file: $LOCK2; Terraform plan on the tofu-written state: $(grep -m1 -E '^Plan:|No changes' "$OUT/sh-tf-plan2.txt")"
 echo "    Terraform apply: $(grep -m1 -oE 'Apply complete.*' "$OUT/sh-tf-apply2.txt") $S3"
 } | tee -a "$OUT/s6.txt"
 [ $TOI = 0 ] && grep -q 'registry.opentofu.org/kreuzwerker/docker' "$OUT/s6.txt" && [ $TOT = 1 ] && grep -q 'There is no variable named "run"' "$OUT/s6.txt" \
-  && grep -q 'self.network_data is empty list of object' "$OUT/s6.txt" && [ $TOP = 0 ] && [ $TFP = 0 ] \
+  && grep -q 'self.network_data is empty list of object' "$OUT/s6.txt" && [ $TOP = 0 ] && [ $TFP = 0 ] && [ $TOO = 1 ] && grep -q 'Invalid mock/override field' "$OUT/s6.txt" && [ $TFO = 0 ] \
   && ok "OpenTofu installed the same provider from its own registry; Terraform's test files failed under tofu (mock values at plan time, run outputs in asserts), a portable file passed under both" || bad "OpenTofu tests"
 grep -q 'registry.terraform.io/kreuzwerker/docker' <<<"$S1" && grep -q 'registry.opentofu.org' <<<"$LOCK1" && grep -q 'Plan: 0 to add, 0 to change, 0 to destroy' "$OUT/sh-to-plan.txt" && grep -q 'Inconsistent dependency lock file' "$OUT/s6.txt" \
   && grep -q 'terraform_version 1.13.9' <<<"$S2" && grep -q 'registry.opentofu.org/kreuzwerker/docker' <<<"$S2" && [ $SPN = 1 ] \
   && grep -q 'terraform_version 1.17.1' <<<"$S3" && grep -q 'registry.terraform.io/kreuzwerker/docker' <<<"$S3" \
+  && grep -q 'registry.terraform.io' <<<"$LOCK2" && grep -q 'Plan: 0 to add, 0 to change, 0 to destroy' "$OUT/sh-tf-plan2.txt" \
   && ok "both tools read each other's state and planned no resource change; each rewrote the provider address and terraform_version field to its own, and each rewrote the lock file's provider entry" || bad "shared state"
 
 section "7. OpenTofu state encryption and .tofu files"
@@ -601,9 +657,9 @@ echo "    with an unencrypted fallback: $(grep -m1 -oE 'Warning: Unencrypted met
 echo "  x.tf and x.tofu side by side: Terraform output $(grep -m1 -oE 'who = "[^"]+"' "$OUT/ext-tf.txt"), tofu output $(grep -m1 -oE 'who = "[^"]+"' "$OUT/ext-to.txt")"
 echo "  tofu plan -exclude=docker_container.app: exit $EX, $(grep -m1 -E '^Plan:|No changes' "$OUT/exclude.txt") ($(grep -c 'will be created' "$OUT/exclude.txt") resource to create: $(grep -oE '# [a-z_.]+ will be created' "$OUT/exclude.txt" | tr '\n' ' ')); terraform plan with the same flag: exit $EXT, $(grep -m1 -oE 'flag provided but not defined: -exclude' "$OUT/exclude-tf.txt")"
 } | tee "$OUT/s7.txt"
-[ $EA = 0 ] && grep -q "the container name appears 0 times" "$OUT/s7.txt" && grep -q "'encrypted_data'" "$OUT/s7.txt" && [ $EW = 1 ] && grep -q 'message authentication failed' "$OUT/s7.txt" \
+[ $EA = 0 ] && grep -q "the container name appears 0 times" "$OUT/s7.txt" && grep -q "top-level keys \['encrypted_data', 'encryption_version', 'lineage', 'meta', 'serial'\] |" "$OUT/s7.txt" && [ $EW = 1 ] && grep -q 'message authentication failed' "$OUT/s7.txt" \
   && [ $ET = 1 ] && grep -q 'does not have a "version" attribute' "$OUT/s7.txt" \
-  && ok "OpenTofu encrypted the whole state (name, IDs and outputs gone, serial and lineage left); a wrong passphrase failed authentication; Terraform could not read it" || bad "state encryption"
+  && ok "OpenTofu encrypted the whole state (no resources or outputs keys, the name absent; serial and lineage left); a wrong passphrase failed authentication; Terraform could not read it" || bad "state encryption"
 [ $MI0 = 1 ] && [ $MN = 1 ] && grep -q 'unencrypted payload' "$OUT/s7.txt" && [ $MA = 0 ] && grep -q 'e4-shared appears 0 times; backup' "$OUT/s7.txt" \
   && grep -q 'Terraform output who = "x.tf", tofu output who = "x.tofu"' "$OUT/s7.txt" && [ $EX = 0 ] && grep -q 'Plan: 1 to add' "$OUT/exclude.txt" && grep -q 'docker_volume.data will be created' "$OUT/exclude.txt" && [ $EXT = 1 ] && grep -q 'flag provided but not defined: -exclude' "$OUT/s7.txt" \
   && ok "a plaintext state needed an unencrypted fallback to migrate; x.tofu replaced x.tf for tofu only; -exclude exists only in tofu" || bad "migration, .tofu, -exclude"

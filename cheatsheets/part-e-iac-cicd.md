@@ -79,13 +79,13 @@ test details and state encryption. One tool per state.
 | | |
 |---|---|
 | validate (measured) | exit 0 with no values, a rule-breaking value, a dead provider socket; caught a misspelt argument |
-| terraform test (measured) | default `command = apply`; 4 mocked runs 1.6 s, a real one 5.5 to 5.6 s; failed assertion: next run runs; error: rest skipped |
+| terraform test (measured) | default `command = apply`; 4 mocked runs 0.07 s by JUnit (1.8 s with the container start), a real container's 2 runs 1.46 s; failed assertion: next run runs; error: rest skipped |
 | Mocks (measured) | random 8-character strings, empty lists; pin with `mock_data`, `override_resource` |
 | Leaks (measured) | teardown failure: exit 1, `2 passed, 0 failed`, state in `.terraform/test/*.tfstate` |
 | Conditions (measured) | precondition: error; `check`: warning; a check's data source makes `-detailed-exitcode` 2 with no changes |
-| Policy (measured) | static scan missed a TF_VAR value; a skip-deletes rule missed a replacement; unknowns absent from `after`; `-policies` without plugin: exit 0 |
-| Licence (documentation) | BSL 1.1 from August 2023 (MPL at v1.5.7, BSL at v1.6.0); OpenTofu 1.6.0 January 2024, CNCF Sandbox April 2025 |
-| OpenTofu (measured) | `registry.opentofu.org`; state read with no changes, addresses rewritten; lock file flips; `.tofu` beats `.tf`; `-exclude`; encryption unreadable to Terraform |
+| Policy (measured) | static scan missed a TF_VAR value (it read defaults and `--var-file`); a skip-deletes rule missed a replacement; unknowns absent from `after` (a "present and bad" rule silent, a "missing" rule fired); `-policies` without plugin: exit 0 |
+| Licence (documentation) | BSL 1.1 announced August 2023 (MPL at v1.5.7, BSL at v1.6.0); Linux Foundation OpenTofu 20 September 2023; 1.6.0 January 2024, CNCF Sandbox April 2025 |
+| OpenTofu (measured) | `registry.opentofu.org`; state read with no changes, addresses rewritten; lock file flips; `x.tofu` replaces `x.tf` of the same name; `-exclude`; encryption unreadable to Terraform; `required_version` not enforced by tofu |
 
 ```text
 terraform fmt -check -diff   terraform validate   terraform test [-filter=F] [-junit-xml=F] [-verbose]

@@ -311,10 +311,11 @@ disappears because teams no longer share one lock.
 but validate checks syntax, references, types and argument names only; in a lab it passed a value that
 broke a validation rule and a provider pointed at a dead socket. Then `terraform test`: mocked runs
 (`mock_provider`, `command = plan`) for logic, with `expect_failures` on validation rules and
-preconditions; four such runs took about 1.6 s. Mocks invent values (a random 8-character string for a
+preconditions; four such runs took 0.07 s in total by the JUnit report (1.8 s with the Terraform
+container's start). Mocks invent values (a random 8-character string for a
 data source's `driver`, empty lists), so pin what conditions read with `mock_data` or overrides, and
-remember they know nothing about the API. Before a release, real-provider runs (about 5.5 s for one
-container in the lab, minutes in a cloud) in a sandbox account. Those can leak: when teardown failed the
+remember they know nothing about the API. Before a release, real-provider runs (1.46 s for one container's
+two runs on local Docker, minutes in a cloud) in a sandbox account. Those can leak: when teardown failed the
 command exited 1 with `2 passed, 0 failed` and saved the leftover state in `.terraform/test/`, so names
 carry the run ID, everything is tagged, and a sweeper cleans up.
 
@@ -338,11 +339,12 @@ carry the run ID, everything is tagged, and a sweeper cleans up.
 
 **What is really being tested.** The failure modes of plan-time policy.
 
-**Strong spoken answer.** Four ways, each seen in a lab. A static scan of the `.tf` files saw the
-variable's default, while CI passed the real value in the environment: Checkov passed the directory and
-failed the plan JSON. A Rego rule that skipped resources being deleted also skipped a replacement, whose
+**Strong spoken answer.** Four ways, each seen in a lab. A static scan of the `.tf` files read the
+default and `--var-file` values, while CI passed the real value in the environment: Checkov passed the
+directory and failed the plan JSON. A Rego rule that skipped resources being deleted also skipped a replacement, whose
 actions are `["delete","create"]`, so a privileged container got through. Unknown values are absent from
-`change.after` (18 attributes of one container were unknown), so a "deny if X" rule on them never fires.
+`change.after` (18 attributes of one container were unknown): a "present and bad" rule on an unknown
+value stayed silent, while a "missing" rule denied every new container.
 And the engine may not have run: `terraform plan -policies` without the `tfpolicy` plugin printed `Failed
 to connect to policy engine`, planned anyway and exited 0. Fixes: evaluate `show -json` of the real plan;
 test every rule on create, update, replace and delete plans; decide what unknown means per rule; fail the
@@ -368,14 +370,15 @@ so authors cannot skip it.
 
 **What is really being tested.** Judgement, the history, and migration mechanics.
 
-**Strong spoken answer.** HashiCorp moved future releases to the BSL 1.1 in August 2023 (the repository's
-licence is MPL at v1.5.7 and BSL at v1.6.0); OpenTofu forked the MPL code, went GA with 1.6.0 in January
+**Strong spoken answer.** HashiCorp announced in August 2023 that future releases move to the BSL 1.1 (the repository's
+licence is MPL at v1.5.7 and BSL at v1.6.0); OpenTofu forked the MPL code (the Linux Foundation announced it on 20 September 2023), went GA with 1.6.0 in January
 2024 and joined the CNCF Sandbox in April 2025; IBM completed its HashiCorp purchase in February 2025. For
 internal use the licence rarely decides; features and governance do. On the same code in a lab: the same
 provider installed from `registry.opentofu.org`; each tool read the other's state and planned no change,
 rewriting provider addresses and `terraform_version`; the lock file flipped and broke the other's plan
-(`Inconsistent dependency lock file`) until `init`; four of five Terraform test files failed under
-OpenTofu (mock values at plan time, run outputs in assertions). OpenTofu adds client-side state
+(`Inconsistent dependency lock file`) until `init`; both Terraform test files that passed under
+Terraform failed under OpenTofu 1.13.9 (mock values at plan time, run outputs in assertions, stricter
+overrides), and OpenTofu ignored a Terraform `required_version`. OpenTofu adds client-side state
 encryption, `-exclude`, `.tofu` files and provider `for_each`; Terraform has HCP Terraform, Stacks,
 Terraform Policy, `query` and actions. To switch: back up, one root at a time, `tofu init`, require a
 no-change plan, apply, pin the binary and commit the lock file; rollback is restoring backups until
