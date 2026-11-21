@@ -1,14 +1,12 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part E: IaC, CI/CD, GitOps, Release Engineering
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapter E1 is written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| E1 | Terraform core: graph, plan, apply, providers | P0 | planned |
+| E1 | [Terraform core: graph, plan, apply, providers](01-terraform-core.md) | P0 | written |
 | E2 | State: backends, locking, drift, import, refactoring | P0 | planned |
 | E3 | Modules, environments and blast radius | P0 | planned |
 | E4 | Testing, policy and the OpenTofu split | P0 | planned |

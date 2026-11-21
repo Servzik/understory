@@ -369,12 +369,12 @@ how to observe it, and the exact command.
 #### E1 Terraform core: graph, plan, apply, providers · P0
 - **Learn:** explain how Terraform builds a dependency graph, refreshes, diffs and applies; how providers and the lock file work.
 - **Must answer:** What does `plan` actually compare? Why "known after apply"? How do `count` and `for_each` differ in state? What is the provider protocol?
-- **Lab:** `labs/11-terraform-localstack`. **Bank:** `terraform-iac.md` (50).
+- **Lab:** `labs/11-terraform` (no-cloud providers; see `DECISIONS.md` D-015). **Bank:** `terraform-iac.md` (50).
 
 #### E2 State: backends, locking, drift, import, refactoring · P0
 - **Learn:** operate state safely: remote backends, locking, `import` and `moved` and `removed` blocks, state surgery, drift detection.
 - **Must answer:** What happens with two concurrent applies? How do you recover a corrupted or lost state? How do you rename a resource without destroying it? What secrets end up in state?
-- **Lab:** `labs/11-terraform-localstack`. **Bank:** `terraform-iac.md`.
+- **Lab:** `labs/11-terraform`. **Bank:** `terraform-iac.md`.
 
 #### E3 Modules, environments and blast radius · P0
 - **Learn:** design module boundaries, environment layout, monorepo vs polyrepo, Terragrunt or stacks, and state splitting.

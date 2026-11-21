@@ -1,0 +1,131 @@
+# Terraform and infrastructure as code
+
+Questions on Terraform's model (graph, plan, state, providers), state operations, modules and
+environments, testing and policy, and the alternatives. Each entry has a spoken answer, a follow-up chain
+and the weak answer to avoid. Entries are added with each chapter of Part E.
+
+---
+
+### TF-01 Someone changed a resource in the console. What does the next `terraform plan` show, and what should you do?
+
+`DevOps, Platform · fundamental · plan, drift`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** That plan refreshes state from the real world before diffing, and how
+to handle drift deliberately.
+
+**Strong spoken answer.** A normal plan first refreshes: each provider reads the objects in state, so the
+plan reports what changed outside Terraform and then plans to bring reality back to the configuration.
+In a lab, with a container deleted by hand, the plan said "has been deleted" and planned to recreate it
+(and to replace a file built from the container's ID); `plan -refresh=false` said no changes, because
+configuration and state still agreed. So first decide whether the manual change was an emergency fix
+that should be kept. If so, put it in the configuration, or accept it with `plan -refresh-only` and
+`apply -refresh-only`, which update only the state. If not, apply, and Terraform reverts it. Then find
+out why someone needed the console.
+
+**Follow-up chain.**
+
+1. *Will every manual change show up?* Only attributes the provider reads back; some are write-only or
+   ignored (`ignore_changes`), and drift there is invisible.
+2. *How do you catch drift without a person running plan?* A scheduled `plan -detailed-exitcode` in CI;
+   exit code 2 means changes.
+3. *Why not always use `-refresh=false` to make plans faster?* Plans are then made against what the state
+   remembers, and can be wrong for the real world.
+
+**Weak answer and red flags.** "Plan compares the code with the cloud." "Just run apply."
+
+**Chapter:** [E1](../05-iac-cicd-gitops/01-terraform-core.md#what-plan-compares-measured).
+
+</details>
+
+### TF-02 You have `count = length(var.subnets)`. A colleague removes the second subnet from the list. What happens?
+
+`DevOps, Platform · senior · count, for_each, state`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Resource addresses in state, and why `for_each` exists.
+
+**Strong spoken answer.** With `count` the instances are addressed by index. Removing the second item
+shifts every later item down one index, so Terraform plans to change or replace index 1 to look like the
+old index 2, and so on, and to destroy the last index. In a lab with three files, removing the middle one
+planned `by_count[1] must be replaced` and `by_count[2] will be destroyed`; the same list with `for_each`
+planned only `by_key["bravo"] will be destroyed`. For subnets that means replacing (or updating, where the shifted
+attributes allow it) subnets that did not change, and possibly what is in them. Use `for_each` over a map or set with stable keys for collections; keep
+`count` for zero-or-one. To migrate existing `count` resources, add `moved` blocks from each index to its
+key so nothing is destroyed.
+
+**Follow-up chain.**
+
+1. *Can the `for_each` keys come from a resource's ID?* No: keys must be known at plan time, and IDs are
+   known only after apply.
+2. *How would you catch this in review?* `must be replaced` or `will be destroyed` on resources the change
+   did not mean to touch; a policy check on the plan JSON can block unexpected deletes.
+
+**Weak answer and red flags.** "Terraform deletes the second subnet." No mention of indexes or state.
+
+**Chapter:** [E1](../05-iac-cicd-gitops/01-terraform-core.md#count-versus-for_each-in-state-measured).
+
+</details>
+
+### TF-03 Why does the plan say "(known after apply)" for half the attributes, and is that a problem?
+
+`DevOps, Platform · senior · plan, unknown values`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Where unknown values come from, and what they do to the rest of the plan.
+
+**Strong spoken answer.** Three sources: values the provider learns only by creating the object (IDs,
+generated names, addresses), optional computed attributes left unset in the configuration, which the
+provider fills in, and anything computed from either. In a lab the first plan had 41 such lines; a file
+whose content included a container's ID was unknown only for that reason, and the HashiCorp providers
+logged "marking computed attribute that is null in the config as unknown" eight times. It is a problem
+when it hides what will happen: a replacement upstream makes downstream references unknown and can turn
+their updates into replacements; `count` and `for_each` keys cannot be unknown; data sources with unknown
+arguments are read only during apply. In review, look at what depends on the unknowns.
+
+**Follow-up chain.**
+
+1. *How do you list them exactly?* `terraform show -json` of a saved plan; `after_unknown` per change.
+2. *What if the provider returns something different at apply?* Terraform reports an inconsistent result;
+   older-SDK providers are tolerated with a warning (the lab logged one for the Docker provider).
+
+**Weak answer and red flags.** "Terraform does not know yet." No mention of propagation.
+
+**Chapter:** [E1](../05-iac-cicd-gitops/01-terraform-core.md#known-after-apply-measured).
+
+</details>
+
+### TF-04 What is a Terraform provider, technically, and how do you keep providers safe and reproducible?
+
+`Platform, Security · staff · providers, supply chain`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** The plugin model and the lock file as a supply-chain control.
+
+**Strong spoken answer.** A separate binary, installed by `init` from a registry or mirror. Terraform
+starts it; the plugin offers a local socket, the two set up mutual TLS, agree plugin protocol 5 or 6 and
+talk gRPC: schema, validate, configure, plan each change, apply it, read objects back. In a lab, one plan
+started each provider three times, the Docker provider on protocol 6 and HashiCorp's `local` and `random`
+on 5. Safety: version constraints, the committed `.terraform.lock.hcl` with `zh:` hashes of the release
+zips and `h1:` hashes of the installed packages for every platform in use (`terraform providers lock
+-platform=...`); a lock entry that did not match the package made `init` fail. Upgrades go through
+`init -upgrade` in their own change; mirrors give availability; CI runs the same Terraform and provider
+versions everyone else does.
+
+**Follow-up chain.**
+
+1. *Why does provider version matter as much as Terraform's?* The provider decides plans, unknowns,
+   replacements and how drift is read; a spurious drift report in the lab came from the provider.
+2. *What does the signature check add to the hashes?* The registry's signed checksum list ties the `zh:`
+   hashes to the publisher's key (`signed by HashiCorp`, or a partner or community key, as `init` printed).
+
+**Weak answer and red flags.** "A library." "We pin Terraform, so we are fine."
+
+**Chapter:** [E1](../05-iac-cicd-gitops/01-terraform-core.md#providers-are-plugins-measured-and-from-the-protocol).
+
+</details>
+

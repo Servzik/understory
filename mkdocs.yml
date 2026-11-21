@@ -128,6 +128,7 @@ nav:
       - 04-cloud/index.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
+      - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md
   - F. DevSecOps and Supply Chain:
       - 06-devsecops-supply-chain/index.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
@@ -160,6 +161,7 @@ nav:
       - Networking fundamentals: interview-bank/networking.md
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md
+      - Terraform and IaC: interview-bank/terraform-iac.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
@@ -172,4 +174,5 @@ nav:
       - Graceful shutdown: labs/graceful-shutdown.md
       - Kubernetes networking: labs/kubernetes-networking.md
       - Troubleshooting: labs/troubleshooting.md
+      - Terraform: labs/terraform.md
   - Glossary: glossary.md

@@ -103,3 +103,14 @@ into chapter text as if it were certain.
 
 ## D-012 Spelling
 British spelling in prose (the brief uses it). Identifiers, commands and field names are never altered.
+
+## D-015 Terraform labs use no-cloud providers, in a container
+The plan was LocalStack for AWS APIs. On 2026-11-21 the current LocalStack image (2026.10.8) refused to
+start without `LOCALSTACK_AUTH_TOKEN`, which needs an account; creating one is the reader's choice, not
+the handbook's. The Terraform labs (`labs/11-terraform`) therefore use providers that need no cloud
+account: `hashicorp/random`, `hashicorp/local`, the built-in `terraform_data`, and `kreuzwerker/docker`
+against the local Docker engine, which gives real objects, real drift and real unknown values. Terraform
+runs from the pinned `hashicorp/terraform` image with the Docker socket mounted, because the Windows
+binary's provider downloads were reset over IPv6 on the authoring machine. AWS-specific behaviour is
+explained from documentation and labelled as such.
+
