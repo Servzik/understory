@@ -128,4 +128,91 @@ versions everyone else does.
 **Chapter:** [E1](../05-iac-cicd-gitops/01-terraform-core.md#providers-are-plugins-measured-and-from-the-protocol).
 
 </details>
+### TF-05 Two engineers ran `terraform apply` on the same stack at the same moment. What happened, and what should have happened?
 
+`DevOps, Platform · fundamental · state, locking`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Locking, and the failure mode without it.
+
+**Strong spoken answer.** With a locking backend, the second run failed with "Error acquiring the
+state lock" and the first run's lock info (ID, operation, who, version); in a lab that happened with the
+local backend across two containers and with a PostgreSQL backend ("Workspace is already locked"). With
+`-lock-timeout` it waits: a plan queued behind a running apply and ran when it finished. Without locking
+(not run in the lab), both would read the same state and change real objects, and the last write would win,
+so objects from the first run would exist but be missing from state: orphans that make the next apply fail
+or duplicate. What should happen:
+remote state with locking, one pipeline run per state at a time, and humans not applying locally against
+shared state.
+
+**Follow-up chain.**
+
+1. *The lock is stuck. Now what?* Read the lock info; if its process is dead, `force-unlock` with the ID.
+   Some backends release automatically (PostgreSQL's session locks; the local file lock dies with the
+   process, though its info file stays); lock files and objects do not.
+2. *Is the lock held between plan and apply?* No, per operation; the saved plan's stale check covers that.
+
+**Weak answer and red flags.** "Terraform merges them." "Use -lock=false to get unstuck."
+
+**Chapter:** [E2](../05-iac-cicd-gitops/02-state.md#concurrent-applies-and-locking-measured).
+
+</details>
+
+### TF-06 How do you move existing resources between states, or into a module, without downtime?
+
+`Platform · senior · refactoring`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** `moved`, `removed`, `import`, and reviewing the plans.
+
+**Strong spoken answer.** Inside one state, `moved` blocks change the address only: in a lab a renamed
+resource planned "1 to add, 1 to destroy" without one and "has moved to", zero changes, with it; the same
+for `count` to `for_each` with one block per instance, and for moving into a module. Between states, there
+is no single move: release with a `removed` block and `destroy = false` in the old configuration (it planned
+"will no longer be managed by Terraform, but will not be destroyed"), then adopt with an `import` block in
+the new one, and apply both in that order. Read the import plan for `must be replaced`: in the lab the
+generated configuration would have replaced the imported container because the provider did not read back
+two attributes. `state mv`, `state rm` and CLI `import` do the same imperatively, outside review.
+
+**Follow-up chain.**
+
+1. *When can a `moved` block be deleted?* When every state that might still have the old address has
+   applied it; deleting it early is a breaking change.
+
+**Weak answer and red flags.** "Edit the state file." "Just rename it, Terraform figures it out."
+
+**Chapter:** [E2](../05-iac-cicd-gitops/02-state.md#renaming-without-destroying-moved-measured).
+
+</details>
+
+### TF-07 The state file was lost (or overwritten with an older copy). How do you recover?
+
+`SRE, Platform · senior · state recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Not applying against bad state, serial and lineage, imports.
+
+**Strong spoken answer.** First, do not apply: with the state gone, a lab plan wanted to create every
+object again, which collides with or duplicates what exists. Restore the latest good version: the
+backend's object versioning, the local `.backup`, a pipeline artefact. `terraform state push` checks serial
+and lineage: in the lab it refused an older serial over a newer one and another configuration's state;
+`-force` overrides that, so be sure of the file. After restoring an older version, objects created since
+are orphans: in the lab, forcing an older state in made the next apply collide with a container created
+after it. Plan, find what it wants to add that already exists, and import those; look for
+`errored.tfstate` if an apply could not save its state. If there is no copy,
+import everything, in batches, reading each plan. Then fix the cause: versioning, access control, and no
+manual state edits.
+
+**Follow-up chain.**
+
+1. *The state file is corrupted, not lost?* Terraform refused to read it ("could not be parsed as JSON");
+   restore a copy rather than hand-editing.
+
+**Weak answer and red flags.** "Run apply and let it recreate things." "Edit the JSON."
+
+**Chapter:** [E2](../05-iac-cicd-gitops/02-state.md#state-rm-lost-state-and-corrupted-state-measured).
+
+</details>

@@ -26,6 +26,6 @@ able to explain" list.
 | Life of a request: trace one request hop by hop | Docker, kind | [Lab page](life-of-a-request.md) |
 | Supply chain: Checkov, Kyverno, Syft, Grype, Cosign, signed-image admission | Static part: nothing. Cluster part: Docker, kind | [Lab page](supply-chain.md) |
 | Troubleshooting: fifteen broken-cluster scenarios, symptom to fix | Docker, kind | [Lab page](troubleshooting.md) |
-| Terraform core: graph, plan, drift, unknowns, count and for_each, lock file, plugins | Docker | [Lab page](terraform.md) |
+| Terraform: graph, plan, drift, unknowns, count and for_each, lock file, plugins; state, locking, killed applies, secrets, moved, import, removed, recovery | Docker | [Lab page](terraform.md) |
 
 The full list of planned labs is in `CONTENT_PLAN.md`.

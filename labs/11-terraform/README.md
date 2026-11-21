@@ -1,11 +1,12 @@
-# Lab: Terraform core
+# Lab: Terraform core and state
 
 **Status: tested.** `run-e1.sh` (11 checks) passed 11/11 on its eighth and ninth runs on 2026-11-21
 (Terraform 1.17.1 from the `hashicorp/terraform:1.17.1` image, `linux_amd64`; providers
 `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0; Docker Desktop 29.9.3).
 Runs 1 to 7 were of earlier versions; what they taught is listed below.
 **Time:** about 3 minutes to run, 45 minutes to read the output and try the break-it exercises.
-**Teaches:** E1 (E2 will add state, locking and refactoring here).
+**Teaches:** E1 (`run-e1.sh`), E2 (`run-e2.sh`, 12 checks, 12/12 on its seventh and eighth runs on
+2026-11-21, with PostgreSQL 17.12 as a `pg` backend; about 3.5 minutes).
 
 ## Prerequisites
 
@@ -66,6 +67,51 @@ The script also generates two parallelism configurations (ten independent jobs, 
 - **Setup:** LocalStack's image needs an account token now. The Windows Terraform binary's registry
   downloads kept being reset over IPv6 while `curl` worked, so Terraform runs in a container.
 
+## Part E2: state (runs 7 and 8)
+
+```bash
+bash labs/11-terraform/run-e2.sh
+```
+
+The script starts a PostgreSQL container (`e2-pg`) on a Docker network `e2-net`, runs every Terraform
+container on that network with `PG_CONN_STR` set (a partial backend configuration: `backend "pg" {}`),
+and writes its configurations into the work folder `out/e2-DATE-TIME/`. Containers it creates are named
+`e2-*`; it refuses to start if any exist, and removes them at the end.
+
+| Section | Measured |
+|---|---|
+| 1. State file | `version 4`, serial 1, then 3 after an apply that added a container; lineage unchanged; `.backup` at serial 1; 80 attributes for one container, `schema_version` 2 |
+| 2. Local lock | a second apply from another container: exit 1, `Error acquiring the state lock`, `resource temporarily unavailable`, lock info (ID, Path, Operation, Who, Version); `.terraform.tfstate.lock.info` present; after `docker kill` during a 15 s replacement the file stayed, the next plan ran, and state had gone from serial 1 with one instance to serial 2 with none (the destroy was saved) |
+| 3. pg backend | state in `terraform_remote_state.states`, row `default` (784 bytes); 1 advisory lock during an apply, 0 after; second apply: `Workspace is already locked: default`; a plan with `-lock-timeout=60s` started 7.1 to 7.2 s into a 20 s apply: `Acquiring state lock`, 15.8 to 16.0 s in total (unlocked plan 0.67 to 0.71 s), ended about 2.5 s after the apply, `No changes` |
+| 4. Killed apply | pg backend, SIGKILL 3 s and 25 s into a 60 s step: container running, state empty, next plan `2 to add`, apply `Conflict ... already in use`; SIGINT 3 s in: `Interrupt received.`, `Please wait for Terraform to exit or data loss may occur.`, `Gracefully shutting down...`, `Stopping operation...`, both resources in state, one `tainted`, next plan `1 to add, 1 to destroy` |
+| 5. Secrets | `apply`: `(sensitive value)`; `output db_password`: the password; plain text in `terraform.tfstate`, `state pull`, `show -json` and a saved plan (8 times); `show` masked; an ephemeral password used by a provisioner, in neither state nor plan |
+| 6. moved | rename without `moved`: `1 to add, 0 to change, 1 to destroy`; with it: `has moved to`, 0 changes, ID unchanged |
+| 7. count to for_each | without `moved`: `2 to add, 0 to change, 2 to destroy`; with one block per instance: 0 changes, IDs unchanged |
+| 8. removed | `destroy = false`: `will no longer be managed by Terraform, but will not be destroyed`, 0 changes; still running |
+| 9. import | `-generate-config-out`: `Config generation is experimental`, `1 to import, 1 to add, 1 to destroy`, `env` forces replacement (62 lines); imported state `env` null, `labels` empty; a hand-written block ignoring both: `1 to import, 0 to add, 1 to change, 0 to destroy` (provider settings in place); ID unchanged |
+| 10. state rm | container still running; next plan `1 to add`; apply `Conflict. The container name "/e2-app" is already in use`; `terraform import` adopted it; the next plan replaced it (`env`, `labels`) |
+| 11. Lost, corrupt, restored | state gone: `2 to add`; truncated: `could not be parsed as JSON: syntax error at byte offset 26`; `state push` refused serial 1 over 3 and a foreign lineage; `push -force` of the backup: serial 4, plan `docker_container.b will be created`, apply `Conflict` on `e2-local-b`; the good copy pushed back: no changes |
+
+What the earlier runs taught:
+
+- **Run 1** found the serial going from 1 to 3, the generated import configuration replacing the
+  container, and the lock error wrapping a corrupted state. Several of its checks were wrong:
+  - a `terraform_data` with `input` only is updated in place, so its provisioner did not run and nothing
+    was concurrent;
+  - the removed-block lines start with one space;
+  - the apply output says `(sensitive value)`.
+- **Run 2:** run 1's import had replaced a container with one that had no lab label, so it survived
+  cleanup and broke run 2. The script now cleans up, and refuses to start, by container name as well.
+- **Runs 3 and 4 passed, then a review:** what a kill loses depends on timing and backend (the local state
+  had saved a destroy), so the script now:
+  - adds a SIGKILL 25 s in, a running check, the interrupt's messages and the tainted mark;
+  - tests the lock wait against an unlocked baseline, with a positive lock control and the order of
+    events;
+  - checks the saved plan for secrets, and does a real restore of an older state;
+  - asserts everything it prints.
+- **Runs 5 and 6:** run 6 failed one check because a resource entry with no instances counts as a
+  resource; the helper now counts instances.
+
 ## Break it further
 
 1. `count` from an unknown value (`length(random_pet.suffix.id) > 0 ? 1 : 0`): what does plan say?
@@ -76,8 +122,8 @@ The script also generates two parallelism configurations (ten independent jobs, 
 
 ## Teardown
 
-Nothing to do: the script destroys everything it applied and removes containers and networks labelled
-`e1=lab`. The work folders under `out/` and the `e1-plugin-cache` volume stay
+Nothing to do: `run-e1.sh` destroys everything it applied and removes containers and networks labelled
+`e1=lab`; `run-e2.sh` removes the PostgreSQL container, the `e2-net` network and every `e2-*` container. The work folders under `out/` and the `e1-plugin-cache` volume stay
 (`docker volume rm e1-plugin-cache` removes the cache).
 
 ## What you should now be able to explain
@@ -88,3 +134,7 @@ Nothing to do: the script destroys everything it applied and removes containers 
 - The difference between `count` and `for_each` in state, and what removing an item does.
 - How replacement is ordered, and what `create_before_destroy` changes.
 - What the lock file records, and what a provider plugin is.
+- What state holds, what serial and lineage protect, and where secrets end up.
+- What two concurrent applies do, and what a killed or interrupted apply leaves behind.
+- How to rename, re-key, adopt and release resources without destroying them.
+- How to recover from lost or corrupted state.

@@ -1,22 +1,19 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part E in progress (E1 done), Part C P0 chapters complete (C1, C2, C4 to C14, C18 to C20, C23, C26 and C27 done; P1 chapters C3, C15 to C17, C21, C22, C24, C25 later). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build); Part A complete, Part E in progress (E1 and E2 done), Part C P0 chapters complete (C1, C2, C4 to C14, C18 to C20, C23, C26 and C27 done; P1 chapters C3, C15 to C17, C21, C22, C24, C25 later). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** E2 (State: backends, locking, drift, import, refactoring). Read the E2 entry in
-`CONTENT_PLAN.md`. Extend `labs/11-terraform` with `run-e2.sh` and new configurations in the same style
-as `run-e1.sh` (Terraform in the `hashicorp/terraform:1.17.1` image, Docker socket mounted, no cloud
-account; `DECISIONS.md` D-015). Measure: two concurrent applies against one state with locking (a local
-backend locks with a file lock inside the container; for a remote backend with locking, consider a
-`pg` backend against a PostgreSQL container, or an S3-compatible store such as MinIO with
-`use_lockfile`, checking the backend documentation for 1.17), what the lock error says and
-`force-unlock`; what secrets end up in state (a `random_password`, a `local_sensitive_file`); `import`
-blocks against a container created by hand; `moved` blocks (rename, and `count` to `for_each`) versus
-a plain rename (destroy and create); `removed` blocks; `terraform state rm`/`mv`; recovering from a lost
-state (import) and from a corrupted one (the backup file, `state push`); drift with `-refresh-only`.
-Bank: `terraform-iac.md` (2 entries so far). Then E3, E4, E6, E7, E8, E10, E11 (P0), then G, D, K, M,
-N, L. Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if
-`docker info` fails).
+**Next exact step:** E3 (Modules, environments and blast radius). Read the E3 entry in `CONTENT_PLAN.md`
+(no lab is planned for it; bank `terraform-iac.md`, 7 entries so far). It is a design chapter, but
+measure what can be measured cheaply with the `labs/11-terraform` setup (Terraform 1.17.1 in the
+container, Docker provider, no cloud): a module with inputs and outputs and a version constraint (a
+local path and a Git source), what `terraform get`/`init` do with module sources, workspaces versus
+directories (`terraform.workspace`, the state keys per workspace in the `pg` backend from E2), how plan
+time grows with the number of resources in one state (for example 10, 100, 500 `terraform_data` or
+`local_file` resources, plan with and without `-refresh=false`), and `terraform_remote_state` between two
+states. Everything about Terragrunt, Terraform stacks and monorepo versus polyrepo is from
+documentation; label it. Then E4, E6, E7, E8, E10, E11 (P0), then G, D, K, M, N, L. Docker Desktop must be
+running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if `docker info` fails).
 
 ## Done
 
@@ -31,6 +28,7 @@ N, L. Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Dock
 | 3 | A11 TCP in depth | Chapter, lab **tested** (14/14), 5 bank entries + 6 in chapter, 19 flashcards, cheat sheet section; reviewer findings (17) applied. Measurements corrected B2: Linux 6.5+ retries SYNs 1 s apart five times before doubling, a full accept queue drops new SYNs, and a fresh 200 KB transfer was partly receive-window limited |
 | 3 | A12 UDP and DNS in depth | Chapter, lab **tested** (15/15; BIND, Unbound, glibc in a local Debian image), 4 bank entries + 5 in chapter, 21 flashcards, cheat sheet section. Measured three "dead nameserver" behaviours: silent 5.0 s, unknown address on the subnet 3.1 s, ICMP refusal 0 s. Reviewer findings (15) applied, including corrections to B1 and B6 (`single-request-reopen` does not serialise queries) |
 | 3 | A13 TLS, PKI and mutual TLS | Chapter, lab **tested** (12/12; private root, intermediate, leaves, Python TLS servers), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Reviewer findings (15) applied: s_client sends SNI by default, CN fallback differs by client, Firefox preloads intermediates instead of AIA fetching, public CAs dropping `clientAuth`. Measured: OpenSSL 3.5 defaults to X25519MLKEM768 (1,533-byte ClientHello); curl 7.87's `time_appconnect` is one round trip late (V-023) |
+| 3 | E2 State: backends, locking, drift, import, refactoring | Chapter, `run-e2.sh` in `labs/11-terraform` **tested** (12/12 on runs 7 and 8; runs 1 to 6 of earlier versions, a review after run 4; PostgreSQL 17.12 as a `pg` backend): state JSON with serial 1 then 3 and a fixed lineage; local lock refusing a second apply from another container, `.lock.info` left after a kill but harmless, the destroy half of a killed replacement saved; pg: a row per workspace, one advisory lock during an apply, `Workspace is already locked`, a `-lock-timeout` plan queued (15.8 to 16.0 s against 0.67 to 0.71 s); SIGKILL at 3 s and 25 s left an orphan container and a name Conflict, SIGINT graceful with the interrupted resource tainted; a sensitive password in plain text in state, `state pull`, `show -json`, `output NAME` and a saved plan, an ephemeral one in neither; `moved` (rename, count to for_each), `removed` with `destroy = false`, `import` with generated configuration that would have replaced the container (`env` not read back) and a reviewed block that did not; `state rm` and the Conflict; lost state `2 to add`, truncated state unreadable, `state push` refusing older serial and foreign lineage, `-force` of an older state orphaning a container. 3 bank entries (TF-05 to TF-07) + 5 in chapter, 22 flashcards. Reviewer findings applied: the kill result scoped to backend and timing, lock wait measured against a baseline, inferences labelled, a real restore, a corrupted/lost-state interview question, errored.tfstate, migration, partial backend configuration, OpenTofu encryption |
 | 3 | E1 Terraform core | Chapter, new lab `labs/11-terraform` **tested** (11/11 on runs 8 and 9; runs 1 to 7 of earlier versions, a review after run 6; Terraform 1.17.1 in a container, Docker provider against Docker Desktop; LocalStack dropped, D-015): lock file 1 `h1:` + 12 to 13 `zh:` per provider, 3 `h1:` after `providers lock` for 3 platforms, a wrong recorded hash fails init; each provider started 3 times in one plan (before validation, validation, plan walk) over a Unix socket with mTLS, 9 to 36 ms per start, docker protocol 6, local and random 5, a legacy-SDK tolerance warning; 6 references drawn as 4 edges (implied ones omitted); 41 `(known after apply)` lines from create-time values, unset computed attributes and propagation; drift: `-refresh=false` no changes, plan `has been deleted`, `-refresh-only` also a spurious provider change; a hand-edited local file planned as a create; parallelism 2.7 to 2.8 s for 10 jobs, 4.8 s for 20 (two waves), 20.8 to 21.0 s serial or chained, a reverse-written chain run in order; count vs for_each on removing the middle item; `input`-only in-place vs `-/+` vs `+/-` with the deposed object and the skipped destroy-time provisioner; fresh saved plan applies, stale one refused. 4 bank entries (TF-01 to TF-04) + 5 in chapter, 26 flashcards (new `part-e-iac-cicd.csv`), new Part E cheat sheet. Reviewer findings applied: the graph claim corrected, a version check removed from the timing baseline, block order actually tested, claims about state locks, drift detection, `moved`, `prevent_destroy` and saved plans corrected, controls and exact checks added |
 | 3 | C27 Troubleshooting playbook | Chapter, new lab `labs/10-troubleshooting` **tested** (16/16 on runs 11 and 12; runs 1 to 10 of earlier versions; a review after run 7): fifteen faults on a two-node kind cluster, each with its first commands' real output and the fix: Pending (`Insufficient cpu` message; a PVC naming a missing class, `ProvisioningFailed ... not found`, PVC and pod recreated), ImagePullBackOff (the first `Failed` event), a crash loop (STATUS `Error` with state terminated in 120 of 120 samples of the final runs, `CrashLoopBackOff` in 16 to 18 of 60 in earlier runs; `logs --previous` failed whenever terminated, plain `logs` worked), a missing binary (`StartError` exit 128, `RunContainerError`, no logs), an init container (`Init:Error`, `logs -c`), OOMKilled (exit 137 in lastState, STATUS cycling), CreateContainerConfigError (same pod UID after the fix), a selector typo (empty slice, curl exit 7 in 0.65 ms), a bad readiness probe (0/1, old pods served 30 of 30, `ProgressDeadlineExceeded`), DNS down (glibc in C13 0 to 1 ms vs Alpine curl 4.77 s, exit 6; by IP 200), NotReady (44 to 53 s; pods 1/1 Running, containers running, but Ready False, out of the slice, Service refused), finalizers (`Terminating` only during the grace period, then `Error` phase `Failed`), a webhook outage (111 to 112 ms, only in its namespaceSelector), a namespace stuck on an unavailable APIService (`NamespaceDeletionDiscoveryFailure`). Unmeasured: 5xx at the edge, slow API server, etcd, unreachable control plane, Multi-Attach, CoreDNS loop (documentation, labelled). 6 bank scenarios (TS-08 to TS-13) + 5 in chapter, 22 flashcards. Reviewer findings applied: claims contradicted by later runs rewritten, ranges only from the final runs, silent wait timeouts now failures, the grace-period dependence measured, readiness proven with 30 requests and a deadline, UID checked, kernel-log line dropped, technical fixes (startup probes restart, ConsistentListFromCache, APF headers are UIDs, NOSPACE alarm, quota is FailedCreate), hands-on split into run and documented commands, gaps added (namespace, init, evictions, Multi-Attach, unreachable API server, 5xx first commands) |
 | 3 | C26 Disaster recovery for clusters | Chapter, C26 part of `labs/05-kubernetes-internals` **tested** (3/3 on runs 2, 3, 6 and 7; 6 and 7 after review fixes; two kind clusters in turn): `etcdctl snapshot save` of 1.40 to 1.54 MB in about 0.4 s with exec overhead, the PKI copied separately; changes after the snapshot, then a namespace deleted (its local-path PV and directory gone, an unbound token rejected with its ServiceAccount); restore with `etcdutl snapshot restore` (member flags, `--bump-revision 1000000000 --mark-compacted`), static pods stopped by moving manifests, data dir swapped: `/readyz` down about 33 s; snapshot-time state back (namespace, 2 replicas, `mode=v1`, the hand-made Secret), later objects gone, PVC bound to an empty `DirectoryOrCreate` directory, pods with identical UIDs (restartCount 1, unexplained), resourceVersions about 10^9 + snapshot revision, ServiceAccount UID unchanged so its dead token worked again, the Secret-bound token rejected; rebuild from the manifests on a second cluster in 41 to 43 s: empty volume, pods needing the Secret not in Git `CreateContainerConfigError`, old token and admin certificate rejected. 1 bank entry (KOPS-03) + 5 in chapter, 18 flashcards. Reviewer findings applied: ranges only from runs of the current script, the bump credited to the etcd docs and described exactly, API downtime actually measured, the rebuild time without its sleep, the ServiceAccount UID and PV type measured, the restartCount mechanism left open, restart of kubelets labelled from docs, encryption and managed-control-plane claims corrected, the admin-certificate result asserted, restore failure now stops the script, multi-member, integrity, side-effect and Velero limits added |
@@ -70,11 +68,11 @@ N, L. Docker Desktop must be running (start `C:\Program Files\Docker\Docker\Dock
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 49 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1, F8) | about 165 |
-| Interview entries (full format) | 337 | 600+ |
+| Chapters written | 50 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1, E2, F8) | about 165 |
+| Interview entries (full format) | 345 | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
-| Flashcards | 988 | about 1,500 |
-| Labs tested | 10 lab folders (Terraform E1, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
+| Flashcards | 1010 | about 1,500 |
+| Labs tested | 10 lab folders (Terraform E1 and E2, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster) | 18 |
 
 ## Build order from here
 
@@ -156,6 +154,10 @@ N, L, then P1 (rest of F, J, P1 chapters of C/D/E/G), then P2 (H, I).
 - In Python edit scripts, a replacement string must not end with a backslash-escaped double quote right
   before the closing triple quote; end the shell text with a plain quote inside triple single quotes, or
   use the editor tool.
+- A kill or crash result can depend on timing and backend: test more than one moment (C27's crash loop,
+  E2's killed apply), and scope the claim to what was run.
+- Count what the claim is about: a state "resource" entry can exist with zero instances.
+- An object a lab replaces may lose the label cleanup relies on; clean up, and refuse to start, by name too.
 - When a tool's own network path fails but curl works (Terraform's registry downloads reset over IPv6 on
   Windows), run the tool from its official container image instead of fighting the host; it also pins
   the version and the platform.

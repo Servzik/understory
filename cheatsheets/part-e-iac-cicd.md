@@ -1,6 +1,6 @@
 # Part E cheat sheet: IaC, CI/CD, GitOps, release engineering
 
-Sections are added as each Part E chapter is written. Written so far: E1.
+Sections are added as each Part E chapter is written. Written so far: E1, E2.
 
 ## E1 Terraform core
 
@@ -23,4 +23,26 @@ it; values decided at create time are unknown and spread through references. App
 ```text
 terraform plan -detailed-exitcode   plan -refresh-only   plan -out=p && show -json p (after_unknown)   graph   state list
 terraform providers lock -platform=linux_amd64 -platform=darwin_arm64 -platform=windows_amd64   TF_LOG=DEBUG terraform plan
+```
+## E2 State
+
+**The 60-second version.** State maps addresses to objects and stores every attribute, secrets included.
+Lock it (a remote backend), version it, encrypt it, restrict it. A killed apply leaves orphans; an
+interrupted one records what it made. Refactor with `moved`, release with `removed`, adopt with `import`,
+and read every plan for `must be replaced`. Serial and lineage stop bad restores.
+
+| | |
+|---|---|
+| State (measured) | serial 1, then 3; lineage fixed; `.backup` = previous; 80 attributes for one container |
+| Locks (measured) | local: `Error acquiring the state lock`, `.lock.info` left after a kill but harmless; pg: a row per workspace, one advisory lock during an apply, a `-lock-timeout=60s` plan queued behind it (16 s against 0.7 s unlocked) |
+| Killed apply (measured) | pg, SIGKILL at 3 s and 25 s: orphan container, next apply `Conflict`; local: a finished destroy was saved; SIGINT: graceful, recorded, tainted; `errored.tfstate` if the save fails |
+| Secrets (measured) | sensitive output masked in apply, plain text in state, `state pull`, `show -json`, `output NAME`, saved plans; ephemeral value absent from both |
+| Refactor (measured) | rename: `1 to add, 1 to destroy` without `moved`, 0 changes with; count to for_each: one `moved` per instance |
+| Release, adopt (measured) | `removed` + `destroy = false`: still running; generated import config would have replaced the container (`env`) |
+| Recovery (measured) | lost: `2 to add`; truncated: not parsed as JSON; `state push` refused older serial, foreign lineage; `-force` of an older state orphaned a container |
+
+```text
+terraform init (backend "pg" {}, PG_CONN_STR)   plan -lock-timeout=60s   force-unlock LOCK_ID   workspace new N   init -migrate-state
+moved { from = a  to = b }   removed { from = x  lifecycle { destroy = false } }   import { to = x  id = "..." }
+terraform plan -generate-config-out=generated.tf   state list | rm | mv | pull | push   import ADDR ID
 ```
