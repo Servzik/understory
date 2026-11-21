@@ -58,8 +58,10 @@ resource count. Wire states with data sources or published values, not `terrafor
 | Modules (measured) | `init` clones `git::...?ref=` into `.terraform/modules`, `modules.json`; resources at `module.NAME.*`; validation fails at plan |
 | Promotion (measured) | new ref: `Module source has changed` until `init`; one added label replaced dev's container; pinned prod `No changes` |
 | Workspaces (measured) | `terraform.tfstate.d/NAME`; `.terraform/environment`; `TF_WORKSPACE` overrides |
-| State size (measured) | 1,000 `terraform_data` about 1.2 s, 5,000 6 to 9 s to plan; 2.58 MB state |
-| Remote state (measured) | consumer read a sensitive token; after a failed producer apply the output named a missing network; a data source saw no change |
+| State size (measured) | 1,000 `terraform_data` about 1.0 s, 5,000 about 6.2 s to plan (one `count` block); 2.58 MB state |
+| Remote state (measured) | consumer read a sensitive token; after a failed producer apply the plan-time output named a missing network; a successful rename was followed |
+| Data source (measured) | saw the real network after the failure; broke on a rename (`network e3-shared not found`) |
+| Pinning | the lock file records providers only: pin modules exactly in environment roots |
 
 ```text
 module "x" { source = "git::https://...?ref=<tag|sha>" }   module "y" { source = "org/name/provider"  version = "~> 1.2" }

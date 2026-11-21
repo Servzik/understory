@@ -253,9 +253,10 @@ visible diff. Workspaces are good for identical copies under the same access, su
 
 **Strong spoken answer.** Semantic versions describe intent, not what the provider will do. In a lab, a
 module release that only added a container label planned "must be replaced" in dev, because labels force
-replacement in that provider. Prevent it with pins per environment (registry `version` or a Git `?ref=` to a
-tag or commit SHA), promotion one environment at a time with that environment's plan in the pull request,
-and module authors shipping `moved` blocks for refactors and calling out forcing changes. Prod, still pinned,
+replacement in that provider. Prevent it with exact pins per environment (a registry `version = "1.2.3"` or a
+Git `?ref=` to a tag or commit SHA: the lock file records providers only, so a module range in a root can
+move on any `init`), promotion one environment at a time with that environment's saved plan in the pull
+request, and module authors shipping `moved` blocks for refactors and calling out forcing changes. Prod, still pinned,
 planned nothing until its own change; that is the point of pinning.
 
 **Follow-up chain.**
@@ -278,12 +279,13 @@ planned nothing until its own change; that is the point of pinning.
 **What is really being tested.** Where plan time goes, and splitting states safely.
 
 **Strong spoken answer.** Measure first: run with `TF_LOG` timestamps to see refresh time per provider and
-core time. Core cost alone grows faster than resource count: in a lab 1,000 resources with no API calls
-planned in about 1.2 s and 5,000 in 6 to 9 s; cloud APIs then add latency and rate limits per refreshed
+core time. Core cost alone grows faster than resource count: in a lab 1,000 resources with no API calls (one
+`count` block) planned in about 1.0 s and 5,000 in about 6.2 s, 15 to 19 times the time above a
+10-resource plan for 5 times the resources; cloud APIs then add latency and rate limits per refreshed
 resource. Short term: `-refresh=false` for speculative plans only, higher `-parallelism` if the provider's
 limits allow. The fix is structure: split the state by blast radius, ownership and lifecycle (network and
 data apart from services), move resources with `removed` and `import` (or `moved` within a state), and wire
-the new states with data sources or published values rather than `terraform_remote_state`. Then queueing
+the new states with published values or data sources rather than `terraform_remote_state`. Then queueing
 disappears because teams no longer share one lock.
 
 **Follow-up chain.**

@@ -7,7 +7,7 @@ Runs 1 to 7 were of earlier versions; what they taught is listed below.
 **Time:** about 3 minutes to run, 45 minutes to read the output and try the break-it exercises.
 **Teaches:** E1 (`run-e1.sh`), E2 (`run-e2.sh`, 12 checks, 12/12 on its seventh and eighth runs on
 2026-11-21, with PostgreSQL 17.12 as a `pg` backend; about 3.5 minutes).
-E3 (`run-e3.sh`, 7 checks, 7/7 on its sixth and seventh runs; about 5 minutes).
+E3 (`run-e3.sh`, 8 checks, 8/8 on its eighth and ninth runs; about 6 minutes).
 
 ## Prerequisites
 
@@ -113,7 +113,7 @@ What the earlier runs taught:
 - **Runs 5 and 6:** run 6 failed one check because a resource entry with no instances counts as a
   resource; the helper now counts instances.
 
-## Part E3: modules, environments and state size (runs 6 and 7)
+## Part E3: modules, environments and state size (runs 8 and 9)
 
 ```bash
 bash labs/11-terraform/run-e3.sh
@@ -122,7 +122,8 @@ bash labs/11-terraform/run-e3.sh
 The script builds a Git repository in the work folder (`modrepo`) holding an `app` module (a volume and a
 container, with a validated `name` input), tags it `v1.0.0`, adds a label and tags `v1.1.0`. Containers,
 volumes and networks it creates are named `e3-*` and labelled `e3=lab`; it refuses to start if any exist,
-and removes them at the end.
+and removes them at the end. The work folder, with its states (one of which holds a generated token), is
+kept in `out/`, which Git ignores.
 
 | Section | Measured |
 |---|---|
@@ -130,16 +131,25 @@ and removes them at the end.
 | 2. Validation | `name = "MyApp"`: exit 1, `Invalid value for variable`, the module's message |
 | 3. Promotion | dev on `?ref=v1.1.0`: `Module source has changed` until `init`; then `1 to add, 0 to change, 1 to destroy`, `+ labels { # forces replacement`; prod on v1.0.0: `No changes`; dev's container replaced, prod's untouched |
 | 4. Workspaces | `default`, `prod`, `staging`; `.terraform/environment` = `prod`; states `terraform.tfstate` and `terraform.tfstate.d/NAME/terraform.tfstate`; `TF_WORKSPACE` overrides the selection |
-| 5. State size | median of 5 plans: empty 0.65 to 0.72 s; 10 / 1,000 / 5,000 `terraform_data` 0.65 to 0.76 s / 1.14 to 1.18 s / 6.25 to 8.63 s (state 5.4 KB / 513 KB / 2.58 MB); 500 Docker volumes 1.65 to 3.06 s, with `-refresh=false` 1.32 to 1.57 s |
-| 6. Wiring | `terraform_remote_state` consumer read the producer's sensitive token; the producer's rename failed after 30 s (`timeout while waiting for state to become 'removed'`) because the consumers used the network; its state kept the network `e3-shared` but its output said `e3-shared-v2`, which did not exist; the remote-state consumer then planned a replacement onto it, the data-source consumer `No changes` |
+| 5. State size | median of 5 plans, each a new container: empty 0.62 to 0.90 s; 10 / 1,000 / 2,500 / 5,000 `terraform_data` (one `count` block) 0.65 to 0.74 / 1.02 to 1.04 / 2.18 to 2.33 / 6.18 to 6.24 s (states 5.4 KB / 513 KB / 1.29 MB / 2.58 MB); above the 10-resource plan, 15.1 and 18.5 times the time for 5 times the resources; 500 Docker volumes 1.55 to 1.56 s, `-refresh=false` 1.29 to 1.36 s, `-parallelism=50` no measurable effect |
+| 6. Wiring | the `terraform_remote_state` consumer read the producer's sensitive token; with both consumers' containers attached, the producer's rename failed after 30 s (`timeout while waiting for state to become 'removed'`); its state kept the network `e3-shared` and the old `network_id` output, but `network_name` already said `e3-shared-v2`, which did not exist; the remote-state consumer planned a replacement onto it, the data-source consumer `No changes` |
+| 7. Rename control | consumers detached first: the rename succeeded; the remote-state consumer followed it to `e3-shared-v2`; the data-source consumer, which names `e3-shared`, failed: `Could not find docker network ... network e3-shared not found` |
 
 What the earlier runs taught:
 
 - **Run 1:** the producer's rename could not finish while consumers used the network, and its output went
   stale. The checks were rewritten around that.
-- **Runs 2 to 5:** single plan timings were too noisy for the volume refresh (a few milliseconds per
-  volume against hundreds of milliseconds of container start-up jitter; run 3 came out negative). The
-  script now takes the median of five plans at larger sizes and asserts only the `terraform_data` growth.
+- **Runs 2 to 5:** single plan timings were too noisy for the volume refresh (a few milliseconds per volume
+  against hundreds of milliseconds of container start-up jitter; run 3 came out negative). The script now
+  takes the median of five plans at larger sizes.
+- **Runs 6 and 7 passed; then a review.** Its findings:
+  - the "faster than in proportion" check would also have passed on linear growth (now 6 times for 5 times
+    the resources, plus a 2,500 point);
+  - the data-source comparison was biased, because that consumer hard-codes the name (now a successful
+    rename is a control);
+  - the stale-output explanation was untested (now an ID output, known only at apply, is checked
+    unchanged);
+  - the cause of the failed rename was inferred (now the attached containers are recorded).
 
 ## Break it further
 
