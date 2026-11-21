@@ -1,6 +1,6 @@
 # Part E: IaC, CI/CD, GitOps, Release Engineering
 
-Chapters E1 and E2 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters E1 to E3 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -8,7 +8,7 @@ are in `PROGRESS.md`.
 |---|---|---|---|
 | E1 | [Terraform core: graph, plan, apply, providers](01-terraform-core.md) | P0 | written |
 | E2 | [State: backends, locking, drift, import, refactoring](02-state.md) | P0 | written |
-| E3 | Modules, environments and blast radius | P0 | planned |
+| E3 | [Modules, environments and blast radius](03-modules-environments.md) | P0 | written |
 | E4 | Testing, policy and the OpenTofu split | P0 | planned |
 | E5 | Alternatives: Crossplane, Pulumi, Ansible | P1 | planned |
 | E6 | CI/CD architecture and engines | P0 | planned |

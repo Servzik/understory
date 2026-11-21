@@ -1,4 +1,4 @@
-# Lab: Terraform core and state
+# Lab: Terraform core, state and modules
 
 **Status: tested.** `run-e1.sh` (11 checks) passed 11/11 on its eighth and ninth runs on 2026-11-21
 (Terraform 1.17.1 from the `hashicorp/terraform:1.17.1` image, `linux_amd64`; providers
@@ -7,6 +7,7 @@ Runs 1 to 7 were of earlier versions; what they taught is listed below.
 **Time:** about 3 minutes to run, 45 minutes to read the output and try the break-it exercises.
 **Teaches:** E1 (`run-e1.sh`), E2 (`run-e2.sh`, 12 checks, 12/12 on its seventh and eighth runs on
 2026-11-21, with PostgreSQL 17.12 as a `pg` backend; about 3.5 minutes).
+E3 (`run-e3.sh`, 7 checks, 7/7 on its sixth and seventh runs; about 5 minutes).
 
 ## Prerequisites
 
@@ -112,6 +113,34 @@ What the earlier runs taught:
 - **Runs 5 and 6:** run 6 failed one check because a resource entry with no instances counts as a
   resource; the helper now counts instances.
 
+## Part E3: modules, environments and state size (runs 6 and 7)
+
+```bash
+bash labs/11-terraform/run-e3.sh
+```
+
+The script builds a Git repository in the work folder (`modrepo`) holding an `app` module (a volume and a
+container, with a validated `name` input), tags it `v1.0.0`, adds a label and tags `v1.1.0`. Containers,
+volumes and networks it creates are named `e3-*` and labelled `e3=lab`; it refuses to start if any exist,
+and removes them at the end.
+
+| Section | Measured |
+|---|---|
+| 1. Module from Git | `Downloading git::file:///work/modrepo?ref=v1.0.0 for app...`; `modules.json`: `app`, the source with its ref, `.terraform/modules/app` (a clone with `.git`); resources `module.app.docker_container.app`, `module.app.docker_volume.data`; dev and prod with separate states |
+| 2. Validation | `name = "MyApp"`: exit 1, `Invalid value for variable`, the module's message |
+| 3. Promotion | dev on `?ref=v1.1.0`: `Module source has changed` until `init`; then `1 to add, 0 to change, 1 to destroy`, `+ labels { # forces replacement`; prod on v1.0.0: `No changes`; dev's container replaced, prod's untouched |
+| 4. Workspaces | `default`, `prod`, `staging`; `.terraform/environment` = `prod`; states `terraform.tfstate` and `terraform.tfstate.d/NAME/terraform.tfstate`; `TF_WORKSPACE` overrides the selection |
+| 5. State size | median of 5 plans: empty 0.65 to 0.72 s; 10 / 1,000 / 5,000 `terraform_data` 0.65 to 0.76 s / 1.14 to 1.18 s / 6.25 to 8.63 s (state 5.4 KB / 513 KB / 2.58 MB); 500 Docker volumes 1.65 to 3.06 s, with `-refresh=false` 1.32 to 1.57 s |
+| 6. Wiring | `terraform_remote_state` consumer read the producer's sensitive token; the producer's rename failed after 30 s (`timeout while waiting for state to become 'removed'`) because the consumers used the network; its state kept the network `e3-shared` but its output said `e3-shared-v2`, which did not exist; the remote-state consumer then planned a replacement onto it, the data-source consumer `No changes` |
+
+What the earlier runs taught:
+
+- **Run 1:** the producer's rename could not finish while consumers used the network, and its output went
+  stale. The checks were rewritten around that.
+- **Runs 2 to 5:** single plan timings were too noisy for the volume refresh (a few milliseconds per
+  volume against hundreds of milliseconds of container start-up jitter; run 3 came out negative). The
+  script now takes the median of five plans at larger sizes and asserts only the `terraform_data` growth.
+
 ## Break it further
 
 1. `count` from an unknown value (`length(random_pet.suffix.id) > 0 ? 1 : 0`): what does plan say?
@@ -123,7 +152,8 @@ What the earlier runs taught:
 ## Teardown
 
 Nothing to do: `run-e1.sh` destroys everything it applied and removes containers and networks labelled
-`e1=lab`; `run-e2.sh` removes the PostgreSQL container, the `e2-net` network and every `e2-*` container. The work folders under `out/` and the `e1-plugin-cache` volume stay
+`e1=lab`; `run-e2.sh` removes the PostgreSQL container, the `e2-net` network and every `e2-*` container; `run-e3.sh`
+removes its `e3-*` containers, volumes and network. The work folders under `out/` and the `e1-plugin-cache` volume stay
 (`docker volume rm e1-plugin-cache` removes the cache).
 
 ## What you should now be able to explain
@@ -138,3 +168,5 @@ Nothing to do: `run-e1.sh` destroys everything it applied and removes containers
 - What two concurrent applies do, and what a killed or interrupted apply leaves behind.
 - How to rename, re-key, adopt and release resources without destroying them.
 - How to recover from lost or corrupted state.
+- How modules are sourced, pinned and promoted, and why directories usually beat workspaces.
+- How plan time grows with state size, and what terraform_remote_state exposes and couples.

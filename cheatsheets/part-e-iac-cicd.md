@@ -1,6 +1,6 @@
 # Part E cheat sheet: IaC, CI/CD, GitOps, release engineering
 
-Sections are added as each Part E chapter is written. Written so far: E1, E2.
+Sections are added as each Part E chapter is written. Written so far: E1 to E3.
 
 ## E1 Terraform core
 
@@ -45,4 +45,23 @@ and read every plan for `must be replaced`. Serial and lineage stop bad restores
 terraform init (backend "pg" {}, PG_CONN_STR)   plan -lock-timeout=60s   force-unlock LOCK_ID   workspace new N   init -migrate-state
 moved { from = a  to = b }   removed { from = x  lifecycle { destroy = false } }   import { to = x  id = "..." }
 terraform plan -generate-config-out=generated.tf   state list | rm | mv | pull | push   import ADDR ID
+```
+## E3 Modules, environments and blast radius
+
+**The 60-second version.** Modules are pinned code; promote by moving the pin one environment at a time
+and reading each environment's plan. Environments are directories with their own state and credentials;
+workspaces share code and backend. Size states by blast radius and ownership; plan time grows faster than
+resource count. Wire states with data sources or published values, not `terraform_remote_state`.
+
+| | |
+|---|---|
+| Modules (measured) | `init` clones `git::...?ref=` into `.terraform/modules`, `modules.json`; resources at `module.NAME.*`; validation fails at plan |
+| Promotion (measured) | new ref: `Module source has changed` until `init`; one added label replaced dev's container; pinned prod `No changes` |
+| Workspaces (measured) | `terraform.tfstate.d/NAME`; `.terraform/environment`; `TF_WORKSPACE` overrides |
+| State size (measured) | 1,000 `terraform_data` about 1.2 s, 5,000 6 to 9 s to plan; 2.58 MB state |
+| Remote state (measured) | consumer read a sensitive token; after a failed producer apply the output named a missing network; a data source saw no change |
+
+```text
+module "x" { source = "git::https://...?ref=<tag|sha>" }   module "y" { source = "org/name/provider"  version = "~> 1.2" }
+terraform init [-upgrade]   terraform workspace new|select|show   data "terraform_remote_state" "n" { backend = "..." config = {...} }
 ```

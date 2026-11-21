@@ -216,3 +216,83 @@ manual state edits.
 **Chapter:** [E2](../05-iac-cicd-gitops/02-state.md#state-rm-lost-state-and-corrupted-state-measured).
 
 </details>
+### TF-08 Workspaces or separate directories for environments?
+
+`DevOps, Platform · fundamental · environments`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** What workspaces share.
+
+**Strong spoken answer.** Separate directories (root configurations) that call the same pinned modules.
+Workspaces give each workspace its own state but share the code, the backend and its credentials, and the
+current selection lives in `.terraform/environment`, where no reviewer sees it; in a lab, three workspaces
+kept their states under `terraform.tfstate.d/NAME` and `TF_WORKSPACE` silently overrode the selection. The
+documentation says workspaces do not suit deployments that need separate credentials and access controls.
+Directories give each environment its own backend, credentials and module versions, and make every change a
+visible diff. Workspaces are good for identical copies under the same access, such as preview environments.
+
+**Follow-up chain.**
+
+1. *How do you stop someone applying to the wrong workspace?* Better not to need to: pipelines per
+   environment with their own credentials; at least, print the workspace and refuse mismatches in CI.
+
+**Weak answer and red flags.** "Workspaces are Terraform's environments feature."
+
+**Chapter:** [E3](../05-iac-cicd-gitops/03-modules-environments.md#workspaces-versus-directories-measured).
+
+</details>
+
+### TF-09 A module upgrade was "only a minor version". Why did it replace production resources, and how do you prevent that?
+
+`Platform · senior · modules, promotion`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** That module versions are code, and per-environment plans.
+
+**Strong spoken answer.** Semantic versions describe intent, not what the provider will do. In a lab, a
+module release that only added a container label planned "must be replaced" in dev, because labels force
+replacement in that provider. Prevent it with pins per environment (registry `version` or a Git `?ref=` to a
+tag or commit SHA), promotion one environment at a time with that environment's plan in the pull request,
+and module authors shipping `moved` blocks for refactors and calling out forcing changes. Prod, still pinned,
+planned nothing until its own change; that is the point of pinning.
+
+**Follow-up chain.**
+
+1. *Why might `?ref=v1.0.0` not be a pin?* Tags can be moved; a commit SHA cannot.
+2. *What does changing the ref need?* `terraform init`: plan failed with "Module source has changed" before it.
+
+**Weak answer and red flags.** "Minor versions are backwards compatible, so it was safe."
+
+**Chapter:** [E3](../05-iac-cicd-gitops/03-modules-environments.md#versioning-and-promotion-measured).
+
+</details>
+
+### TF-10 Our Terraform plan takes 20 minutes and people queue for the lock. What do you do?
+
+`SRE, Platform · staff · state size`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is really being tested.** Where plan time goes, and splitting states safely.
+
+**Strong spoken answer.** Measure first: run with `TF_LOG` timestamps to see refresh time per provider and
+core time. Core cost alone grows faster than resource count: in a lab 1,000 resources with no API calls
+planned in about 1.2 s and 5,000 in 6 to 9 s; cloud APIs then add latency and rate limits per refreshed
+resource. Short term: `-refresh=false` for speculative plans only, higher `-parallelism` if the provider's
+limits allow. The fix is structure: split the state by blast radius, ownership and lifecycle (network and
+data apart from services), move resources with `removed` and `import` (or `moved` within a state), and wire
+the new states with data sources or published values rather than `terraform_remote_state`. Then queueing
+disappears because teams no longer share one lock.
+
+**Follow-up chain.**
+
+1. *What breaks when you split?* Ordering across states and coupling: in the lab a producer could not
+   replace a network another state still used.
+
+**Weak answer and red flags.** "Use -target." "Buy faster CI runners."
+
+**Chapter:** [E3](../05-iac-cicd-gitops/03-modules-environments.md#how-big-should-a-state-be-measured-partly).
+
+</details>
