@@ -142,6 +142,8 @@ nav:
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
   - G. Observability and SRE:
       - 07-observability-sre/index.md
+      - G1 SLIs, SLOs, SLAs and error budgets: 07-observability-sre/01-slis-slos-error-budgets.md
+      - G2 Burn-rate alerting: 07-observability-sre/02-burn-rate-alerting.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -174,6 +176,7 @@ nav:
       - GitOps: interview-bank/gitops.md
       - Release engineering: interview-bank/release-engineering.md
       - Database reliability: interview-bank/database-reliability.md
+      - SRE and SLOs: interview-bank/sre-slo.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
@@ -188,4 +191,5 @@ nav:
       - Troubleshooting: labs/troubleshooting.md
       - Terraform: labs/terraform.md
       - GitOps, release safety and migrations: labs/gitops.md
+      - SLOs and burn-rate alerts: labs/slo-burn-rate.md
   - Glossary: glossary.md

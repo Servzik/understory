@@ -1,15 +1,13 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part G: Observability and SRE
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapters G1 and G2 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| G1 | SLIs, SLOs, SLAs and error budgets | P0 | planned |
-| G2 | Burn-rate alerting | P0 | planned |
+| G1 | [SLIs, SLOs, SLAs and error budgets](01-slis-slos-error-budgets.md) | P0 | written |
+| G2 | [Burn-rate alerting](02-burn-rate-alerting.md) | P0 | written |
 | G3 | Prometheus internals | P0 | planned |
 | G4 | PromQL mastery | P0 | planned |
 | G5 | Scaling Prometheus: Thanos, Mimir, VictoriaMetrics | P1 | planned |
