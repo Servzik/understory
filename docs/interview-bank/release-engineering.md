@@ -127,3 +127,63 @@ fixed definitions, show trends, pair them with SLOs, and never rank people with 
 **Chapter:** [E10](../05-iac-cicd-gitops/10-trunk-based-release-safety.md#dora-metrics-and-how-they-are-gamed-definitions-from-documentation-computed-on-a-synthetic-history).
 
 </details>
+
+### RE-05 How do you rename a column without downtime?
+
+`DevOps, Backend, Platform · senior · migrations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Expand and contract, and compatibility between app versions during a deploy.
+
+**Strong spoken answer.** A direct `RENAME COLUMN` is instant and breaks every running instance of the old
+code at once; in a lab the running v1 failed every statement touching the column. Instead: expand (add
+the new column, keep both in sync with a trigger or dual writes, backfill in batches), migrate (deploy code
+that reads the new column and writes both, then code that uses only the new one), contract (drop the sync
+and the old column once no running or rollback-able version needs it). In the lab, v1 and v2 ran together
+on the expanded schema with zero errors and read each other's rows; after contract, v1 failed every
+statement, which is why contract comes a release or more later.
+
+**Follow-up chain.**
+
+1. *Why batches?* One huge UPDATE is one long transaction: locks, table bloat, replication lag.
+2. *Trigger or dual write?* Triggers need no app change but hide logic; dual writes are explicit and
+   testable but both versions must handle them.
+
+**Weak answer and red flags.** "Rename it in a maintenance window." "Deploy the code and the rename together."
+
+**Chapter:** [E11](../05-iac-cicd-gitops/11-database-migrations.md#renaming-a-column-with-zero-downtime-expand-and-contract-measured).
+
+</details>
+
+### RE-06 Where do database migrations run in your pipeline, and how do you keep them safe?
+
+`DevOps, Platform · senior · pipelines`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Ordering, ownership and guards.
+
+**Strong spoken answer.** As an explicit, ordered step before the rollout, as a pipeline job or a GitOps
+PreSync hook, with a migration tool that keeps a history table (Flyway, Liquibase, Atlas). The migration
+must be an expand step that the currently running version tolerates, because it keeps serving during the
+rollout and after a rollback; contract migrations are a later step, gated on the oldest deployable
+version. Never from every replica at start-up. Every migration session sets `lock_timeout` and retries: in
+a lab, an instant `ADD COLUMN` that waited behind a 12-second transaction made all later reads queue
+behind it, and `lock_timeout = '2s'` made it give up instead. Indexes are built `CONCURRENTLY` in a
+non-transactional migration, constraints added `NOT VALID` and validated later, and migrations are linted
+in CI and tested on production-sized data.
+
+**Follow-up chain.**
+
+1. *The PreSync migration failed. Now what?* The new version never rolled out; fix forward; migrations
+   must be safe to rerun.
+2. *How do you know a migration rewrites the table?* Check the docs for the form, or watch
+   `pg_relation_filenode` change on a copy.
+
+**Weak answer and red flags.** "Each pod runs migrations on start-up." "Migrations are fast, so we do not
+need timeouts."
+
+**Chapter:** [E11](../05-iac-cicd-gitops/11-database-migrations.md#transactional-ddl-and-ordering-migrations-in-a-pipeline-measured-then-documentation).
+
+</details>

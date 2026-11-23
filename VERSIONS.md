@@ -31,6 +31,7 @@ Re-check this file before an interview loop: several of these change every few m
 | Argo CD | v3.6.2 (2026-11-18) | Installed on kind from the release manifest (E8 lab) | <https://github.com/argoproj/argo-cd/releases> |
 | Flux | v2.10.1 (2026-11-20): source-controller v1.10.2, kustomize-controller v1.10.2, helm-controller v1.7.2 | Installed on kind from the release `install.yaml` (E8 lab) | <https://github.com/fluxcd/flux2/releases> |
 | Gitea | 28.4.0 (image `gitea/gitea:28.4.0`) | Lab Git server (E8) | <https://github.com/go-gitea/gitea/releases> |
+| PostgreSQL | 18.7 (image `postgres:18.7`); 19.0 image available (2026-11-20) | E11 lab | `select version()` |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |

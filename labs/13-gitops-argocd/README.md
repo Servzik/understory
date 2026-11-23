@@ -5,8 +5,10 @@ v0.33.0 with `kindest/node:v1.37.0`, Argo CD v3.6.2, Flux v2.10.1, Gitea 28.4.0,
 Runs 1 to 8 were of earlier versions; what they taught is listed below.
 **Also:** E10 (`run-e10.sh`, 4 checks, 4/4 on its eighth and ninth runs on 2026-11-24; plain Git and a kind
 cluster; about 8 minutes). See the E10 part below.
+**Also:** E11 (`run-e11.sh`, 5 checks, 5/5 on its second and third runs on 2026-11-24; PostgreSQL 18.7 in Docker; about
+3 minutes). See the E11 part below.
 **Time:** about 20 minutes to run (most of it waiting for Argo CD's polling and for a failing sync's
-retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8 and E10.
+retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8, E10 and E11.
 
 ## Prerequisites
 
@@ -130,3 +132,24 @@ What the earlier runs taught:
   unplanned fix-deploy tags, which also gives rework rate). Runs 6 and 7 passed with these.
 - **Run 7, then a fix:** the defaults Deployment still carried the script's `strategy` line, so its
   `maxSurge`/`maxUnavailable` were not defaults; the line is now removed for that Deployment.
+
+## Part E11: schema migrations on PostgreSQL (`run-e11.sh`, runs 2 and 3)
+
+```bash
+bash labs/13-gitops-argocd/run-e11.sh       # about 3 minutes; KEEP=1 keeps the e11-pg container
+```
+
+One `postgres:18.7` container `e11-pg` (database and user `lab`) with an `orders` table of 2,000,000 rows.
+Concurrent sessions are separate `psql` processes; timings are psql's `\timing`.
+
+| Section | Measured (runs 2 and 3) |
+|---|---|
+| 1. Lock queueing | a 12 s read transaction, then `ALTER TABLE ... ADD COLUMN`, then three readers: without a guard the `ALTER` waited 10,912 to 10,928 ms and the snapshot showed it and all three reads on `Lock/relation`, slowest read 9,708 to 9,727 ms; with `lock_timeout = '2s'`: `ERROR: canceling statement due to lock timeout` after 2 s, slowest read 883 to 937 ms |
+| 2. ALTER forms | constant default 1.2 to 1.5 ms, same file; `clock_timestamp()` default 999 to 1,008 ms and `TYPE bigint` 1,189 to 1,205 ms, rewritten; `CHECK` 117 to 119 ms; `NOT VALID` 1.8 to 1.9 ms; `VALIDATE` 63 to 64 ms; `SET NOT NULL` 53 to 58 ms without and 2.1 to 2.2 ms with a validated CHECK; locks requested `AccessExclusiveLock`, `AccessExclusiveLock`, `ShareUpdateExclusiveLock` |
+| 3. Indexes | plain 1,074 to 1,075 ms, slowest concurrent insert 1,004 to 1,007 ms; concurrent 1,350 to 1,367 ms, slowest insert 3 to 5 ms; `cannot run inside a transaction block`; failed unique build left `valid=false` |
+| 4. Rename | direct rename: v1 36 to 40 errors of 80; expand with trigger and 41 batches of 50,000 (60 s), v1 and v2 together 0 errors each, 40 and 40 rows readable through the other column; after contract v1 80 errors of 80 |
+| 5. Transactional DDL | `ERROR: division by zero`; no table and no column left |
+
+What the earlier runs taught: run 1 passed (5/5) with a single reading session, which showed one queued read;
+the script now runs three readers and takes the activity snapshot 0.6 s after they start, so it catches the
+queue in both cases.

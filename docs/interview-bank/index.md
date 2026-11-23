@@ -36,10 +36,11 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Terraform and IaC](terraform-iac.md) | 13, plus 20 in chapters E1 to E4 | in progress |
 | [CI/CD](cicd.md) | 8, plus 10 in chapters E6 and E7 | in progress |
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
-| [Release engineering](release-engineering.md) | 4, plus 5 in chapter E10 | in progress |
+| [Release engineering](release-engineering.md) | 6, plus 10 in chapters E10 and E11 | in progress |
+| [Database reliability](database-reliability.md) | 2 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 
-Total so far: 397 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 406 full-format entries and 13 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written
