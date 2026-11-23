@@ -178,24 +178,26 @@ images: [{ name: app, digest: sha256:... }]      # kustomize overlay per environ
 
 ## E10 Trunk-based development and release safety
 
-**The 60-second version.** Small changes merged at least daily, tested as the merged result (merge queue).
-Deploy is not release: flags release, and a flag change must not need a deploy. Readiness with
-`maxUnavailable: 0` protects against versions that cannot start, not against versions that are wrong;
+**The 60-second version.** Small changes merged at least daily, tested as the merged result on the latest
+main (merge queue). Deploy is not release: flags release, and a flag change must not need a deploy.
+Readiness keeps versions that fail their probe out of traffic; it catches only what it probes.
 Kubernetes reports a stalled rollout but never rolls back. Roll back when the old version is good and
 compatible, roll forward otherwise. DORA: five metrics in two groups, per service, never targets.
 
 | | |
 |---|---|
 | Merge skew (measured) | two green branches, clean merges, main red; the merged-result test rejected the second |
-| Flags (measured) | mounted ConfigMap: pods updated at +0.6 to +77 s; env var: only after restart |
-| Rollouts (measured) | never-ready: `ProgressDeadlineExceeded`, 0 errors, no auto-rollback; ready-but-wrong: complete in 1.7 s, errors until undo; undo under 2 s; `revisionHistoryLimit: 0` breaks undo |
-| Defaults | `progressDeadlineSeconds` 600, `revisionHistoryLimit` 10 |
+| Flags (measured) | mounted ConfigMap: pods updated at different times over more than a minute; env var: only after restart |
+| Rollouts (measured) | never-ready: 0 errors with `maxUnavailable` 0 or 1 (readiness), `ProgressDeadlineExceeded`, `rollout status` exit 1, no auto-rollback; static-file probe: bad version completed, errors until undo; app-endpoint probe: stalled, 0 errors |
+| Defaults (measured) | `progressDeadlineSeconds` 600, `revisionHistoryLimit` 10, `maxSurge`/`maxUnavailable` 25%/25% |
 | DORA (documentation) | throughput: change lead time, deployment frequency, failed deployment recovery time; instability: change fail rate, deployment rework rate (2024) |
-| Gaming (computed) | split deploys 2.1 to 6.4/day, 17% to 6%; lead time from merge 4 h to 1 h; relabelled failure halves recovery |
+| Gaming (computed, synthetic) | deploys counted thrice 2.5 to 6.8/day, 14% to 5% fail; lead time from merge 4 h to 1 h; a relabelled failure halves recovery, rework rate still counts it |
 
 ```text
-on: merge_group                                  # GitHub merge queue runs required checks on the merged result
-kubectl get deploy APP -o jsonpath='{.status.conditions[?(@.type=="Progressing")].reason}'   # ProgressDeadlineExceeded
-kubectl rollout undo deploy/APP [--to-revision=N];  kubectl rollout history deploy/APP
-strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }   progressDeadlineSeconds: 120
+on: [pull_request, merge_group]                  # required checks must also run for the merge queue
+kubectl rollout status deploy/APP --timeout=10m || kubectl rollout undo deploy/APP   # exit 1 on ProgressDeadlineExceeded
+kubectl get deploy APP -o jsonpath='{.status.conditions[?(@.type=="Progressing")].reason}'
+strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+progressDeadlineSeconds: 120
+readinessProbe: { httpGet: { path: /serving-path-check, port: 8080 } }
 ```

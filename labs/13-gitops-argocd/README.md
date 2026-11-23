@@ -3,8 +3,8 @@
 **Status: tested.** `run-e8.sh` (6 checks) passed 6/6 on its ninth and tenth runs on 2026-11-23 (kind
 v0.33.0 with `kindest/node:v1.37.0`, Argo CD v3.6.2, Flux v2.10.1, Gitea 28.4.0, Docker Desktop 29.9.3).
 Runs 1 to 8 were of earlier versions; what they taught is listed below.
-**Also:** E10 (`run-e10.sh`, 4 checks, 4/4 on its fourth and fifth runs on 2026-11-24; plain Git and a kind
-cluster; about 5 minutes). See the E10 part below.
+**Also:** E10 (`run-e10.sh`, 4 checks, 4/4 on its eighth and ninth runs on 2026-11-24; plain Git and a kind
+cluster; about 8 minutes). See the E10 part below.
 **Time:** about 20 minutes to run (most of it waiting for Argo CD's polling and for a failing sync's
 retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8 and E10.
 
@@ -92,22 +92,24 @@ See the chapter's break-it exercises (E8 Hands-on): a shorter `timeout.reconcili
 - How an ApplicationSet and per-environment folders turn promotion into a commit.
 - How Flux's controllers do the same jobs on an interval.
 
-## Part E10: merge skew, feature flags, rollouts and DORA metrics (`run-e10.sh`, runs 4 and 5)
+## Part E10: merge skew, feature flags, rollouts and DORA metrics (`run-e10.sh`, runs 8 and 9)
 
 ```bash
-bash labs/13-gitops-argocd/run-e10.sh       # KEEP=1 keeps the kind cluster e10
+bash labs/13-gitops-argocd/run-e10.sh       # about 8 minutes; KEEP=1 keeps the kind cluster e10
 ```
 
 Plain Git and Python for sections 1 and 4; a kind cluster `e10` for sections 2 and 3, where the app is a
-busybox `httpd` with a CGI script from a ConfigMap (`MODE=ok`, `fail` for HTTP 500, `unready` for a failing
-readiness probe) and a `client` pod calls it every 0.2 s, logging the time to the second from its own clock.
+busybox `httpd` with a CGI script from a ConfigMap (`MODE=ok`, `fail` for HTTP 500, `unready` for a
+missing `/ready.html`, which the readiness probe checks unless the script points it elsewhere) and a
+`client` pod calls it about five times a second, logging the time to the second from its own clock. Any
+answer that is not a normal reply counts as an error.
 
-| Section | Measured (runs 4 and 5) |
+| Section | Measured (runs 8 and 9) |
 |---|---|
-| 1. Merge skew | branch A (rename `price` to `gross_price`) and branch B (new caller of `price`) both CI exit 0; merged A then B, `git merge` exit 0 and 0 with no conflicts; main CI exit 1 `AttributeError: module 'pricing' has no attribute 'price'`; testing main-with-A plus B first: exit 1, B rejected, main exit 0 |
-| 2. Feature flags | after the ConfigMap change the three pods read `on` from the mounted file at +0.6, +62.8 and +76.7 s (run 4) and +0.6, +60.3 and +73.9 s (run 5); six answers `file-flag=on env-flag=off`, still `env-flag=off` 30 s later; after `kubectl rollout restart` (1.6 to 1.8 s) `env-flag=on` |
-| 3. Rollouts | defaults `progressDeadlineSeconds` 600 and `revisionHistoryLimit` 10; v2 never ready: `ProgressDeadlineExceeded` after 29.9 to 30.2 s (deadline 30 s), spec still v2 10 s later, pods one `0/1` and three `1/1`, 199 to 205 requests with 0 errors, `rollout undo` complete in 0.2 to 0.3 s; v3 ready but failing: rollout complete in 1.7 s, undo 5 s later complete in 1.7 to 1.8 s, 58 to 63 requests with 33 to 35 errors from +1 to +2 s until +8 to +10 s; roll forward to v4 1.6 to 1.7 s; revisions `1 3 5 6 7`; with `revisionHistoryLimit: 0` one ReplicaSet and `error: no rollout history found for deployment "nohist"` |
-| 4. DORA | 12 changes over 5.6 days, failures 4 and 9: honest 2.1 deploys/day, lead time 4.0 h, fail rate 17%, recovery 2.0 h; split deploys 6.4 and 6%; lead time from merge 1.0 h; failure 4 relabelled 8% and 1.0 h |
+| 1. Merge skew | branch A (rename `price` to `gross_price`) and branch B (new caller of `price`) both CI exit 0; merged A then B, `git merge` exit 0 and 0 with no conflicts; main CI exit 1 `AttributeError: module 'pricing' has no attribute 'price'`; simulated queue (one temporary branch of main-with-A plus B): exit 1, B rejected |
+| 2. Feature flags | the three pods read `on` from the mounted file at +1.4 s, +60.3 s, +73.1 s in run 8; +0.7 s, +76.2 s, +82.2 s in run 9; the last `off` answer through the Service at +72 to +82 s; six answers `file-flag=on env-flag=off`, still `env-flag=off` 30 s later; after `kubectl rollout restart` (1.6 to 1.8 s) `env-flag=on` |
+| 3. Rollouts | defaults 600 / 10 / 25%/25% (`progressDeadlineSeconds`, `revisionHistoryLimit`, `maxSurge`/`maxUnavailable`); a) v2 never ready with `maxUnavailable: 0`: `ProgressDeadlineExceeded` after 29.4 to 31.3 s, `kubectl rollout status` exit 1, spec still v2, 204 to 214 requests and 0 errors, undo 0.2 s; a2) `maxUnavailable: 1`: three `0/1` and three `1/1` pods, 2 ready replicas, 155 to 156 requests and 0 errors; b) v3 ready (static probe) but failing: complete 1.7 to 1.8 s, undo after a fixed 5 s in 1.8 s, 63 to 64 requests and 34 to 37 errors from +1 s to +8 to +9 s; b2) the same v3 with the probe on `/cgi-bin/app`: stalled, 156 to 161 requests and 0 errors; c) v3 then v4 over it: v4 1.7 to 1.8 s, 63 requests and 33 to 34 errors; revisions `1 5 9 10 11 12`, ReplicaSets `1=v1 5=v2 9=v3 10=v1 11=v3 12=v4`; d) `revisionHistoryLimit: 0`: one ReplicaSet, `error: no rollout history found for deployment "nohist"` |
+| 4. DORA (synthetic history) | 12 planned and 2 unplanned deploys over 5.6 days, failures 4 and 9: honest 2.5 deploys/day, lead time 4.0 h, change fail 14%, rework 14%, recovery 2.0 h (mean of two, from the fix tags); deploys counted three times 6.8/day, 5%, 5%; lead time from merge 1.0 h; failure 4 relabelled 7% fail, rework still 14%, recovery 1.0 h |
 
 What the earlier runs taught:
 
@@ -117,5 +119,14 @@ What the earlier runs taught:
 - **Run 2:** the CR fix itself was mangled into an empty `tr -d ''` (fixed with the octal `'\015'`); the
   traffic windows now use the client pod's own clock.
 - **Run 3:** "six answers in a row said on" passed while one pod still served the old flag, because answers
-  through the Service can all come from updated pods; the script now reads the file in each pod and records
-  when each one changed.
+  through the Service can all come from updated pods; the script now reads the file in each pod.
+- **Runs 4 and 5 passed; then a review.** Its findings, now in the script: the "default" 600 s deadline
+  was the script's own value (the defaults now come from a Deployment that sets none of the fields); the
+  zero errors in the stalled rollout were credited to `maxUnavailable: 0` without varying it (a
+  `maxUnavailable: 1` case added); the ready-but-failing version passed because the probe checked a static
+  file (a case with the probe on the app endpoint added); the "roll forward" started from a good state (now
+  v4 is applied over the broken v3); errors were counted only by the text "500" or "error" (now anything
+  that is not a normal reply); DORA recovery was an input written into the tags (now computed from
+  unplanned fix-deploy tags, which also gives rework rate). Runs 6 and 7 passed with these.
+- **Run 7, then a fix:** the defaults Deployment still carried the script's `strategy` line, so its
+  `maxSurge`/`maxUnavailable` were not defaults; the line is now removed for that Deployment.
