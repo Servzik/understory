@@ -105,13 +105,13 @@ container per step.
 
 | | |
 |---|---|
-| Graph (measured, act) | matrix shards started within 0.02 s; 0.5 to 0.7 s per `needs` hop; failed dependency skipped dependants; `if: always()` saw `failure` |
-| Injection (measured, act) | `${{ github.event.pull_request.title }}` in `run:` executed a command as uid 0; via `env:` it stayed text |
-| Masking (measured, act) | exact value `***`; base64, spaced, reversed, prefix in clear; `::add-mask::` for derived values |
-| Tags and digests (measured) | a force-pushed tag served new code, a SHA pin did not; plain rebuilds differ; `SOURCE_DATE_EPOCH` + `rewrite-timestamp` + no provenance identical; `imagetools create` changed the digest, pull-tag-push kept it |
-| Tekton (measured) | `/tekton/bin/entrypoint -wait_file` sequences step containers; results in termination messages (4 KB, docs); 3 to 4 s pod overhead per TaskRun |
+| Graph (measured, act) | matrix shards started within 0.02 s; 0.5 to 0.6 s per `needs` hop in act (a runner allocation on hosted CI); failed dependency skipped dependants; `if: always()` printed `failure`; act did not apply `fail-fast` |
+| Injection (measured, act) | `${{ github.event.pull_request.title }}` in `run:` executed a command; via `env:` it stayed text |
+| Masking (measured, act) | exact value `***`; base64, spaced, reversed, prefix in clear in act; GitHub's runner also masks base64 and some escapes (its source); `::add-mask::` for derived values |
+| Tags and digests (measured) | a force-pushed tag served new code, a SHA pin did not; plain rebuilds differ; `SOURCE_DATE_EPOCH` + `rewrite-timestamp` + no provenance identical; a single manifest: `imagetools create` wrapped it in a new index, pull-tag-push kept it; an index: both kept it |
+| Tekton (measured) | `/tekton/bin/entrypoint`: each step waits for the file the previous one posts (`/tekton/run/0/out`); results in termination messages (4 KB per container, docs); 4 to 7 s beyond the work per TaskRun on kind |
 | GitHub (documentation) | SHA-pinning policy (Aug 2025); immutable releases (Oct 2025); `actions.lock` lockfiles (Oct 2026); `pull_request_target` blocked by default in public repos from 2 Dec 2026 |
-| OIDC (documentation) | `permissions: id-token: write`; `sub` `repo:ORG/REPO:environment:NAME`; condition on `sub`, `job_workflow_ref`, IDs |
+| OIDC (documentation) | `permissions: id-token: write`; `sub` `repo:ORG/REPO:environment:NAME` (new repositories from 15 July 2026: `repo:OWNER@ID/REPO@ID:...`); check `aud`; condition on `sub`, `job_workflow_ref`, IDs |
 
 ```text
 permissions: {}            jobs.X.permissions: { contents: read, id-token: write }

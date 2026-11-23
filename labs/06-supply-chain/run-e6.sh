@@ -124,12 +124,13 @@ else:
     print("  timings missing:", sorted(t))
 EOF
 echo "  act exit $GR, whole workflow $GMS ms; artefact output seen by the shards: $(grep -m1 -oE 'artefact app-[0-9a-f]{7}' "$OUT/graph.txt") (commit $SHA7); jobs succeeded: $(grep -c 'Job succeeded' "$OUT/graph.txt")"
-echo "  with shard 2 failing: act exit $GF; $(grep -c 'Job failed' "$OUT/graphfail.txt") job failed; shard results: $(grep -oE '\| shard [0-9] (fails|finished)' "$OUT/graphfail.txt" | sed 's/^| //' | sort | tr '\n' ',' ); deploy ran: $(grep -c '| DEPLOYED' "$OUT/graphfail.txt"); report: $(grep -m1 -oE 'REPORT test result was [a-z]+' "$OUT/graphfail.txt")"
+echo "  with shard 2 failing (default fail-fast): act exit $GF; job status lines: $(grep -oE '\[graphfail/[a-z0-9-]+\] .*Job (succeeded|failed)' "$OUT/graphfail.txt" | sed -E 's/^\[graphfail\/([a-z0-9-]+)\].*Job /\1 /' | sort | tr '\n' ',' )"
+echo "    shard outputs: $(grep -oE '\| shard [0-9] (fails|finished)' "$OUT/graphfail.txt" | sed 's/^| //' | sort | tr '\n' ',' ); deploy ran: $(grep -c '| DEPLOYED' "$OUT/graphfail.txt"); report printed: $(grep -m1 -oE '\| REPORT test result was [a-z]+' "$OUT/graphfail.txt" | sed 's/^| //')"
 } | tee "$OUT/s1.txt"
 [ $GR = 0 ] && grep -q 'order ok: build < every shard start, every shard end < deploy: True' "$OUT/s1.txt" && grep -q "artefact app-$SHA7" "$OUT/s1.txt" \
   && [ "$("$PY" -c "import re,sys; m=re.search(r'spread ([0-9.]+) s', open(sys.argv[1]).read()); print(1 if m and float(m.group(1)) < 3 else 0)" "$(winpath "$OUT/s1.txt")")" = 1 ] \
-  && [ $GF != 0 ] && grep -q 'deploy ran: 0' "$OUT/s1.txt" && grep -q 'REPORT test result was failure' "$OUT/s1.txt" \
-  && ok "needs ordered build, the three matrix shards (started together) and deploy; a job output reached the shards; a failed shard skipped deploy, and an if: always() job saw needs.test.result = failure" || bad "job graph"
+  && [ $GF != 0 ] && grep -q 'deploy ran: 0' "$OUT/s1.txt" && grep -q 'report printed: REPORT test result was failure' "$OUT/s1.txt" && grep -q 'shard 1 finished,shard 2 fails,shard 3 finished' "$OUT/s1.txt" \
+  && ok "in act, needs ordered build, the three matrix shards (started within a fraction of a second) and deploy; a job output reached the shards; a failed shard skipped deploy and an if: always() job printed failure; act let shards 1 and 3 finish (no fail-fast cancellation)" || bad "job graph"
 
 section "2. Script injection through an expression"
 cat > "$OUT/wf/.github/workflows/inject.yaml" <<'EOF'
@@ -194,7 +195,7 @@ echo "  the literal secret appears $(grep -c "$SECRET" "$OUT/secrets.txt") times
 } | tee "$OUT/s3.txt"
 [ $SR = 0 ] && grep -q 'M plain: \*\*\*' "$OUT/s3.txt" && grep -q "M base64: $B64" "$OUT/s3.txt" && grep -q 'M reversed: 24-eulaV-baL-t3rc3s' "$OUT/s3.txt" \
   && grep -q 'M base64 after add-mask: \*\*\*' "$OUT/s3.txt" && grep -q 'M prefix: s3cr3t' "$OUT/s3.txt" \
-  && ok "act masked the exact secret value only: its base64, spaced, reversed and prefix forms were printed in clear until ::add-mask:: registered the base64 form" || bad "secret masking"
+  && ok "act masked the exact secret value only: its base64, spaced, reversed and prefix forms were printed in clear until ::add-mask:: registered the base64 form (GitHub's runner also masks base64 and other encodings)" || bad "secret masking"
 
 section "4. A moved tag versus a SHA pin (plain Git)"
 G="git -c user.email=lab@example.invalid -c user.name=lab"
@@ -225,7 +226,7 @@ mkdir -p "$OUT/img"; printf 'FROM %s\nRUN echo "hello from the build" > /hello.t
 R=localhost:$PORT
 bx() { ( cd "$OUT/img" && docker buildx build --no-cache -q "$@" . 2>&1 | tail -1 ); }
 dg() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>/dev/null; }
-amd() { docker buildx imagetools inspect "$1" --raw 2>/dev/null | "$PY" -c "import json,sys; d=json.load(sys.stdin); print(d.get('mediaType','').split('.')[-1].replace('+json',''), [m['digest'][7:19] for m in d.get('manifests',[]) if m.get('platform',{}).get('architecture')=='amd64'])"; }
+amd() { docker buildx imagetools inspect "$1" --raw 2>/dev/null | "$PY" -c "import json,sys; d=json.load(sys.stdin); mt=d.get('mediaType',''); print('index' if 'index' in mt or 'list' in mt else 'manifest', [m['digest'][7:19] for m in d.get('manifests',[]) if m.get('platform',{}).get('architecture')=='amd64'])"; }
 bx -t $R/app:plain1 --push >/dev/null; bx -t $R/app:plain2 --push >/dev/null
 export SOURCE_DATE_EPOCH=1700000000
 bx --output type=image,name=$R/app:repro1,push=true,rewrite-timestamp=true >/dev/null; bx --output type=image,name=$R/app:repro2,push=true,rewrite-timestamp=true >/dev/null
@@ -235,18 +236,26 @@ D=$(dg $R/app:reprono1)
 docker buildx imagetools create -t $R/prod/app:1.0 $R/app@$D > "$OUT/imagetools.txt" 2>&1
 docker pull -q $R/app@$D >/dev/null; docker tag $R/app@$D $R/prod2/app:1.0; docker push -q $R/prod2/app:1.0 >/dev/null 2>&1
 P1=$(dg $R/prod/app:1.0); P2=$(dg $R/prod2/app:1.0)
+# the same two promotions for an index (the default build, with a provenance attestation)
+I=$(dg $R/app:repro1)
+docker buildx imagetools create -t $R/prod3/app:1.0 $R/app@$I >> "$OUT/imagetools.txt" 2>&1
+docker pull -q $R/app@$I >/dev/null 2>&1; docker tag $R/app@$I $R/prod4/app:1.0; docker push -q $R/prod4/app:1.0 >/dev/null 2>&1
+P3=$(dg $R/prod3/app:1.0); P4=$(dg $R/prod4/app:1.0)
 # a tag is a pointer: push a different image to the same tag
 T1=$(dg $R/app:plain1); docker pull -q $R/app:plain2 >/dev/null; docker tag $R/app:plain2 $R/app:plain1; docker push -q $R/app:plain1 >/dev/null 2>&1; T2=$(dg $R/app:plain1)
+docker image rm $R/app@$T1 >/dev/null 2>&1; docker pull -q $R/app@$T1 > "$OUT/pull-old.txt" 2>&1; PO=$?
 {
 echo "  plain builds: $(dg $R/app:plain2 | cut -c8-19) vs (first, before retag) ${T1:7:12}; amd64 manifests: $(amd $R/app:plain2) vs (first) $(docker buildx imagetools inspect $R/app@$T1 --raw 2>/dev/null | "$PY" -c "import json,sys; d=json.load(sys.stdin); print([m['digest'][7:19] for m in d.get('manifests',[]) if m.get('platform',{}).get('architecture')=='amd64'])")"
 echo "  SOURCE_DATE_EPOCH + rewrite-timestamp, provenance on: index $(dg $R/app:repro1 | cut -c8-19) vs $(dg $R/app:repro2 | cut -c8-19); amd64 $(amd $R/app:repro1) vs $(amd $R/app:repro2)"
 echo "  the same with --provenance=false: $(dg $R/app:reprono1 | cut -c8-19) vs $(dg $R/app:reprono2 | cut -c8-19) ($(amd $R/app:reprono1))"
-echo "  promote ${D:7:12}: imagetools create -> ${P1:7:12} ($(amd $R/prod/app:1.0)); pull, tag, push -> ${P2:7:12}"
-echo "  tag app:plain1 before ${T1:7:12}, after pushing another image to it ${T2:7:12}; the old digest still pulls: $(docker buildx imagetools inspect $R/app@$T1 --format '{{.Manifest.Digest}}' 2>/dev/null | cut -c8-19)"
+echo "  promote a single manifest ${D:7:12}: imagetools create -> ${P1:7:12} ($(amd $R/prod/app:1.0)); pull, tag, push -> ${P2:7:12} ($(amd $R/prod2/app:1.0))"
+echo "  promote an index ${I:7:12} ($(amd $R/app:repro1)): imagetools create -> ${P3:7:12}; pull, tag, push -> ${P4:7:12} ($(amd $R/prod4/app:1.0))"
+echo "  tag app:plain1 before ${T1:7:12}, after pushing another image to it ${T2:7:12}; docker pull of the old digest after removing it locally: exit $PO"
 } | tee "$OUT/s5.txt"
 [ "$(dg $R/app:repro1)" != "$(dg $R/app:repro2)" ] && [ "$(amd $R/app:repro1)" = "$(amd $R/app:repro2)" ] && [ "$(dg $R/app:reprono1)" = "$(dg $R/app:reprono2)" ] \
-  && [ "$T1" != "$(dg $R/app:plain2)" ] && [ "$P2" = "$D" ] && [ "$P1" != "$D" ] && grep -q "${D:7:12}" <<<"$(amd $R/prod/app:1.0)" && [ "$T1" != "$T2" ] \
-  && ok "plain rebuilds gave new digests; pinned timestamps without provenance gave identical ones; pull-tag-push kept the digest while imagetools create wrapped it in a new index; a tag moved, a digest did not" || bad "build once, promote by digest"
+  && [ "$T1" != "$(dg $R/app:plain2)" ] && [ "$P2" = "$D" ] && [ "$P1" != "$D" ] && grep -q "index \['${D:7:12}'\]" <<<"$(amd $R/prod/app:1.0)" && [ "$T1" != "$T2" ] && [ $PO = 0 ] \
+  && [ "$P3" = "$I" ] \
+  && ok "plain rebuilds gave new digests; pinned timestamps without provenance gave identical ones; for a single manifest imagetools create wrapped it in a new index while pull-tag-push kept it, and for an index imagetools create kept the digest (pull-tag-push result printed above); a tag moved and the old digest still pulled" || bad "build once, promote by digest"
 
 section "6. Tekton: tasks as pods, steps as containers"
 t0=$(date +%s)
@@ -340,7 +349,7 @@ spec:
 EOF
 $K apply -f "$(winpath "$OUT/pipeline.yaml")" > /dev/null
 runpr() { local t0 pr; t0=$(date +%s%N); pr=$($K create -f "$(winpath "$OUT/run.yaml")" -o name)
-  ( for i in $(seq 1 120); do $K get pods -l tekton.dev/pipelineRun=${pr#*/} --no-headers 2>/dev/null; $K get pods --no-headers 2>/dev/null | grep -i affinity; sleep 1; done ) > "$OUT/watch-${pr#*/}.txt" 2>&1 & local wp=$!
+  ( for i in $(seq 1 120); do $K get pods -l tekton.dev/pipelineRun=${pr#*/} --no-headers 2>/dev/null; $K get pods --no-headers 2>/dev/null | grep -i affinity; sleep 1; done; true ) > "$OUT/watch-${pr#*/}.txt" 2>&1 & local wp=$!
   $K wait --for=condition=Succeeded $pr --timeout=300s >/dev/null 2>&1; local rc=$?; kill $wp 2>/dev/null; wait $wp 2>/dev/null
   echo "${pr#*/} $rc $(( ($(date +%s%N) - t0) / 1000000 ))"; }
 read PR1 W1 MS1 <<<"$(runpr)"
@@ -365,23 +374,34 @@ for name in ["build", "unit", "lint", "publish"]:
 print("    unit and lint overlap: %s; publish started after both ended: %s" % (t["unit"][0] < t["lint"][1] and t["lint"][0] < t["unit"][1], t["publish"][0] >= max(t["unit"][1], t["lint"][1])))
 pod = json.load(open(sys.argv[2]))
 print("    build pod: init containers %s; containers %s" % ([c["name"] for c in pod["spec"]["initContainers"]], [c["name"] for c in pod["spec"]["containers"]]))
-cmd = pod["spec"]["containers"][0]
-print("    step container command %s, first args %s" % (cmd["command"], cmd["args"][:4]))
+def arg(c, flag):
+    a = c["args"]; return a[a.index(flag) + 1] if flag in a else "-"
+for c in pod["spec"]["containers"]:
+    print("    %s: command %s, -wait_file %s, -post_file %s" % (c["name"], c["command"], arg(c, "-wait_file"), arg(c, "-post_file")))
 st = {c["name"]: c["state"]["terminated"] for c in pod["status"]["containerStatuses"]}
 print("    step containers started at %s" % sorted({v["startedAt"] for v in st.values()}))
+cond = {c["type"]: c["lastTransitionTime"] for c in pod["status"]["conditions"]}
+print("    build pod created %s, PodScheduled %s (%.0f s)" % (pod["metadata"]["creationTimestamp"], cond.get("PodScheduled"), ts(cond["PodScheduled"]) - ts(pod["metadata"]["creationTimestamp"])))
+steps = [tr for tr in trs if tr["metadata"]["labels"]["tekton.dev/pipelineTask"] == "build"][0]["status"]["steps"]
+print("    TaskRun step start times: %s" % [(x["name"], x["terminated"]["startedAt"]) for x in steps])
+for name, sleep in [("build", 2), ("unit", 5), ("lint", 5), ("publish", 5)]:
+    s_, e_, _ = t[name]
+    print("    %s: %.0f s for %d s of sleep" % (name, e_ - s_, sleep))
 print("    termination message of step-digest: %s" % st["step-digest"].get("message", "")[:120])
 res = [r for tr in trs if tr["metadata"]["labels"]["tekton.dev/pipelineTask"] == "build" for r in tr["status"].get("results", [])]
 print("    TaskRun result: %s" % [(r["name"], r["value"][:12]) for r in res])
 EOF
-echo "    pods seen during $PR2: $(grep -oE "^$PR2-[a-z]+-pod" "$OUT/watch-$PR2.txt" | sort -u | tr '\n' ' '); affinity assistant pods seen: $(grep -oE '^affinity-assistant-[0-9a-f]+-0' "$OUT/watch-$PR2.txt" | sort -u | wc -l)"
+echo "    pods seen during $PR2: $(grep -oE "^$PR2-[a-z]+-pod" "$OUT/watch-$PR2.txt" | sort -u | tr '\n' ' '); affinity assistant pods new in this run: $(comm -13 <(grep -oE '^affinity-assistant-[0-9a-f]+-0' "$OUT/watch-$PR1.txt" | sort -u) <(grep -oE '^affinity-assistant-[0-9a-f]+-0' "$OUT/watch-$PR2.txt" | sort -u) | wc -l)"
 echo "    step-compile's script began at $CT, step-digest's at $DT (compile sleeps 2 s): $(( ${DT:-0} - ${CT:-0} )) s later"
 echo "    unit's log: $($K logs $($K get taskrun $PR2-unit -o jsonpath='{.status.podName}') -c step-run 2>/dev/null | head -1)"
 } | tee "$OUT/s6.txt"
 [ "$W1" = 0 ] && [ "$W2" = 0 ] && grep -q 'unit and lint overlap: True; publish started after both ended: True' "$OUT/s6.txt" \
   && grep -q "init containers \['prepare', 'place-scripts'\]; containers \['step-compile', 'step-digest'\]" "$OUT/s6.txt" \
-  && grep -q "step container command \['/tekton/bin/entrypoint'\]" "$OUT/s6.txt" && grep -q '"key":"digest"' "$OUT/s6.txt" \
+  && grep -q "step-compile: command \['/tekton/bin/entrypoint'\], -wait_file /tekton/downward/ready, -post_file /tekton/run/0/out" "$OUT/s6.txt" \
+  && grep -q "step-digest: command \['/tekton/bin/entrypoint'\], -wait_file /tekton/run/0/out, -post_file /tekton/run/1/out" "$OUT/s6.txt" && grep -q '"key":"digest"' "$OUT/s6.txt" \
+  && grep -q 'affinity assistant pods new in this run: 1' "$OUT/s6.txt" \
   && grep -qE "unit checks [0-9a-f]{64}" "$OUT/s6.txt" && [ -n "$CT" ] && [ $(( DT - CT )) -ge 2 ] && [ "$(grep -oE "^$PR2-[a-z]+-pod" "$OUT/watch-$PR2.txt" | sort -u | wc -l)" = 4 ] \
-  && ok "each Task ran as one pod and each step as a container behind Tekton's entrypoint; unit and lint ran in parallel; the build result travelled in a termination message to the next tasks' parameters" || bad "Tekton"
+  && ok "each Task ran as one pod and each step as a container behind Tekton's entrypoint, the second step waiting for the file the first posted; unit and lint ran in parallel; the build result travelled in a termination message to the next tasks' parameters; one affinity-assistant pod per run" || bad "Tekton"
 
 printf '\n%d passed, %d failed  (work folder %s)\n' "$pass" "$fail" "$OUT"
 [ "$fail" = 0 ]

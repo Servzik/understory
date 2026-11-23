@@ -7,7 +7,7 @@ verified by hand the same day. Cluster part (`cluster/setup.sh`): tested on 2026
 (`kindest/node:v1.37.0`) with Docker Desktop 29.9.3 and Kyverno 1.20.0 (chart 3.10.0). The GitHub
 Actions workflow (`ci/release.yaml`) is **untested**; see `LABS.md`.
 **Time:** 1.5 hours static, 1.5 hours cluster. **Teaches:** Part F, chapter F8.
-**Also:** E6 (`run-e6.sh`, 6 checks, 6/6 on its fourth and fifth runs on 2026-11-23; act 0.2.97, Tekton
+**Also:** E6 (`run-e6.sh`, 6 checks, 6/6 on its seventh and eighth runs on 2026-11-23; act 0.2.97, Tekton
 Pipelines v1.18.0 on kind with `kindest/node:v1.37.0`, `registry:3`; about 4 minutes). See the E6 part below.
 
 ## Goal
@@ -294,7 +294,7 @@ rm -rf labs/06-supply-chain/out
 - Why an image with only an attestation passed `cosign verify`, and how a policy should be written
   so that this does not matter.
 
-## Part E6: CI/CD execution models and pipeline trust (`run-e6.sh`, runs 4 and 5)
+## Part E6: CI/CD execution models and pipeline trust (`run-e6.sh`, runs 7 and 8)
 
 ```bash
 go install github.com/nektos/act@v0.2.97   # once; the script looks for act on PATH or in ~/go/bin
@@ -308,12 +308,12 @@ cluster `e6` with Tekton; it refuses to start if the cluster or registry exist, 
 
 | Section | Measured |
 |---|---|
-| 1. Job graph | three matrix shards started 0.54 to 0.67 s after `build` ended, within 0.02 s of each other; `deploy` 0.57 to 0.59 s after the last shard; whole workflow 4.77 to 4.92 s; the `build` output reached the shards; with shard 2 failing: act exit 1, `deploy` not run, `if: always()` job printed `failure` |
-| 2. Injection | title through `env:` printed as text; the same title in `${{ }}` inside `run:` wrote `/tmp/pwned` with `INJECTED-uid-0`; job succeeded |
+| 1. Job graph | three matrix shards started 0.54 to 0.56 s after `build` ended, within 0.01 to 0.02 s of each other; `deploy` 0.52 to 0.56 s after the last shard; whole workflow 4.69 to 4.71 s; the `build` output reached the shards; with shard 2 failing: act exit 1, `deploy` not run, the `if: always()` job printed `REPORT test result was failure`, shards 1 and 3 finished (act did not apply `fail-fast`) and act marked all three `test` jobs failed |
+| 2. Injection | title through `env:` printed as text; the same title in `${{ }}` inside `run:` wrote `/tmp/pwned` with `INJECTED-uid-0` (act's container runs as root); job succeeded |
 | 3. Masking | value `***`; base64 `czNjcjN0LUxhYi1WYWx1ZS00Mg==`, spaced, reversed and 6-character prefix in clear; base64 `***` after `::add-mask::` |
 | 4. Moved tag | force-push of `v1` exit 0; by tag the new `env \| base64 -w0 > /tmp/exfil` line, by SHA the old line |
-| 5. Digests | plain rebuilds: different indexes and amd64 manifests; `SOURCE_DATE_EPOCH` + `rewrite-timestamp`: amd64 `23462a245414...` both times, indexes different (provenance); with `--provenance=false`: `23462a245414...` both; promotion: pull-tag-push kept it, `imagetools create` gave `81c2f38bd953...` (an index wrapping it); a pushed tag moved, the old digest still pulled |
-| 6. Tekton | ready 85 to 87 s after `kind create`; PipelineRuns 43.8 to 47.7 s (first) and 26.1 to 27.1 s; TaskRuns build 8 to 9 s, unit and lint 9 s in parallel, publish 9 s; build pod: init `prepare`, `place-scripts`, containers `step-compile`, `step-digest` with `/tekton/bin/entrypoint -wait_file ...`, started in the same second, second script 2 s after the first; result in the termination message and `status.results`; an affinity-assistant pod |
+| 5. Digests | plain rebuilds: different indexes and amd64 manifests; `SOURCE_DATE_EPOCH` + `rewrite-timestamp`: amd64 `23462a245414...` both times, indexes different (provenance on); with `--provenance=false`: a single manifest `23462a245414...` both times; promoting that manifest: pull-tag-push kept it, `imagetools create` gave `81c2f38bd953...` (an index wrapping it); promoting an index: both kept its digest; a pushed tag moved, and `docker pull` of the old digest (removed locally first) exit 0 |
+| 6. Tekton | ready 78 to 85 s after `kind create`; PipelineRuns 43.8 to 47.8 s (first) and 27.1 to 28.1 s; TaskRuns build 8 to 9 s (2 s of sleep), unit and lint 9 to 10 s (5 s) in parallel, publish 9 s (5 s); build pod scheduled 3 s after creation; init `prepare`, `place-scripts`; `step-compile` `-wait_file /tekton/downward/ready -post_file /tekton/run/0/out`, `step-digest` `-wait_file /tekton/run/0/out -post_file /tekton/run/1/out`, both started in the same second, the TaskRun recorded `digest` 2 s after `compile`; result in the termination message and `status.results`; one new affinity-assistant pod per PipelineRun |
 
 What the earlier runs taught:
 
@@ -323,3 +323,10 @@ What the earlier runs taught:
   repeated matrix lines from act's echo of the script.
 - **Run 3:** the moved-tag check compared a truncated line; it now compares the whole `run:` line. A check
   that steps are really sequenced (2 s apart) was added.
+- **Runs 4 and 5 passed; then a review.** Its findings, now in the script: the masking result is act's
+  (GitHub's runner masks base64 too); `imagetools create` had only been tried on a single manifest (an
+  index promotion added: both methods kept it); the "old digest still pulls" line only inspected the
+  registry (now a real `docker pull`); only the first step container's arguments were checked (both now,
+  with `-post_file`); the affinity-assistant count included the previous run's pod; the report check
+  matched act's echo of the command rather than the job's output; act's lack of `fail-fast` is now stated.
+  Run 6 passed with these.

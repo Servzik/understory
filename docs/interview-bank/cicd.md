@@ -20,13 +20,16 @@ in a lab two builds of one Dockerfile gave different digests, so a rebuild per e
 something untested. The inputs are pinned: actions, images and plugins by full SHA or digest (or a
 lockfile), because a tag is a movable pointer; in the lab a force-pushed tag changed what every `@v1`
 consumer ran. Event data is treated as hostile: a PR title interpolated with `${{ }}` into a `run:` step
-executed a command as root. The credentials are minimal and short-lived: `permissions: {}` by default,
+executed a command. Provenance is signed and bound to the digest (SLSA; for example
+`actions/attest-build-provenance`, verified with `gh attestation verify` at deploy). Changes reach the
+pipeline through rulesets: required checks, a merge queue, CODEOWNERS on `.github/workflows/`. The credentials are minimal and short-lived: `permissions: {}` by default,
 OIDC roles with tight trust conditions instead of stored keys, secrets only in jobs that need them,
 environments with reviewers in front of production.
 
 **Follow-up chain.**
 
-1. *Is masking enough?* No: it is exact-string replacement; base64 of a secret printed in clear.
+1. *Is masking enough?* No: it replaces known forms only. In act a base64 copy printed in clear; GitHub's
+   runner also masks base64, but tj-actions encoded secrets twice to get past it.
 2. *How do you know what ran?* Provenance attestations (SLSA), signed by the build system, verified at
    deploy (F8).
 
@@ -45,14 +48,17 @@ environments with reviewers in front of production.
 **What is really being tested.** Incident response for CI and the controls that limit the blast radius.
 
 **Strong spoken answer.** First, scope: find every workflow that referenced the action and every run in
-the compromise window (for `tj-actions/changed-files` the advisory gives 14 to 15 March 2025; CISA's audit
-window was wider). Assume every secret and token those jobs could read is exposed: the payload printed
-secrets base64-encoded into logs, so masking did not help. Rotate them, revoke cloud sessions, delete or
-restrict the affected logs, and check for pushes, releases or packages made with the job tokens. Then
+the compromise window (for `tj-actions/changed-files` the advisory gives 14 to 15 March 2025; CISA asked
+for an audit from 12 March 00:00 UTC). Assume every secret and token those jobs could read is exposed: the
+payload printed secrets double-encoded into logs, past the masker. Rotate them, revoke cloud sessions, delete or
+restrict the affected logs, and search the organisation audit log for pushes, releases or packages made
+with the job tokens. Then
 pin the action to a known-good full SHA or remove it. Changes: enforce SHA pinning (GitHub's policy since
 August 2025) or adopt workflow lockfiles (GA October 2026), allow-list actions, update pins only through
-reviewed Dependabot or Renovate PRs, default `permissions: {}`, OIDC instead of stored keys, and egress
-monitoring on runners, which is how this one was detected.
+reviewed Dependabot or Renovate PRs, default `permissions: {}`, OIDC instead of stored keys, ephemeral
+runners, and egress monitoring or blocking on runners (the advisory credits StepSecurity's Harden-Runner
+with the detection). Remember the transitive gap: a SHA pin on an action does not pin what a composite
+action pulls by tag inside it; GitHub's lockfile records transitive dependencies.
 
 **Follow-up chain.**
 
@@ -77,8 +83,9 @@ monitoring on runners, which is how this one was detected.
 
 **Strong spoken answer.** The job has `permissions: id-token: write`. It asks the runner's token service for
 an OIDC token with an audience; GitHub signs a short-lived JWT whose issuer is
-`token.actions.githubusercontent.com` and whose claims describe the run: `sub` such as
-`repo:ORG/REPO:environment:prod`, `job_workflow_ref`, `repository_id`, `repository_owner_id`, `ref`,
+`token.actions.githubusercontent.com` and whose claims describe the run: `aud`, `sub` such as
+`repo:ORG/REPO:environment:prod` (for repositories created after 15 July 2026,
+`repo:OWNER@OWNER-ID/REPO@REPO-ID:environment:prod`), `job_workflow_ref`, `repository_id`, `repository_owner_id`, `ref`,
 `environment`. The job sends it to the cloud's STS (AWS `AssumeRoleWithWebIdentity`, GCP workload identity
 federation), which verifies the signature against GitHub's published keys and checks the claims against
 the role's trust policy, then returns credentials scoped to that role for a short time. The trust policy
@@ -90,7 +97,10 @@ and IDs rather than names; never only on the organisation, or any repository the
 1. *What about pull requests?* Their `sub` is `repo:ORG/REPO:pull_request` when no environment is used;
    do not grant deploy roles to it.
 2. *Reusable workflows?* Check `job_workflow_ref` so only the platform's deploy workflow can assume the role.
-3. *Rename attacks?* Repositories created after 15 July 2026 use an immutable `sub` with IDs.
+3. *Rename attacks?* Repositories created after 15 July 2026, and renamed or transferred ones, use an
+   immutable `sub` with IDs; the `sub` template can also be customised with `include_claim_keys`.
+4. *Non-cloud targets?* The same JWT with Vault's JWT auth; GitHub App tokens instead of personal access
+   tokens.
 
 **Weak answer and red flags.** "We store the access key as a secret and rotate it yearly." "OIDC is secure, so any repo can use the role."
 
@@ -111,8 +121,8 @@ and IDs rather than names; never only on the organisation, or any repository the
 agent is a pod. It can do anything through plugins, at the cost of a stateful controller, plugin upgrades
 and security exposure. Tekton is Kubernetes-native: CRDs reconciled by a controller, a pod per Task and a
 container per step; in a lab each step container ran behind Tekton's entrypoint wrapper, which waits for
-the previous step's file, and results passed through the pod termination message (limited to 4 KB, per the
-docs). About 3 to 4 s of each TaskRun was pod overhead. It brings Kubernetes RBAC, isolation by pod and
+the file the previous step posts, and results passed through each step container's termination message
+(4 KB per container, per the docs). Each TaskRun took 4 to 7 s beyond its work on a local kind cluster. It brings Kubernetes RBAC, isolation by pod and
 Chains for provenance, but you run the cluster and build the UX (Triggers, Pipelines-as-Code). GitHub
 Actions or GitLab CI suit teams that want hosted runners next to the code. I would keep Jenkins where it
 works, start new pipelines on the hosted or Kubernetes-native engine, and standardise the pipeline
