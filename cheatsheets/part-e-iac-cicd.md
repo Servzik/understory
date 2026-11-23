@@ -148,3 +148,29 @@ docker buildx build --cache-from type=registry,ref=R/cache:main --cache-to type=
 docker buildx build --no-cache-filter STAGE .      COPY package.json package-lock.json ./ ; RUN npm ci ; COPY . .
 curl -X DELETE https://R/v2/REPO/manifests/sha256:...   registry garbage-collect [--dry-run] [--delete-untagged] config.yml
 ```
+
+## E8 GitOps with Argo CD and Flux
+
+**The 60-second version.** A controller in the cluster pulls Git and reconciles forever: no cluster
+credentials in CI, Git as the audit log, revert as rollback. Polling is slow (Argo CD: 120 s + jitter,
+plus a 3 min revision cache), so use webhooks. Drift shows at once, but only `selfHeal` reverts it, and
+only for fields Git declares. Prune is opt-in. Waves and hooks order a sync. Promote by committing a
+digest into the next environment's folder. Secrets via External Secrets, SOPS or Sealed Secrets.
+
+| | |
+|---|---|
+| Reconcile (measured, Argo CD) | first sync 14 s; push with polling only 385 to 404 s; push + refresh 0.1 to 0.2 s |
+| Drift (measured) | OutOfSync 0.1 s; no `selfHeal`: stays; `selfHeal`: reverted 0.1 to 1.6 s; hand-added annotation ignored |
+| Prune (measured) | off: orphan kept, auto-sync skipped; `prune: true` later: not within 30 s; explicit sync with prune: deleted |
+| Waves and hooks (measured) | PreSync, waves -1/0/1 two seconds apart, PostSync; failing PreSync blocked the rollout, operation kept retrying |
+| ApplicationSet (measured) | list generator per env; promotion = one-line digest commit; hand edits to generated apps reverted |
+| Flux (measured) | interval 1m: push in about 60 s; reconcile request 0.1 to 0.2 s; drift fixed at reconcile; `prune: true` by inventory |
+| Docs | hooks PreSync, Sync, Skip, PostSync, SyncFail, PreDelete, PostDelete; generators List, Cluster, Git, Matrix, Merge, SCM Provider, Pull Request; 3.0: annotation tracking, fine-grained RBAC |
+
+```text
+spec.syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
+metadata.annotations: { argocd.argoproj.io/sync-wave: "-1" }   { argocd.argoproj.io/hook: PreSync }
+kubectl -n argocd annotate application APP argocd.argoproj.io/refresh=normal --overwrite
+kubectl -n flux-system annotate gitrepository SRC reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite
+images: [{ name: app, digest: sha256:... }]      # kustomize overlay per environment; promote = copy the digest
+```

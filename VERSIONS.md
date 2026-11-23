@@ -28,6 +28,9 @@ Re-check this file before an interview loop: several of these change every few m
 | actions/cache, actions/checkout | v6.1.0 (`55cc8345...`), v7.0.1 (`3d3c42e5...`) | Used under act, pinned by SHA (E7 lab) | `git ls-remote https://github.com/actions/cache` |
 | actions/upload-artifact | v7 (README) | Docs only (E7) | <https://github.com/actions/upload-artifact> |
 | BuildKit (buildx `docker-container` builder) | v0.35.1, buildx v0.38.1 (Docker Desktop's own builder: v0.34.2) | Lab builder `e7-builder` (E7) | `docker buildx inspect` |
+| Argo CD | v3.6.2 (2026-11-18) | Installed on kind from the release manifest (E8 lab) | <https://github.com/argoproj/argo-cd/releases> |
+| Flux | v2.10.1 (2026-11-20): source-controller v1.10.2, kustomize-controller v1.10.2, helm-controller v1.7.2 | Installed on kind from the release `install.yaml` (E8 lab) | <https://github.com/fluxcd/flux2/releases> |
+| Gitea | 28.4.0 (image `gitea/gitea:28.4.0`) | Lab Git server (E8) | <https://github.com/go-gitea/gitea/releases> |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |
@@ -82,5 +85,5 @@ Re-check this file before an interview loop: several of these change every few m
 ## Not yet checked (to verify when the relevant chapter is written)
 
 Dynamic Resource Allocation status, Kueue API version, vLLM and Triton metric names, Karpenter version,
-Argo CD and Flux versions, NVIDIA GPU Operator version, KWOK version,
+NVIDIA GPU Operator version, KWOK version,
 Prometheus 3.x and OpenTelemetry Collector versions.

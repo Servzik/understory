@@ -35,9 +35,10 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Supply chain and signed-image admission](supply-chain.md) | 12, plus 6 in chapter F8 | pilot |
 | [Terraform and IaC](terraform-iac.md) | 13, plus 20 in chapters E1 to E4 | in progress |
 | [CI/CD](cicd.md) | 8, plus 10 in chapters E6 and E7 | in progress |
+| [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 
-Total so far: 379 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 388 full-format entries and 13 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written
