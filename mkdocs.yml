@@ -133,6 +133,7 @@ nav:
       - E3 Modules, environments and blast radius: 05-iac-cicd-gitops/03-modules-environments.md
       - E4 Testing, policy and the OpenTofu split: 05-iac-cicd-gitops/04-testing-policy-opentofu.md
       - E6 CI/CD architecture and engines: 05-iac-cicd-gitops/06-cicd-architecture.md
+      - E7 Runners, caching and artefacts: 05-iac-cicd-gitops/07-runners-caching-artefacts.md
   - F. DevSecOps and Supply Chain:
       - 06-devsecops-supply-chain/index.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md

@@ -32,9 +32,10 @@ runact() { local wf=$1 ev=$2; shift 2
 cleanup() {
   if [ "${KEEP:-0}" != 1 ]; then
     kind delete cluster --name $CL >/dev/null 2>&1
-    docker rm -f e6-registry >/dev/null 2>&1
+    docker rm -fv e6-registry >/dev/null 2>&1
   fi
-  docker rm -f $(docker ps -aq --filter name=^act-) >/dev/null 2>&1; true; }
+  docker rm -fv $(docker ps -aq --filter name=^act-) >/dev/null 2>&1
+  docker volume rm $(docker volume ls -q | grep -E "^act-(graph|graphfail|inject|secrets)-") >/dev/null 2>&1; true; }
 
 section "0. Setup"
 "$ACT" --version 2>/dev/null | grep -q '0.2.97' || { bad "act 0.2.97 not found (go install github.com/nektos/act@v0.2.97)"; exit 1; }

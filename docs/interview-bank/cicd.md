@@ -133,3 +133,138 @@ contract (build once, sign, promote by digest) rather than the engine.
 **Chapter:** [E6](../05-iac-cicd-gitops/06-cicd-architecture.md#engines-compared-from-documentation-with-the-lab-where-it-applies).
 
 </details>
+
+### CI-05 Self-hosted or GitHub-hosted runners? Walk me through the security trade-off.
+
+`DevOps, Platform, Security · senior · runners`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Whether you see a runner as shared state between jobs.
+
+**Strong spoken answer.** Hosted runners are a new VM per job, so isolation between jobs is GitHub's
+problem. A persistent self-hosted runner carries state from one job to the next: in a lab, a job left a
+file, a `node` wrapper earlier on `PATH` that logged its arguments, and a background process that read the
+next job's `DEPLOY_TOKEN` from `/proc`; a new container per job saw none of it. GitHub's hardening guide
+says self-hosted runners should almost never serve public repositories, because anyone can open a pull
+request. When I need self-hosted (private network, special hardware, cost), I make them ephemeral:
+`--ephemeral` or just-in-time configuration, usually through Actions Runner Controller on Kubernetes, with
+runner groups so production-deploy runners only run named workflows from protected refs. No Docker socket
+in jobs (a job with it read another container's environment), egress control, and a clean machine per job
+even when hardware is reused.
+
+**Follow-up chain.**
+
+1. *What does ephemeral cost?* Cold starts and cold caches; offset with registry caches, a dependency
+   proxy and a warm pool (`minRunners`).
+2. *How does ARC scale?* A listener pod long-polls GitHub for jobs, patches an `EphemeralRunnerSet`, and a
+   controller creates one runner pod per job with a JIT configuration, between `minRunners` and `maxRunners`.
+3. *dind or kubernetes mode?* `dind` runs a privileged Docker daemon per runner pod; `kubernetes` mode starts
+   job containers as separate pods through runner container hooks, with no privileged daemon.
+
+**Weak answer and red flags.** "Self-hosted is safer because it is inside our network." "We clean the
+workspace between jobs."
+
+**Chapter:** [E7](../05-iac-cicd-gitops/07-runners-caching-artefacts.md#persistent-versus-ephemeral-runners-measured-containers).
+
+</details>
+
+### CI-06 Our builds started using an old dependency, but nothing in the code changed. What is going on?
+
+`DevOps, Platform · senior · caching`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Cache correctness, and caches as an attack surface.
+
+**Strong spoken answer.** Most likely a cache whose key misses an input. A dependency cache keyed on the
+manifest (`package.json`) instead of the lock file hits exactly after the lock file changes; in a lab it
+kept serving `lib 1.0` after the lock moved to 2.0, `cache-hit` was `true`, and the save step skipped
+because an exact hit is never re-saved and entries are immutable, so it never heals. The fix is a key on
+the lock file plus OS, architecture and toolchain, `restore-keys` for partial restores, and an install step
+that always runs on a partial hit. The Docker version: BuildKit matches a `RUN` on its command text, so a
+cached `RUN wget .../version` kept 1.0 after the server returned 1.1, until `--no-cache-filter`; pin
+network inputs. If the dependency is malicious rather than old, think poisoning: code running on the
+default branch can write entries other workflows restore (Adnan Khan's 2024 research), and the
+Ultralytics release compromise in December 2024 is believed to have used a poisoned pip cache.
+
+**Follow-up chain.**
+
+1. *How do you prove it?* Compare the restored key and installed versions in the logs with the lock file;
+   list cache entries and who created them.
+2. *Who can write the default branch's cache on GitHub?* Only trusted triggers such as `push`,
+   `workflow_dispatch` and `schedule`; `pull_request_target`, `issue_comment` and `workflow_run` get
+   read-only access.
+3. *What about release builds?* No caches, or caches only from trusted writers; reproducible builds to
+   cross-check.
+
+**Weak answer and red flags.** "Clear the cache and move on." "A cache hit means it is the right version."
+
+**Chapter:** [E7](../05-iac-cicd-gitops/07-runners-caching-artefacts.md#actionscache-a-key-that-omits-an-input-measured-in-act-rules-from-documentation).
+
+</details>
+
+### CI-07 A build takes 40 minutes. How do you cut it?
+
+`DevOps, Platform · senior · pipeline performance`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Measurement before tricks, and knowing which tricks are safe.
+
+**Strong spoken answer.** I measure first: queue time versus run time (a job waiting for a runner needs
+capacity, not tuning), the critical path through `needs`, and per-step timings. Then I remove work:
+affected-only builds and path filters in a monorepo, and moving non-gating checks off the critical path.
+Then I speed up what remains: dependency caches keyed on lock files; Dockerfiles that copy the manifest
+and lock file before the source (in a lab a source change went from 5.1 s to 1.0 s because the install
+step stayed cached); for ephemeral builders a registry cache with `mode=max` (an emptied builder rebuilt in
+about 2 s instead of 7.6 s, because the intermediate stage's layer was imported; `mode=min`, the default,
+dropped it); BuildKit cache mounts; test sharding by recorded timings; larger runners close to the
+registry; quarantining flaky tests; `concurrency` to cancel superseded runs. After each change I measure
+again and check correctness, because a fast wrong cache is worse than a slow build.
+
+**Follow-up chain.**
+
+1. *The cache hit rate is high but builds are still slow?* Check what is cached: often the final image
+   layers only (`mode=min`), or a key so specific it never matches across branches; fall back to the main
+   branch's cache.
+2. *How do you keep it fast?* Dashboards of queue time, critical path and hit rate per workflow, with
+   budgets.
+
+**Weak answer and red flags.** "Buy bigger runners." "Turn off the tests that are slow."
+
+**Chapter:** [E7](../05-iac-cicd-gitops/07-runners-caching-artefacts.md#cutting-a-40-minute-build-a-method).
+
+</details>
+
+### CI-08 Our registry costs keep growing. Design image retention.
+
+`Platform, SRE · staff · registries`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Registry mechanics (references, digests, garbage collection) and safe deletion.
+
+**Strong spoken answer.** First the mechanics: tags point at manifests, manifests reference blobs, and a
+delete only removes references. In a lab with `registry:3`, deleting v1's digest removed both `v1` and
+`prod` (the same manifest) and freed nothing; disk dropped only after `garbage-collect`, which the
+distribution project says must run with the registry read-only or stopped. An overwritten tag left the old
+manifest pullable by digest until `--delete-untagged`. So the policy: an inventory of every digest that is
+deployed or referenced (from the clusters and the GitOps repositories), never delete those; keep the last N
+per release line and everything signed for a release; expire branch and PR images after days; keep build
+caches in their own repository with their own retention; run retention in dry-run, then delete, then
+collect garbage in a maintenance window, or use the hosted registry's lifecycle rules, which do the same.
+
+**Follow-up chain.**
+
+1. *Why not delete by tag?* In the lab `registry:3` removed just the tag, leaving the manifest; others may
+   not support it at all. Deleting by digest removes every tag on it.
+2. *What about artefacts in CI?* Set `retention-days` per upload (GitHub's default is 90 days; private
+   repositories may allow up to 400).
+
+**Weak answer and red flags.** "Delete anything older than 30 days." "Deleting images frees space
+immediately."
+
+**Chapter:** [E7](../05-iac-cicd-gitops/07-runners-caching-artefacts.md#registry-deletes-and-garbage-collection-measured-registry3).
+
+</details>

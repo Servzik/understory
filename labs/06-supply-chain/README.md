@@ -9,6 +9,9 @@ Actions workflow (`ci/release.yaml`) is **untested**; see `LABS.md`.
 **Time:** 1.5 hours static, 1.5 hours cluster. **Teaches:** Part F, chapter F8.
 **Also:** E6 (`run-e6.sh`, 6 checks, 6/6 on its seventh and eighth runs on 2026-11-23; act 0.2.97, Tekton
 Pipelines v1.18.0 on kind with `kindest/node:v1.37.0`, `registry:3`; about 4 minutes). See the E6 part below.
+**Also:** E7 (`run-e7.sh`, 5 checks, 5/5 on its second and third runs on 2026-11-23; act 0.2.97 with
+`actions/cache` v6.1.0, BuildKit v0.35.1 in a `docker-container` builder, `registry:3`; about 4 minutes). See
+the E7 part below.
 
 ## Goal
 
@@ -330,3 +333,36 @@ What the earlier runs taught:
   with `-post_file`); the affinity-assistant count included the previous run's pod; the report check
   matched act's echo of the command rather than the job's output; act's lack of `fail-fast` is now stated.
   Run 6 passed with these.
+
+## Part E7: runners, caches and registry retention (`run-e7.sh`, runs 2 and 3)
+
+```bash
+go install github.com/nektos/act@v0.2.97   # once
+bash labs/06-supply-chain/run-e7.sh         # KEEP=1 keeps the registry and the builder
+```
+
+Containers stand in for runners: a persistent runner is one long-lived `node:22-bookworm-slim` container
+that runs every job with `docker exec`; ephemeral runners are a new container per job. act runs
+`actions/cache` (pinned by SHA to v6.1.0, with `actions/checkout` v7.0.1) against its own cache server,
+which imitates GitHub's. BuildKit runs in a dedicated builder `e7-builder` (`docker-container` driver, host
+network) so its cache can be emptied without touching Docker Desktop's. The script creates the builder, a
+registry `e7-registry` on port 5003 with the volume `e7-regdata`, and a small web server `e7-web` on port
+5004; it refuses to start if any exist and removes them all at the end.
+
+| Section | Measured |
+|---|---|
+| 1. Runners | persistent: job B read job A's file, resolved `node` to job A's wrapper `/usr/local/sbin/node` (which logged the token argument), and job A's background loop wrote job B's `DEPLOY_TOKEN` from `/proc` to its loot file; ephemeral: none of these; start-up median of 5: new container 516 to 592 ms, exec 301 to 358 ms; a `docker:29-cli` job with the Docker socket read another container's `DEPLOY_TOKEN` and listed every container |
+| 2. `actions/cache` (act) | key on `package.json`: run 2 hit exactly (`cache-hit=true`) and used `lib 1.0` after the lock file moved to 2.0, and the post step did not save; key on the lock file with `restore-keys`: run 2 restored the old entry (`cache-hit=false`), installed 2.0, saved a new key; run 3 hit it exactly; a miss left `cache-hit` empty in act |
+| 3. Layer cache | after a source change: `COPY .` before the install step 5.07 to 5.09 s (install ran 4.1 s), dependency file first 1.04 to 1.05 s (install cached); a cached `RUN wget` returned 1.0 after the server changed to 1.1; `--no-cache-filter fetch` returned 1.1 |
+| 4. Registry cache | cold with export 7.9 to 8.2 s (min) and 8.1 to 8.2 s (max); builder emptied and source changed: `mode=min` 8.1 to 8.2 s with the install step run, `mode=max` 2.0 to 2.1 s with its layer imported; no import 7.6 s; cache sizes 2 blobs (min) and 6 blobs (max), both about 2,212 kB |
+| 5. Registry GC | `PUT` of v1's manifest as `prod` 201; `DELETE` of a tag 202 (only the tag removed; the manifest still pullable by digest); `DELETE` of v1's digest 202 removed `v1` and `prod`; blobs unchanged until `garbage-collect` (3 blobs, 12,120 to 12,124 kB to 7,212 to 7,216 kB); an overwritten tag kept the old manifest through a default collection and lost it to `--delete-untagged` (17,048 to 17,056 kB to 7,232 to 7,240 kB); the tagged BuildKit cache still imported afterwards |
+
+What the earlier run taught:
+
+- **Run 1:** two script bugs. The count of job A's background processes matched the `grep` that counted
+  them (now `[w]hile true`), and the Dockerfile path for `-f` was a POSIX path that Docker for Windows could
+  not resolve (now converted with `cygpath`). A layer imported from a registry cache prints `extracting`
+  and `DONE`, not `CACHED`, so the step parser now reports `imported` separately from `ran`.
+- **Also found:** the E6 script and `cluster/teardown.sh` removed their registry containers without `-v`,
+  leaving one anonymous volume per run; both now use `docker rm -fv`, and the E6 and E7 scripts remove act's
+  per-job volumes for their own workflows.

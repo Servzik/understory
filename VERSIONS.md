@@ -24,7 +24,10 @@ Re-check this file before an interview loop: several of these change every few m
 | Terraform | v1.17.1 | Installed; labs run the `hashicorp/terraform:1.17.1` image (the Windows binary's registry downloads were reset over IPv6) | `terraform version` |
 | OpenTofu | v1.13.9 (2026-11-05) | Lab image `ghcr.io/opentofu/opentofu:1.13.9` (E4) | `tofu version`; <https://github.com/opentofu/opentofu/releases> |
 | conftest / OPA | conftest v0.71.1, OPA 1.21.1 | Lab image `openpolicyagent/conftest:v0.71.1` (E4) | `conftest --version` |
-| act (local GitHub Actions runner) | v0.2.97 (2026-11-04) | Installed with `go install github.com/nektos/act@v0.2.97` (E6 lab) | `act --version` |
+| act (local GitHub Actions runner) | v0.2.97 (2026-11-04) | Installed with `go install github.com/nektos/act@v0.2.97` (E6 and E7 labs) | `act --version` |
+| actions/cache, actions/checkout | v6.1.0 (`55cc8345...`), v7.0.1 (`3d3c42e5...`) | Used under act, pinned by SHA (E7 lab) | `git ls-remote https://github.com/actions/cache` |
+| actions/upload-artifact | v7 (README) | Docs only (E7) | <https://github.com/actions/upload-artifact> |
+| BuildKit (buildx `docker-container` builder) | v0.35.1, buildx v0.38.1 (Docker Desktop's own builder: v0.34.2) | Lab builder `e7-builder` (E7) | `docker buildx inspect` |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |
