@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E8 lab: GitOps with Argo CD and Flux, measured on a one-node kind cluster with a Gitea server as the
-# Git remote. Sections: pull-based reconciliation (first sync, a push picked up by polling, a push picked
-# up after a refresh, as a webhook would trigger); drift and self-heal; pruning; sync waves and hooks
+# Git remote. Sections: pull-based reconciliation (first sync, a push picked up by polling with the comparisons
+# recorded, a push delivered by a Gitea webhook); drift and self-heal; pruning; sync waves and hooks
 # (including a failing PreSync hook); an ApplicationSet with two environments and promotion of an image
 # digest by a Git commit; Flux's source and kustomize controllers doing the same jobs.
 # Needs Docker, kind, kubectl, Git, curl and Python 3, and network access to github.com, ghcr.io, quay.io,
@@ -51,15 +51,18 @@ curl -sfL "https://github.com/fluxcd/flux2/releases/download/$FLUX/install.yaml"
 echo "  manifests: Argo CD $ARGOCD sha256 $(sha256sum "$OUT/argocd-install.yaml" | cut -c1-16), Flux $FLUX sha256 $(sha256sum "$OUT/flux-install.yaml" | cut -c1-16)"
 t0=$(now); kind create cluster --name $CL --image $KIND_IMG >/dev/null 2>&1 || { bad "kind create failed"; exit 1; }; echo "  kind cluster: $(since $t0) s"
 kind load docker-image $BB --name $CL >/dev/null 2>&1
-# Gitea on the kind network, so pods resolve it by its container name
+# Gitea on the kind network, so pods resolve it by its container name. Gitea refuses webhook deliveries to
+# private addresses unless they are allowed explicitly ('*' was not enough), so allow the kind network's IPv4 subnet.
+KINDNET=$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | tr ' ' '\n' | grep -m1 '\.')
+[ -n "$KINDNET" ] || { bad "cannot read the kind network's IPv4 subnet"; exit 1; }
 docker run -d --name $GIT --network kind -p $GPORT:3000 -e GITEA__security__INSTALL_LOCK=true -e GITEA__database__DB_TYPE=sqlite3 \
-  -e GITEA__server__ROOT_URL=http://$GIT:3000/ -e GITEA__webhook__ALLOWED_HOST_LIST='*' $GITEA >/dev/null
+  -e GITEA__server__ROOT_URL=http://$GIT:3000/ -e GITEA__webhook__ALLOWED_HOST_LIST="$KINDNET" -e GITEA__webhook__SKIP_TLS_VERIFY=true $GITEA >/dev/null
 curl -sf --retry 90 --retry-all-errors --retry-delay 1 -o /dev/null "http://localhost:$GPORT/api/healthz" || { bad "Gitea did not start"; exit 1; }
 docker exec -u git $GIT gitea admin user create --username $GUSER --password "$GPASS" --email lab@example.invalid --admin --must-change-password=false >/dev/null 2>&1
 curl -sf -u "$GUSER:$GPASS" -H 'Content-Type: application/json' -d '{"name":"platform","private":false}' "http://localhost:$GPORT/api/v1/user/repos" >/dev/null || { bad "cannot create the repository"; exit 1; }
 mkdir -p "$REPO"; git -C "$REPO" init -q -b main; git -C "$REPO" config user.email lab@example.invalid; git -C "$REPO" config user.name lab; git -C "$REPO" config core.autocrlf false
 t0=$(now); $K create namespace argocd >/dev/null; $K apply -n argocd --server-side -f "$(winpath "$OUT/argocd-install.yaml")" >/dev/null 2>&1 || { bad "Argo CD apply failed"; exit 1; }
-for d in deploy/argocd-repo-server deploy/argocd-applicationset-controller statefulset/argocd-application-controller; do $K -n argocd rollout status $d --timeout=300s >/dev/null || { bad "Argo CD $d not ready"; exit 1; }; done
+for d in deploy/argocd-repo-server deploy/argocd-applicationset-controller deploy/argocd-server statefulset/argocd-application-controller; do $K -n argocd rollout status $d --timeout=300s >/dev/null || { bad "Argo CD $d not ready"; exit 1; }; done
 echo "  Argo CD $ARGOCD: controllers ready $(since $t0) s after apply"
 t0=$(now); $K apply --server-side -f "$(winpath "$OUT/flux-install.yaml")" >/dev/null 2>&1 || { bad "Flux apply failed"; exit 1; }
 for d in source-controller kustomize-controller; do $K -n flux-system rollout status deploy/$d --timeout=300s >/dev/null || { bad "Flux $d not ready"; exit 1; }; done
@@ -68,7 +71,7 @@ echo "  Argo CD controller settings: $($K -n argocd logs statefulset/argocd-appl
 echo "  flag defaults from the binaries: $($K -n argocd exec deploy/argocd-repo-server -- argocd-repo-server --help 2>/dev/null | grep -oE -- '--revision-cache-expiration duration +Cache expiration for cached revision \(default [^)]+\)' | tr -s ' ')"
 echo "    $($K -n argocd exec statefulset/argocd-application-controller -- argocd-application-controller --help 2>/dev/null | grep -E -- '--self-heal-backoff-(timeout-seconds|factor|cap-seconds)' | sed -E 's/^ *(--[a-z-]+) int +.*\(default ([0-9]+)\)/\1=\2/' | tr '\n' ' ')"
 
-section "1. Reconciliation: first sync, a push picked up by polling, and by a refresh"
+section "1. Reconciliation: first sync, a push picked up by polling, and by a webhook"
 mkdir -p "$REPO/apps/web"
 cat > "$REPO/apps/web/web.yaml" <<EOF
 apiVersion: apps/v1
@@ -104,18 +107,43 @@ spec:
 EOF
 FIRST=$(waitfor 120 "app web '{.status.sync.status}/{.status.health.status}/{.status.sync.revision}'" "Synced/Healthy/$C1")
 sed -i 's/replicas: 2/replicas: 3/' "$REPO/apps/web/web.yaml"; C2=$(push "web replicas 3")
-POLL=$(waitfor 600 "app web '{.status.sync.revision}'" "$C2")
+# polling: record every change of .status.reconciledAt (a comparison) until the new revision is synced
+t0=$(now); last=""; : > "$OUT/s1-poll.txt"; POLL=timeout
+while [ "$("$PY" -c "import sys; print(1 if float(sys.argv[2]) - float(sys.argv[1]) < 600 else 0)" "$t0" "$(now)")" = 1 ]; do
+  r=$(app web '{.status.reconciledAt} {.status.sync.revision}')
+  [ "$r" != "$last" ] && { echo "+$(since $t0) s reconciledAt ${r% *} revision $(echo "${r#* }" | cut -c1-7)" >> "$OUT/s1-poll.txt"; last=$r; }
+  [ "${r#* }" = "$C2" ] && { POLL=$(since $t0); break; }; sleep 1; done
+$K -n argocd logs statefulset/argocd-application-controller --since=11m 2>/dev/null | grep '"application":"web"' | grep -oE '"msg":"(Refreshing app status[^"]*|Initiated automated sync[^"]*)"' | sed -E 's/"msg":"//; s/"$//; s/[0-9a-f]{40}/<sha>/g; s/\(.*\)/(...)/' | sort | uniq -c > "$OUT/s1-controller.txt"
+# a real webhook: Gitea (Gogs payload format) to Argo CD's /api/webhook through a NodePort (the API server serves HTTPS, self-signed)
+cat <<EOF | $K apply -f - >/dev/null
+apiVersion: v1
+kind: Service
+metadata: {name: argocd-server-hook, namespace: argocd}
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/name: argocd-server}
+  ports: [{port: 8080, targetPort: 8080, nodePort: 30443}]
+EOF
+# wait until the NodePort answers from Gitea's side (runs 6 and 8 pushed before kube-proxy had opened it: connection refused)
+NPW=$(waitfor 60 "docker exec $GIT curl -sk -o /dev/null -w '%{http_code}' https://$CL-control-plane:30443/healthz" 200)
+HOOKC=$(curl -s -o "$OUT/hook.json" -w '%{http_code}' -u "$GUSER:$GPASS" -H 'Content-Type: application/json' \
+  -d "{\"type\":\"gogs\",\"config\":{\"url\":\"https://$CL-control-plane:30443/api/webhook\",\"content_type\":\"json\"},\"events\":[\"push\"],\"active\":true}" \
+  "http://localhost:$GPORT/api/v1/repos/$GUSER/platform/hooks")
 sed -i 's/replicas: 3/replicas: 4/' "$REPO/apps/web/web.yaml"; C3=$(push "web replicas 4")
-t0=$(now); refresh web; REFR=$(waitfor 60 "app web '{.status.sync.revision}'" "$C3"); REPL=$(waitfor 60 "$K -n web get deploy web -o jsonpath='{.status.readyReplicas}'" 4)
+WH=$(waitfor 60 "app web '{.status.sync.revision}'" "$C3"); REPL=$(waitfor 60 "$K -n web get deploy web -o jsonpath='{.status.readyReplicas}'" 4)
+WHLOG=$($K -n argocd logs deploy/argocd-server --since=2m 2>/dev/null | grep -m1 -oE 'Received push event[^"]*|Requested app .{0,40}refresh[^"]*' | head -1)
+docker logs --since 3m $GIT 2>&1 | grep -iE 'webhook' > "$OUT/s1-gitea-webhook.txt"; GTLOG=$(grep -m1 -oE 'Unable to deliver webhook task.{0,160}|[Dd]elivered.{0,80}' "$OUT/s1-gitea-webhook.txt" | head -1)
 {
 echo "  Application created: Synced and Healthy at ${C1:0:7} after $FIRST s"
-echo "  push (replicas 3), nothing else: synced revision ${C2:0:7} after $POLL s (polling)"
-echo "  push (replicas 4), then the refresh annotation a webhook would set: synced after $REFR s; 4 replicas ready after $REPL s"
+echo "  push (replicas 3), no webhook: synced revision ${C2:0:7} after $POLL s (polling); comparisons seen (reconciledAt changes):"
+sed 's/^/    /' "$OUT/s1-poll.txt"
+echo "    controller log for web in that window:"; sed 's/^/    /' "$OUT/s1-controller.txt"
+echo "  NodePort answered Gitea after $NPW s; Gitea webhook (gogs format) created: HTTP $HOOKC; push (replicas 4): synced after $WH s with no other action, 4 replicas ready $REPL s later; argocd-server log: ${WHLOG:-none}; Gitea webhook log: ${GTLOG:-no error line}"
 echo "  live replicas: $($K -n web get deploy web -o jsonpath='{.spec.replicas}'); operation: $(app web '{.status.operationState.operation.initiatedBy.automated} {.status.operationState.phase}')"
 } | tee "$OUT/s1.txt"
-[ "$FIRST" != timeout ] && [ "$POLL" != timeout ] && [ "$REFR" != timeout ] \
-  && [ "$("$PY" -c "import sys; print(1 if float(sys.argv[1]) > 5 * float(sys.argv[2]) else 0)" "$POLL" "$REFR")" = 1 ] && grep -q 'live replicas: 4; operation: true Succeeded' "$OUT/s1.txt" \
-  && ok "Argo CD pulled from Git: the first sync and a refreshed push took seconds, a push with no refresh waited for the polling cycle; the sync was automated" || bad "reconciliation"
+[ "$FIRST" != timeout ] && [ "$POLL" != timeout ] && [ "$NPW" != timeout ] && [ "$WH" != timeout ] && [ "$HOOKC" = 201 ] \
+  && [ "$("$PY" -c "import sys; print(1 if float(sys.argv[1]) > 100 and float(sys.argv[2]) < 10 else 0)" "$POLL" "$WH")" = 1 ] && grep -q 'live replicas: 4; operation: true Succeeded' "$OUT/s1.txt" \
+  && ok "Argo CD pulled from Git: a push with no webhook waited for the polling cycle (over 100 s), a push with a Gitea webhook synced within seconds; the syncs were automated" || bad "reconciliation"
 
 section "2. Drift: a manual change, with and without selfHeal"
 $K -n web scale deploy web --replicas=6 >/dev/null
@@ -124,17 +152,17 @@ sleep 20; NOHEAL=$($K -n web get deploy web -o jsonpath='{.spec.replicas}')
 $K -n argocd patch application web --type merge -p '{"spec":{"syncPolicy":{"automated":{"selfHeal":true}}}}' >/dev/null
 HEAL1=$(waitfor 120 "$K -n web get deploy web -o jsonpath='{.spec.replicas}'" 4)
 t0=$(now); $K -n web scale deploy web --replicas=7 >/dev/null; HEAL2=$(waitfor 120 "$K -n web get deploy web -o jsonpath='{.spec.replicas}'" 4)
-# a field Git does not set: an annotation added by hand
-$K -n web annotate deploy web lab/hand-added=yes >/dev/null; sleep 15
-HAND=$($K -n web get deploy web -o jsonpath='{.metadata.annotations.lab/hand-added}'); HANDSYNC=$(app web '{.status.sync.status}')
+# fields Git does not set, added by hand while selfHeal is on: an annotation, a label, an env var on the declared container
+$K -n web annotate deploy web lab/hand-added=yes >/dev/null; $K -n web label deploy web lab-hand-label=yes >/dev/null; $K -n web set env deploy/web HAND_ENV=1 >/dev/null; sleep 15
+HAND=$($K -n web get deploy web -o jsonpath='{.metadata.annotations.lab/hand-added}/{.metadata.labels.lab-hand-label}/{.spec.template.spec.containers[0].env[?(@.name=="HAND_ENV")].value}'); HANDSYNC=$(app web '{.status.sync.status}')
 {
 echo "  scaled to 6 by hand: OutOfSync after $OOS s; 20 s later, without selfHeal, still $NOHEAL replicas"
-echo "  selfHeal enabled: back to 4 after $HEAL1 s; scaled to 7 again: back to 4 after $HEAL2 s"
-echo "  an annotation Git does not set, added by hand: still there after 15 s ($HAND), app $HANDSYNC"
+echo "  selfHeal enabled: back to 4 after $HEAL1 s (first self-heal at this revision); scaled to 7 again: back to 4 after $HEAL2 s"
+echo "  with selfHeal on, added by hand (annotation/label/env var): after 15 s $HAND, app $HANDSYNC"
 echo "  application events: $($K -n argocd get events --field-selector involvedObject.name=web -o jsonpath='{range .items[*]}{.reason}{" "}{end}' | tr ' ' '\n' | sort | uniq -c | tr -s ' \n' ' ')"
 } | tee "$OUT/s2.txt"
-[ "$OOS" != timeout ] && [ "$NOHEAL" = 6 ] && [ "$HEAL1" != timeout ] && [ "$HEAL2" != timeout ] && [ "$HAND" = yes ] && [ "$HANDSYNC" = Synced ] \
-  && ok "a manual scale made the app OutOfSync but stayed until selfHeal was on, then was reverted within seconds; an annotation Git does not mention was neither drift nor reverted" || bad "drift"
+[ "$OOS" != timeout ] && [ "$NOHEAL" = 6 ] && [ "$HEAL1" != timeout ] && [ "$HEAL2" != timeout ] && [ "$HAND" = yes/yes/1 ] && [ "$HANDSYNC" = Synced ] \
+  && ok "a manual scale made the app OutOfSync but stayed until selfHeal was on, then was reverted within seconds; an annotation, a label and an env var Git does not set were neither drift nor reverted" || bad "drift"
 
 section "3. Pruning: a resource removed from Git"
 T3=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -146,19 +174,19 @@ PRN=$(app web '{range .status.resources[*]}{.kind}/{.name}={.status}{.requiresPr
 $K -n argocd logs statefulset/argocd-application-controller --since=70s 2>/dev/null | grep '"application":"web"' > "$OUT/s3-controller.log"
 ATT=$(grep -c 'Initiated automated sync to' "$OUT/s3-controller.log"); SKIP=$(grep -oE 'Skipping auto-sync[^"]*|[Ss]elf-heal[^"]*' "$OUT/s3-controller.log" | sed -E 's/[0-9]+(\.[0-9]+)?(ms|s)/N\2/g' | sort | uniq -c | sort -rn | head -2 | tr -s ' \n' ' ')
 $K -n argocd patch application web --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true}}}}' >/dev/null
-GONE=$(waitfor 30 "$K -n web get cm web-settings -o name 2>/dev/null || echo gone" gone)
+RA=$(app web '{.status.reconciledAt}')
+GONE=$(waitfor 30 "$K -n web get cm web-settings -o name 2>/dev/null || echo gone" gone); RB=$(app web '{.status.reconciledAt}')
 if [ "$GONE" = timeout ]; then
-  # an explicit sync operation with prune, as `argocd app sync --prune` sends
-  $K -n argocd patch application web --type merge -p '{"operation":{"initiatedBy":{"username":"lab"},"sync":{"prune":true}}}' >/dev/null
-  GONE2=$(waitfor 60 "$K -n web get cm web-settings -o name 2>/dev/null || echo gone" gone)
+  # the next comparison, forced now with a refresh (no explicit sync)
+  refresh web; GONE2=$(waitfor 60 "$K -n web get cm web-settings -o name 2>/dev/null || echo gone" gone)
 else GONE2=-; fi
 {
 echo "  ConfigMap removed from Git (${C4:0:7}), prune off, 60 s later: $CM1 still in the cluster, app $ST1; resources: $PRN"
 echo "    controller in that minute: $ATT automated sync attempts; most frequent message: $SKIP"
-echo "  prune: true added to the automated policy: ConfigMap deleted within 30 s? $GONE; after an explicit sync with prune: $GONE2 s; app $(app web '{.status.sync.status}')"
+echo "  prune: true added to the automated policy: deleted within 30 s? $GONE (reconciledAt before $RA, after $RB); after a refresh: deleted in $GONE2 s by $(app web '{.status.operationState.operation.initiatedBy.automated}' | sed 's/true/automated sync/'); app $(app web '{.status.sync.status}')"
 } | tee "$OUT/s3.txt"
-[ "$CM1" = configmap/web-settings ] && [ "$ST1" = OutOfSync ] && echo "$PRN" | grep -q 'ConfigMap/web-settings=OutOfSynctrue' && { [ "$GONE" != timeout ] || [ "$GONE2" != timeout ]; } \
-  && ok "with prune off a resource deleted from Git stayed in the cluster (OutOfSync, requires pruning); it was deleted only by a sync with prune" || bad "prune"
+[ "$CM1" = configmap/web-settings ] && [ "$ST1" = OutOfSync ] && echo "$PRN" | grep -q 'ConfigMap/web-settings=OutOfSynctrue' && [ "$GONE2" != timeout ] && grep -q 'by automated sync' "$OUT/s3.txt" \
+  && ok "with prune off a resource deleted from Git stayed in the cluster (OutOfSync, requires pruning); with prune on, automated sync deleted it at the next comparison, here forced by a refresh" || bad "prune"
 
 section "4. Sync waves and hooks"
 mkdir -p "$REPO/apps/ordered"
@@ -230,27 +258,34 @@ sed -i "0,/image: $BB, command: \[sleep/s//image: $BB_OLD, command: [sleep/" "$R
 C6=$(push "failing migration")
 hookfailed() { app ordered '{.status.operationState.operation.sync.revision}/{.status.operationState.syncResult.resources[?(@.hookPhase=="Failed")].name}'; }
 refresh ordered; W2=$(waitfor 180 hookfailed "$C6/migrate")
-# watch for a minute: does the failed operation end, or is it retried?
-sleep 60
-$K -n argocd get application ordered -o json > "$OUT/ordered-2.json"
+# the operation is retried: record it a minute in, then wait for its final phase (up to 5 minutes)
+sleep 60; $K -n argocd get application ordered -o json > "$OUT/ordered-2.json"
+W3=$(waitfor 300 "app ordered '{.status.operationState.phase}'" Failed)
+$K -n argocd get application ordered -o json > "$OUT/ordered-3.json"
+# after the final failure: does automated sync try the same commit again on the next comparison?
+refresh ordered; sleep 20
+$K -n argocd logs statefulset/argocd-application-controller --since=25s 2>/dev/null | grep '"application":"ordered"' | grep -oE 'Skipping auto-sync[^"]*' | sed -E 's/[0-9a-f]{40}/<sha>/g' | sort -u > "$OUT/s4-after.txt"
+FINALSTART=$(app ordered '{.status.operationState.startedAt}')
 {
-"$PY" - "$(winpath "$OUT/ordered-1.json")" "$(winpath "$OUT/ordered-2.json")" "$(winpath "$OUT/ordered-created.txt")" <<'EOF'
+"$PY" - "$(winpath "$OUT/ordered-1.json")" "$(winpath "$OUT/ordered-2.json")" "$(winpath "$OUT/ordered-3.json")" "$(winpath "$OUT/ordered-created.txt")" <<'EOF'
 import json, sys
-for i, f in enumerate(sys.argv[1:3], 1):
+for i, f in enumerate(sys.argv[1:4], 1):
     a = json.load(open(f)); op = a["status"]["operationState"]
     res = op.get("syncResult", {}).get("resources", [])
     print("    sync %d: phase %s; retryCount %s; message: %s" % (i, op["phase"], op.get("retryCount", 0), op.get("message", "")[:110]))
-    if i == 2: print("      spec.syncPolicy as stored: %s" % json.dumps(a["spec"].get("syncPolicy", {}), separators=(",", ":")))
+    if i >= 2: print("      spec.syncPolicy: %s; operation.retry: %s; startedAt %s, finishedAt %s" % (json.dumps(a["spec"].get("syncPolicy", {}), separators=(",", ":")), json.dumps(op.get("operation", {}).get("retry")), op.get("startedAt"), op.get("finishedAt")))
+    if i == 3: print("      conditions: %s" % [(c["type"], c.get("message", "")[:90]) for c in a["status"].get("conditions", [])])
     print("      results in order: %s" % ", ".join("%s/%s %s%s" % (r["kind"], r["name"], r.get("syncPhase", ""), (" " + r.get("hookPhase", "")) if r.get("hookType") else (" " + r.get("status", ""))) for r in res))
-print("    created (to the second): %s" % "; ".join(l.strip() for l in open(sys.argv[3])))
+print("    created (to the second): %s" % "; ".join(l.strip() for l in open(sys.argv[4])))
 EOF
 echo "    after the failed hook: api image $($K -n ordered get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}'), config version $($K -n ordered get cm config -o jsonpath='{.data.version}'); migrate log: $($K -n ordered logs job/migrate 2>/dev/null | head -1)"
 } | tee "$OUT/s4.txt"
-echo "  first sync $W1 s, failed hook seen $W2 s after the refresh (then 60 s of watching)" | tee -a "$OUT/s4.txt"
-[ "$W1" != timeout ] && [ "$W2" != timeout ] && grep -q 'sync 1: phase Succeeded' "$OUT/s4.txt" && grep -qE 'sync 2: phase (Failed|Running)' "$OUT/s4.txt" && grep -q 'Job/migrate PreSync Failed' "$OUT/s4.txt" \
+{ echo "  first sync $W1 s; failed hook seen $W2 s after the refresh; final phase Failed $W3 s after the 60 s snapshot"
+  echo "  after a refresh of the failed app: operation startedAt still $FINALSTART; controller: $(tr '\n' ' ' < "$OUT/s4-after.txt")"; } | tee -a "$OUT/s4.txt"
+[ "$W1" != timeout ] && [ "$W2" != timeout ] && grep -q 'sync 1: phase Succeeded' "$OUT/s4.txt" && grep -q 'sync 2: phase Running' "$OUT/s4.txt" && grep -q 'sync 3: phase Failed' "$OUT/s4.txt" && grep -q 'operation.retry: {"limit": 5}' "$OUT/s4.txt" && grep -q 'Job/migrate PreSync Failed' "$OUT/s4.txt" && [ "$W3" != timeout ] \
   && grep -q "results in order: Namespace/ordered PreSync Synced, Job/migrate PreSync Succeeded, ConfigMap/config Sync Synced, Deployment/api Sync Synced, Service/api Sync Synced, Job/smoke PostSync Succeeded" "$OUT/s4.txt" \
   && grep -q "api image $BB, config version 1" "$OUT/s4.txt" \
-  && ok "the PreSync hook ran first, then waves -1, 0 and 1, then the PostSync hook; a failing PreSync hook stopped the sync before wave -1, so neither the new image nor the new ConfigMap was applied" || bad "waves and hooks"
+  && ok "the PreSync hook ran first, then waves -1, 0 and 1, then the PostSync hook; a failing PreSync hook stopped the sync before wave -1, so neither the new image nor the new ConfigMap was applied; the automated operation carried retry limit 5, retried, then ended Failed" || bad "waves and hooks"
 
 section "5. ApplicationSet: two environments, promotion by commit"
 DNEW=$(docker inspect $BB --format '{{index .RepoDigests 0}}' | cut -d@ -f2); DOLD=$(docker inspect $BB_OLD --format '{{index .RepoDigests 0}}' | cut -d@ -f2)
@@ -292,24 +327,26 @@ EOF
 G1=$(waitfor 180 "app shop-prod '{.status.sync.status}/{.status.health.status}'" Synced/Healthy); waitfor 120 "app shop-dev '{.status.sync.status}/{.status.health.status}'" Synced/Healthy >/dev/null
 img() { $K -n shop-$1 get deploy shop -o jsonpath='{.spec.template.spec.containers[0].image}' | sed 's/.*@sha256:\(.\{12\}\).*/\1/'; }
 I1="dev $(img dev), prod $(img prod)"
-sed -i "s/$DOLD/$DNEW/" "$REPO/envs/dev/kustomization.yaml"; C8=$(push "dev: new digest"); refresh shop-dev
+sed -i "s/$DOLD/$DNEW/" "$REPO/envs/dev/kustomization.yaml"; C8=$(push "dev: new digest"); refresh shop-dev; refresh shop-prod
 waitfor 120 "app shop-dev '{.status.sync.revision}'" "$C8" >/dev/null; waitfor 60 "$K -n shop-dev get deploy shop -o jsonpath='{.status.updatedReplicas}/{.status.readyReplicas}'" 1/1 >/dev/null
+PRODREV=$(waitfor 120 "app shop-prod '{.status.sync.revision}'" "$C8")
 I2="dev $(img dev), prod $(img prod)"
 sed -i "s/$DOLD/$DNEW/" "$REPO/envs/prod/kustomization.yaml"; C9=$(push "promote to prod"); refresh shop-prod
 P=$(waitfor 120 "app shop-prod '{.status.sync.revision}'" "$C9")
 I3="dev $(img dev), prod $(img prod)"
 # the ApplicationSet owns its Applications: a hand edit to a generated Application is put back
-$K -n argocd patch application shop-prod --type merge -p '{"spec":{"source":{"path":"envs/dev"}}}' >/dev/null
-BACK=$(waitfor 60 "app shop-prod '{.spec.source.path}'" envs/prod)
+GEN0=$(app shop-prod '{.metadata.generation}')
+$K -n argocd patch application shop-prod --type merge -p '{"spec":{"source":{"path":"envs/dev"}}}' -o jsonpath='{.spec.source.path}' > "$OUT/s5-patch.txt"; PATCHRC=$?
+BACK=$(waitfor 60 "app shop-prod '{.spec.source.path}'" envs/prod); GEN1=$(app shop-prod '{.metadata.generation}')
 {
 echo "  generated applications: $($K -n argocd get applications -l '!no-such-label' -o jsonpath='{range .items[*]}{.metadata.name}{" "}{end}' | tr ' ' '\n' | grep shop | tr '\n' ' ')(owner: $(app shop-prod '{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}'))"
 echo "  digests: old ${DOLD:7:12} (busybox:1.36), new ${DNEW:7:12} (busybox:1.37)"
-echo "  start: $I1; after the dev commit: $I2; after the promotion commit ${C9:0:7}: $I3 (prod synced $P s after its refresh)"
+echo "  start: $I1; after the dev commit (both refreshed; shop-prod at revision ${C8:0:7} after $PRODREV s): $I2; after the promotion commit ${C9:0:7}: $I3 (prod synced $P s after its refresh)"
 echo "  promotion diff: $(git -C "$REPO" show --stat --format= HEAD | head -1 | tr -s ' ')"
-echo "  shop-prod path edited by hand to envs/dev: put back to envs/prod after $BACK s"
+echo "  shop-prod path patched by hand (exit $PATCHRC, the patch returned path $(cat "$OUT/s5-patch.txt")): back to envs/prod after $BACK s; generation $GEN0 -> $GEN1"
 } | tee "$OUT/s5.txt"
 [ "$G1" != timeout ] && [ "$I1" = "dev ${DOLD:7:12}, prod ${DOLD:7:12}" ] && [ "$I2" = "dev ${DNEW:7:12}, prod ${DOLD:7:12}" ] && [ "$I3" = "dev ${DNEW:7:12}, prod ${DNEW:7:12}" ] \
-  && grep -q 'owner: ApplicationSet/shop' "$OUT/s5.txt" && [ "$BACK" != timeout ] \
+  && grep -q 'owner: ApplicationSet/shop' "$OUT/s5.txt" && [ "$BACK" != timeout ] && [ "$PRODREV" != timeout ] && [ "$PATCHRC" = 0 ] && [ "$(cat "$OUT/s5-patch.txt")" = envs/dev ] && [ "$GEN1" -ge $((GEN0 + 2)) ] \
   && ok "one ApplicationSet generated an Application per environment; a digest change in dev's folder changed only dev, and promotion to prod was a one-file commit; a hand edit to a generated Application was reverted by the ApplicationSet controller" || bad "ApplicationSet"
 
 section "6. Flux: the same jobs with source-controller and kustomize-controller"
@@ -340,9 +377,11 @@ FF=$(waitfor 180 "fk '{.status.lastAppliedRevision}'" "main@sha1:$F1C")
 sed -i 's/replicas: 2/replicas: 3/' "$REPO/flux/web/web.yaml"; F2C=$(push "flux replicas 3")
 FP=$(waitfor 200 "fk '{.status.lastAppliedRevision}'" "main@sha1:$F2C")
 sed -i 's/replicas: 3/replicas: 4/' "$REPO/flux/web/web.yaml"; F3C=$(push "flux replicas 4")
-t0=$(now); $K -n flux-system annotate gitrepository platform reconcile.fluxcd.io/requestedAt="$(date +%s%N)" --overwrite >/dev/null
+$K -n flux-system annotate gitrepository platform reconcile.fluxcd.io/requestedAt="$(date +%s%N)" --overwrite >/dev/null
 FR=$(waitfor 120 "fk '{.status.lastAppliedRevision}'" "main@sha1:$F3C")
 $K -n fweb scale deploy web --replicas=8 >/dev/null; sleep 3; FD=$($K -n fweb get deploy web -o jsonpath='{.spec.replicas}')
+FI=$(waitfor 150 "$K -n fweb get deploy web -o jsonpath='{.spec.replicas}'" 4)
+$K -n fweb scale deploy web --replicas=9 >/dev/null
 $K -n flux-system annotate kustomization fweb reconcile.fluxcd.io/requestedAt="$(date +%s%N)" --overwrite >/dev/null
 FH=$(waitfor 120 "$K -n fweb get deploy web -o jsonpath='{.spec.replicas}'" 4)
 git -C "$REPO" rm -q flux/web/settings.yaml; F4C=$(push "flux remove settings")
@@ -351,14 +390,14 @@ FPR=$(waitfor 120 "$K -n fweb get cm fweb-settings -o name 2>/dev/null || echo g
 {
 echo "  GitRepository and Kustomization (interval 1m) created: applied main@${F1C:0:7} after $FF s"
 echo "  push (replicas 3), nothing else: applied after $FP s; push (replicas 4) and a reconcile request on the GitRepository: applied after $FR s"
-echo "  scaled to 8 by hand: 3 s later $FD replicas; reconcile request on the Kustomization: back to 4 after $FH s"
+echo "  scaled to 8 by hand: 3 s later $FD replicas; with no request, back to 4 after $FI s (the Kustomization's interval); scaled to 9 and a reconcile request: back to 4 after $FH s"
 echo "  ConfigMap removed from Git (prune: true) and a reconcile request: deleted after $FPR s"
 echo "  inventory entries: $(fk '{.status.inventory.entries[*].id}')"
 echo "  Ready: GitRepository $(fready gitrepository/platform), Kustomization $(fready kustomization/fweb); controllers: $($K -n flux-system get deploy -o jsonpath='{range .items[*]}{.metadata.name}{" "}{end}')"
 } | tee "$OUT/s6.txt"
-[ "$FF" != timeout ] && [ "$FP" != timeout ] && [ "$FR" != timeout ] && [ "$FD" = 8 ] && [ "$FH" != timeout ] && [ "$FPR" != timeout ] \
-  && [ "$("$PY" -c "import sys; print(1 if float(sys.argv[1]) > 3 * float(sys.argv[2]) else 0)" "$FP" "$FR")" = 1 ] \
-  && ok "Flux applied from Git, picked up a push on its interval or at once on a reconcile request, reverted a manual scale when it reconciled, and pruned a resource removed from Git (prune: true)" || bad "Flux"
+[ "$FF" != timeout ] && [ "$FP" != timeout ] && [ "$FR" != timeout ] && [ "$FD" = 8 ] && [ "$FI" != timeout ] && [ "$FH" != timeout ] && [ "$FPR" != timeout ] \
+  && [ "$("$PY" -c "import sys; print(1 if float(sys.argv[1]) > 30 and float(sys.argv[2]) < 10 and float(sys.argv[3]) < 10 else 0)" "$FP" "$FR" "$FH")" = 1 ] \
+  && ok "Flux applied from Git, picked up a push on its interval or at once on a reconcile request, reverted a manual scale at its next reconcile (interval or request), and pruned a resource removed from Git (prune: true)" || bad "Flux"
 
 printf '\n%d passed, %d failed  (work folder %s)\n' "$pass" "$fail" "$OUT"
 [ "$fail" = 0 ]

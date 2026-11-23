@@ -15,21 +15,25 @@ follow-up chain and the weak answer to avoid. Entries are added with chapter E8.
 **What is being tested.** Whether you know the moving parts and where the delay comes from.
 
 **Strong spoken answer.** The merge lands in the config repository. Argo CD's application controller
-reconciles each Application on a resync period (the FAQ gives 120 seconds plus up to 60 seconds of
-jitter) and asks the repo server for the manifests at the target revision; the repo server resolves the
-branch to a commit, clones, renders Kustomize or Helm and caches the result. The controller diffs the
-rendered manifests against the live objects; if they differ the app is OutOfSync, and with automated sync
-it applies them, in phases and waves, then tracks health. In a lab a push with nothing else took 385 to
-404 seconds, because the repo server also caches the branch-to-commit resolution for 3 minutes; with the
-refresh a Git webhook triggers, the same push synced in 0.1 to 0.2 seconds. So production setups use
-webhooks to `/api/webhook` and keep polling as the fallback.
+resyncs each Application every 120 seconds plus up to 60 seconds of jitter (the FAQ), runs a full
+comparison when the last one is older than the 2-minute expiry, and asks the repo server for the
+manifests at the target revision; the repo server resolves the branch to a commit (through a 3-minute
+revision cache for periodic comparisons), clones, renders Kustomize or Helm and caches the result. The
+controller diffs the rendered manifests against the live objects; if they differ the app is OutOfSync,
+and with automated sync it applies them, in phases and waves, then tracks health. In a lab a push with no
+webhook took about 190 seconds in the final runs and up to 426 in earlier ones, where the first comparison
+after the push still saw the old commit. With a Gitea webhook to `/api/webhook`, the next push synced in 0.8 to 1.1 seconds. So
+production setups use webhooks and keep polling as the fallback.
 
 **Follow-up chain.**
 
-1. *Does the webhook sync?* No, it triggers a refresh; automated sync policy decides whether to apply.
-2. *Why not set the interval to 10 seconds?* Every application polls Git, so load and rate limits grow
+1. *Does the webhook sync?* No, it requests a refresh, which also forces a fresh branch resolution;
+   automated sync policy decides whether to apply.
+2. *The webhook is configured but nothing happens?* Check the Git server's delivery log: Gitea refused to
+   call the cluster's private address until it was allowed explicitly.
+3. *Why not set the interval to 10 seconds?* Every application polls Git, so load and rate limits grow
    with the fleet, and the revision cache still applies.
-3. *What is a hard refresh?* It also discards the cached manifests and re-renders.
+4. *What is a hard refresh?* It also discards the cached manifests and re-renders.
 
 **Weak answer and red flags.** "Argo CD watches Git." "It deploys instantly on merge."
 
@@ -47,11 +51,12 @@ webhooks to `/api/webhook` and keep polling as the fallback.
 
 **Strong spoken answer.** Two separate switches. Prune is off by default: automated sync never deletes
 resources unless `prune: true`. In a lab a ConfigMap removed from Git stayed, marked requiring pruning,
-and the controller logged that it was skipping auto-sync because only pruning was left; enabling prune
-did not clean it up within 30 seconds, and an explicit sync with prune deleted it. The edit that keeps
-coming back is selfHeal: with it on, Argo CD re-syncs after a short backoff (the lab reverted a manual
-scale in 0.1 to 1.6 seconds), so the fix must go into Git. And only fields Git declares are compared: a
-hand-added annotation stayed and the app said Synced. If a controller legitimately owns a field Git also
+and the controller logged that it was skipping auto-sync because only pruning was left. Enabling prune takes
+effect at the next comparison, not at once: nothing happened for 30 seconds, and after a refresh automated
+sync deleted it. The edit that keeps coming back is selfHeal: with it on, Argo CD re-syncs, the first time
+immediately and then with a 2, 6, 18 second backoff (the lab reverted manual scales in 0.1 to 0.2 and 1.2 to 1.6
+seconds), so the fix must go into Git. And only fields Git sets are compared: a hand-added annotation,
+label and env var all stayed, with selfHeal on and the app Synced. If a controller legitimately owns a field Git also
 sets, such as an HPA's replicas, use `ignoreDifferences` with `RespectIgnoreDifferences=true`, or stop
 setting it in Git.
 
@@ -80,11 +85,14 @@ we leave it off" (without a plan for orphans).
 applied, and sync waves order the rest (lower waves first, 2 seconds apart by default; then kind and
 name). In a lab the PreSync Job ran first, then waves -1, 0 and 1 two seconds apart, then a PostSync smoke
 test. When the migration exited 1, nothing else was applied: the new image and ConfigMap stayed out. Two
-caveats. The operation then sat in Running and retried, so I add a `SyncFail` hook or notification to
-alert, and decide whether retries are wanted. And a hook cannot undo a half-applied migration, so the
-migration must be backward compatible with the running version (expand and contract, E11) and safe to
-rerun. With Flux, the equivalent is a Kustomization for the migration Job that the application's
-Kustomization `dependsOn`, with health checks.
+caveats. The automated operation then retried: in v3.6.2 the controller gives automated syncs a default
+retry limit of 5 when none is configured, so it sat in Running for about six minutes, ended Failed, and
+auto-sync then refused to retry that commit. I add a `SyncFail` hook or notification to alert, and
+configure `retry` explicitly. And a hook cannot undo a half-applied migration, so the migration must be
+backward compatible with the running version (expand and contract, E11) and safe to rerun. With Flux, the
+equivalent is a Kustomization for the migration Job that the application's Kustomization `dependsOn`,
+with health checks; because a Job's pod template is immutable, it needs `force: true` or a new Job name
+per release.
 
 **Follow-up chain.**
 
@@ -121,7 +129,8 @@ upgraded through GitOps at pinned versions.
 **Follow-up chain.**
 
 1. *Branch per environment?* No: promotion becomes merging, and drift between branches hides in history.
-2. *Preview environments per pull request?* The Pull Request generator, with a TTL.
+2. *Preview environments per pull request?* The Pull Request generator; the Application goes away when the
+   pull request closes or stops matching.
 3. *How do you see what will change before merging?* Render in CI and post the diff (or the source
    hydrator's rendered manifests) to the pull request.
 

@@ -1,16 +1,17 @@
 # Lab: GitOps with Argo CD and Flux
 
-**Status: tested.** `run-e8.sh` (6 checks) passed 6/6 on its third run on 2026-11-23 (kind v0.33.0 with
-`kindest/node:v1.37.0`, Argo CD v3.6.2, Flux v2.10.1, Gitea 28.4.0, Docker Desktop 29.9.3). Run 1 stopped
-while Gitea was starting and run 2 failed two checks; what they taught is listed below.
-**Time:** about 15 minutes to run (six of them waiting for Argo CD's polling), 45 minutes to read the
-output and try the break-it exercises. **Teaches:** E8.
+**Status: tested.** `run-e8.sh` (6 checks) passed 6/6 on its ninth and tenth runs on 2026-11-23 (kind
+v0.33.0 with `kindest/node:v1.37.0`, Argo CD v3.6.2, Flux v2.10.1, Gitea 28.4.0, Docker Desktop 29.9.3).
+Runs 1 to 8 were of earlier versions; what they taught is listed below.
+**Time:** about 20 minutes to run (most of it waiting for Argo CD's polling and for a failing sync's
+retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8.
 
 ## Prerequisites
 
 Docker, kind, kubectl, Git, curl and Python 3 (the handbook's `.venv` is used when present), and network
 access to github.com, raw.githubusercontent.com, ghcr.io, quay.io, public.ecr.aws and Docker Hub for the
-release manifests and images. No account is needed: Gitea runs locally with a throwaway user.
+release manifests and images. No account is needed: Gitea runs locally with a throwaway user whose
+password is random per run.
 
 ## Run it
 
@@ -20,42 +21,60 @@ KEEP=1 bash labs/13-gitops-argocd/run-e8.sh   # keep the kind cluster e8 and Git
 ```
 
 The script creates a kind cluster `e8` and a Gitea container `e8-git` on kind's Docker network (pods reach
-it as `http://e8-git:3000`), creates a user and a public repository `platform`, and installs Argo CD and
-Flux from their release manifests (downloaded into the work folder `out/e8-DATE-TIME/` with their SHA-256
-printed). It refuses to start if the cluster or the container exist, and removes both at the end. Timers
-poll every 0.5 s.
+it as `http://e8-git:3000`; Gitea is allowed to send webhooks to the kind network's subnet), creates a user
+and a public repository `platform`, and installs Argo CD and Flux from their release manifests
+(downloaded into the work folder `out/e8-DATE-TIME/` with their SHA-256 printed). It refuses to start if
+the cluster or the container exist, and removes both at the end. Timers poll every 0.5 s, so "0.1 s" means
+seen at the first check.
 
 | Section | What it does |
 |---|---|
-| 1. Reconciliation | An Application with automated sync for `apps/web`; a push with nothing else (polling); a push followed by the `argocd.argoproj.io/refresh` annotation a webhook would set |
-| 2. Drift | A manual scale without and with `selfHeal`; an annotation Git does not declare |
-| 3. Pruning | A ConfigMap removed from Git with prune off (and the controller's log for that minute), then prune on, then an explicit sync with prune |
-| 4. Waves and hooks | A PreSync Job, waves -1, 0 and 1, a PostSync Job; then a commit whose PreSync Job fails |
-| 5. ApplicationSet | A list generator for `dev` and `prod` (Kustomize overlays setting an image digest); a dev commit, a promotion commit, a hand edit to a generated Application |
-| 6. Flux | A GitRepository and a Kustomization (interval 1m, `prune: true`); a push, a push with a reconcile request, a manual scale, a removed ConfigMap |
+| 1. Reconciliation | An Application with automated sync for `apps/web`; a push with no webhook, recording every change of `status.reconciledAt`; then a Gitea webhook (Gogs format) to Argo CD's `/api/webhook` through a NodePort, and a second push |
+| 2. Drift | A manual scale without and with `selfHeal`; an annotation, a label and an env var that Git does not set, added by hand with `selfHeal` on |
+| 3. Pruning | A ConfigMap removed from Git with prune off (and the controller's log for that minute), then `prune: true`, 30 s of waiting, then a refresh |
+| 4. Waves and hooks | A PreSync Job, waves -1, 0 and 1, a PostSync Job; then a commit whose PreSync Job fails, watched to the end of its retries, then a refresh |
+| 5. ApplicationSet | A list generator for `dev` and `prod` (Kustomize overlays setting an image digest); a dev commit with both apps refreshed, a promotion commit, a checked hand patch to a generated Application |
+| 6. Flux | A GitRepository and a Kustomization (interval 1m, `prune: true`); a push, a push with a reconcile request, a manual scale left to the interval, another with a request, a removed ConfigMap |
 
-## Results (run 3)
+## Results (runs 9 and 10)
 
 | Section | Measured |
 |---|---|
-| 0. Setup | kind 15.6 to 17.5 s; Argo CD controllers ready 59.4 to 60.1 s after apply; Flux source and kustomize controllers 66.0 to 67.0 s; controller log `appResyncPeriod=2m0s, appHardResyncPeriod=0s, appResyncJitter=1m0s`; repo server `--revision-cache-expiration` default `3m0s`; self-heal backoff 2 s, factor 3, cap 300 s (runs 2 and 3) |
-| 1. Reconciliation | first sync 14.0 to 14.2 s; a push with nothing else 385.1 s (404.3 s in run 2, 224 s in a probe); a push and a refresh 0.1 to 0.2 s, replicas ready 0.8 to 0.9 s later |
-| 2. Drift | OutOfSync 0.1 s after a manual scale; still 6 replicas 20 s later without `selfHeal`; reverted 0.1 s after `selfHeal` was enabled and 1.5 to 1.6 s after a second scale; a hand-added annotation still there after 15 s, app Synced |
-| 3. Pruning | 60 s after the ConfigMap left Git: still present, app OutOfSync, `ConfigMap/web-settings=OutOfSynctrue`; no automated sync attempts, one `Skipping auto-sync: need to prune extra resources only but automated prune is disabled`; with `prune: true` added, not deleted within 30 s; an explicit sync with prune deleted it in 0.1 s |
-| 4. Waves and hooks | results in order `Namespace/ordered`, `Job/migrate` PreSync Succeeded, `ConfigMap/config`, `Deployment/api`, `Service/api`, `Job/smoke` PostSync Succeeded; created at :56, :07, :09, :11, :13; with the failing hook: `Job/migrate PreSync Failed`, image and ConfigMap unchanged, the operation `Running` with `retryCount 3` a minute later (stored `syncPolicy` without `retry`) |
-| 5. ApplicationSet | `shop-dev` and `shop-prod` owned by `ApplicationSet/shop`; dev commit changed only dev (`73aaf090f3d8` to `a7dbc319b143`); promotion `envs/prod/kustomization.yaml | 2 +-`, prod synced 0.1 to 0.3 s after a refresh; a hand edit of `shop-prod`'s path reverted in 0.1 to 0.3 s |
-| 6. Flux | applied 0.9 to 1.6 s after creation; a push with nothing else 56.5 to 62.5 s; with a reconcile request 0.1 to 0.2 s; a manual scale to 8 still there 3 s later, reverted 0.1 s after a reconcile request; a removed ConfigMap deleted 0.1 to 0.2 s after a request; inventory `fweb_web_apps_Deployment` |
+| 0. Setup | kind 16.8 to 17.4 s; Argo CD controllers ready 67.2 to 80.5 s after apply; Flux source and kustomize controllers 59.1 to 60.1 s; controller log `appResyncPeriod=2m0s, appHardResyncPeriod=0s, appResyncJitter=1m0s`; repo server `--revision-cache-expiration` default `3m0s`; self-heal backoff 2 s, factor 3, cap 300 s |
+| 1. Reconciliation | first sync 11.6 to 12.6 s; a push with no webhook 189.3 to 189.7 s, with comparisons (reconciledAt changes) at run 9: +0.2 s (old commit), +189.1 s (new commit); run 10: +0.3 s (old commit), +189.4 s (new commit); with the webhook, a push synced in 0.8 to 1.1 s (argocd-server: `Received push event repo: http://e8-git:3000/lab/platform, revision: main, touchedHead: true`) |
+| 2. Drift | OutOfSync at the first check after a manual scale; still 6 replicas 20 s later without `selfHeal`; reverted 0.1 to 0.2 s after `selfHeal` was enabled and 1.2 to 1.6 s after a second scale; a hand-added annotation, label and env var all still there 15 s later, app Synced |
+| 3. Pruning | 60 s after the ConfigMap left Git: still present, app OutOfSync, `ConfigMap/web-settings=OutOfSynctrue`; no automated sync attempts, `Skipping auto-sync: need to prune extra resources only but automated prune is disabled`; with `prune: true` added, not deleted within 30 s and `reconciledAt` unchanged; after a refresh, deleted in 0.2 s by an automated sync |
+| 4. Waves and hooks | results in order `Namespace/ordered`, `Job/migrate` PreSync Succeeded, `ConfigMap/config`, `Deployment/api`, `Service/api`, `Job/smoke` PostSync Succeeded; created at :28 (migrate), then :39, :42, :44, :46 in run 9 (ConfigMap to Deployment to Service to PostSync Job 2 to 3 s apart); with the failing hook: `Job/migrate PreSync Failed`, image and ConfigMap unchanged; a minute later `Running`, `retryCount 3`, `operation.retry: {"limit": 5}` with no `retry` in `spec.syncPolicy`; then `Failed`, `retried 5 times`, a `SyncError` condition, about 6 minutes after it started; after a refresh `Skipping auto-sync: failed previous sync attempt to [<sha>] and will not retry for [<sha>]` |
+| 5. ApplicationSet | `shop-dev` and `shop-prod` owned by `ApplicationSet/shop`; after the dev commit both refreshed, `shop-prod` synced that commit and kept `73aaf090f3d8` while dev moved to `a7dbc319b143`; promotion `envs/prod/kustomization.yaml | 2 +-`; a hand patch of `shop-prod`'s path (exit 0, returned `envs/dev`) put back at the first check, generation 17 to 20 and 18 to 22 |
+| 6. Flux | applied 1.1 to 1.6 s after creation; a push with nothing else 61.3 to 61.4 s; with a reconcile request at the first check; a manual scale to 8 still there 3 s later, reverted after 58.0 to 58.5 s with no request, and a scale to 9 reverted at the first check after a request; a removed ConfigMap deleted at the first check after a request; inventory `fweb_web_apps_Deployment` |
 
 What the earlier runs taught:
 
 - **Run 1:** `curl --retry-connrefused` does not retry the HTTP errors Gitea returns while it starts; the
   script now uses `--retry-all-errors`.
 - **Run 2:** two assumptions were wrong. Enabling `prune` on the automated policy was assumed to delete
-  the orphaned ConfigMap; it did not within 120 s, so the script now records the controller's log for that
-  minute and runs an explicit sync with prune. A failing PreSync hook was assumed to end the operation in
-  `Failed`; it stayed `Running` and retried, so the script now waits for the failed hook, watches a minute,
-  and records `retryCount` and the stored `syncPolicy`. The polling measurement (404 s) also came close to
-  the 420 s timeout, now 600 s, and the script prints the repo server's revision-cache default to explain it.
+  the orphaned ConfigMap at once, and a failing PreSync hook was assumed to end the operation in `Failed`;
+  it stayed `Running` and retried. The polling measurement also came close to its timeout (now 600 s).
+- **Run 3 passed (6/6) with an explicit sync for the prune step; then a review.** Its findings, now in the
+  script or the chapter: the polling explanation was inferred, so the script records every comparison;
+  the "webhook" was only the refresh annotation, so the script now configures a real Gitea webhook;
+  enabling prune does not trigger a comparison (from the controller source), so the script waits 30 s and
+  then refreshes instead of syncing; the retries come from a default `retry.limit: 5` the controller adds to
+  automated operations, so the script watches to the final `Failed` and checks that the commit is not
+  retried; the drift probe now adds a label and an env var too; the ApplicationSet revert checks that the
+  patch applied (generation) and refreshes `shop-prod` after the dev commit; the Flux drift test waits for
+  the interval; the PASS thresholds for polling (over 100 s) and Flux (over 30 s) were tightened.
+- **Run 4:** Gitea 28 refused the webhook (`denied by egress policy: e8-control-plane(172.18.0.2) needs an
+  explicit IP allow entry (non-public address)`) although `ALLOWED_HOST_LIST` was `*`, so the push was never
+  delivered and the drift check that followed failed; the script now allows the kind network's IPv4 subnet.
+- **Runs 5 to 8:** runs 5 and 7 passed 6/6; runs 6 and 8 failed the webhook step (and so the drift step
+  after it). Run 6 left no Gitea log; run 8's showed `dial tcp 172.18.0.2:30443: connect: connection
+  refused`: the push came about two seconds after the NodePort Service was created, before kube-proxy had
+  opened the port, and the delivery was not retried within the 60 s the script waited. Run 6 was probably the
+  same. The script now
+  waits for `argocd-server` to be ready and for the NodePort to answer from the Gitea container before it
+  creates the webhook, and records Gitea's webhook log. A webhook that fails once is simply lost, which is
+  why polling stays on as the fallback.
 
 ## Break it
 
@@ -64,9 +83,9 @@ See the chapter's break-it exercises (E8 Hands-on): a shorter `timeout.reconcili
 
 ## What you should now be able to explain
 
-- Why a push took minutes to arrive, and what a webhook changes.
+- Why a push took minutes to arrive without a webhook, and what the webhook changes.
 - Which manual changes Argo CD reverts, which it reports, and which it never sees.
-- Why an orphaned resource survives, and how pruning removes it.
-- How waves and hooks order a sync, and what a failing PreSync hook protects.
+- Why an orphaned resource survives, and when pruning removes it.
+- How waves and hooks order a sync, what a failing PreSync hook protects, and how the retries end.
 - How an ApplicationSet and per-environment folders turn promotion into a commit.
 - How Flux's controllers do the same jobs on an interval.

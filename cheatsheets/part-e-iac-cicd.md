@@ -152,25 +152,26 @@ curl -X DELETE https://R/v2/REPO/manifests/sha256:...   registry garbage-collect
 ## E8 GitOps with Argo CD and Flux
 
 **The 60-second version.** A controller in the cluster pulls Git and reconciles forever: no cluster
-credentials in CI, Git as the audit log, revert as rollback. Polling is slow (Argo CD: 120 s + jitter,
-plus a 3 min revision cache), so use webhooks. Drift shows at once, but only `selfHeal` reverts it, and
-only for fields Git declares. Prune is opt-in. Waves and hooks order a sync. Promote by committing a
-digest into the next environment's folder. Secrets via External Secrets, SOPS or Sealed Secrets.
+credentials in CI, Git as the audit log, revert as rollback. Without a webhook a push takes minutes
+(comparisons minutes apart, a 3 min revision cache); with one, seconds. Drift shows at once, but only
+`selfHeal` reverts it, and only for fields Git sets. Prune is opt-in and acts at the next comparison.
+Waves and hooks order a sync; automated syncs retry 5 times by default. Promote by committing a digest
+into the next environment's folder. Secrets via External Secrets, SOPS or Sealed Secrets.
 
 | | |
 |---|---|
-| Reconcile (measured, Argo CD) | first sync 14 s; push with polling only 385 to 404 s; push + refresh 0.1 to 0.2 s |
-| Drift (measured) | OutOfSync 0.1 s; no `selfHeal`: stays; `selfHeal`: reverted 0.1 to 1.6 s; hand-added annotation ignored |
-| Prune (measured) | off: orphan kept, auto-sync skipped; `prune: true` later: not within 30 s; explicit sync with prune: deleted |
-| Waves and hooks (measured) | PreSync, waves -1/0/1 two seconds apart, PostSync; failing PreSync blocked the rollout, operation kept retrying |
+| Reconcile (measured, Argo CD) | first sync 11.6 to 12.6 s; push with no webhook about 190 s (167 to 426 s over seven runs); push with a Gitea webhook 0.8 to 1.1 s |
+| Drift (measured) | OutOfSync at once; no `selfHeal`: stays; `selfHeal`: reverted (first immediately, then 2, 6, 18 s backoff); hand-added annotation, label, env var ignored |
+| Prune (measured) | off: orphan kept, auto-sync skipped; turned on: at the next comparison (a refresh made it immediate) |
+| Waves and hooks (measured) | PreSync, waves -1/0/1 two seconds apart, PostSync; failing PreSync blocked the rollout; default `retry.limit: 5`, then Failed and not retried for that commit |
 | ApplicationSet (measured) | list generator per env; promotion = one-line digest commit; hand edits to generated apps reverted |
-| Flux (measured) | interval 1m: push in about 60 s; reconcile request 0.1 to 0.2 s; drift fixed at reconcile; `prune: true` by inventory |
-| Docs | hooks PreSync, Sync, Skip, PostSync, SyncFail, PreDelete, PostDelete; generators List, Cluster, Git, Matrix, Merge, SCM Provider, Pull Request; 3.0: annotation tracking, fine-grained RBAC |
+| Flux (measured) | interval 1m: push 61.3 to 61.4 s, drift reverted 58.0 to 58.5 s; reconcile request at once; `prune: true` by inventory |
+| Docs | hooks PreSync, Sync, Skip, PostSync, SyncFail, PreDelete, PostDelete; Argo CD renders Helm with `helm template`; AppProjects, sync windows, resources finalizer; 3.0: annotation tracking, fine-grained RBAC |
 
 ```text
-spec.syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
+spec.syncPolicy: { automated: { prune: true, selfHeal: true }, retry: { limit: 3 }, syncOptions: [CreateNamespace=true] }
 metadata.annotations: { argocd.argoproj.io/sync-wave: "-1" }   { argocd.argoproj.io/hook: PreSync }
-kubectl -n argocd annotate application APP argocd.argoproj.io/refresh=normal --overwrite
+kubectl -n argocd annotate application APP argocd.argoproj.io/refresh=normal --overwrite      # webhook: POST /api/webhook
 kubectl -n flux-system annotate gitrepository SRC reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite
 images: [{ name: app, digest: sha256:... }]      # kustomize overlay per environment; promote = copy the digest
 ```
