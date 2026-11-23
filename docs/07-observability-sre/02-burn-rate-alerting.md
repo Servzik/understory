@@ -1,12 +1,12 @@
 # G2 Burn-rate alerting
 
-**Reading time:** 35 minutes · **Priority:** P0 · **Last verified:** 2026-11-24
+**Reading time:** 40 minutes · **Priority:** P0 · **Last verified:** 2026-11-24
 **Prerequisites:** [G1](01-slis-slos-error-budgets.md) (SLIs, error budgets, burn rate), PromQL `rate()`.
 Alert design and on-call health in general are G10.
 
 **Progress**
 
-- [ ] I can derive the burn-rate thresholds (14.4x, 6x, 3x, 1x) from a budget fraction and a window
+- [ ] I can derive the burn-rate thresholds (14.4x, 6x, 1x) from a budget fraction and a window
 - [ ] I can explain why each alert uses a long and a short window, and what each window buys
 - [ ] I can predict detection time and budget spent for fast and slow incidents
 - [ ] I can say what multi-window alerts miss, especially for low-traffic services
@@ -15,25 +15,27 @@ Alert design and on-call health in general are G10.
 
 ## Why this exists
 
-Threshold alerts on error rate are noisy or late: too tight and they page on background noise; too loose
+Threshold alerts on error rate are noisy or late: too tight and they fire on background noise; too loose
 and a slow leak spends the month's budget before anyone notices. Burn-rate alerts tie paging to the SLO:
 page when the budget is being spent fast enough that waiting would be expensive, open a ticket when it is
 spent slowly. Interviewers ask "why does a 14.4x burn over one hour page?", "why two windows?" and "what
 does this miss for low-traffic services?". The lab replays seven days of synthetic traffic with incidents
-of different speeds through a real Prometheus and measures what each alerting scheme catches, how fast,
-at what cost in budget, and how long it keeps paging after the incident ends.
+of different speeds through a real Prometheus and measures when each alert expression becomes true, how
+much budget is gone by then, and how long it stays true after the incident ends.
 
 ## Mental model
 
 ```text
  burn rate      b = error ratio / (1 - SLO)        b = 1 spends the 30-day budget in 30 days
- threshold      page if the window spent fraction f of the budget:  b = f x (30 days / window)
-                2% in 1 h  -> 14.4x        5% in 6 h -> 6x        10% in 1 d -> 3x       10% in 3 d -> 1x
- two windows    long window: enough evidence (significant spend, no flapping)
-                short window (1/12 of it): the problem is still happening, so the alert clears soon after a fix
+ threshold      alert if the window spent fraction f of the budget:  b = f x (30 days / window)
+                2% in 1 h -> 14.4x       5% in 6 h -> 6x       10% in 3 d -> 1x  (10% in 1 d -> 3x is also common)
+ detection      time for the long window's average to reach the threshold:
+                about window x (threshold - background) / (burn - background)
+ two windows    long window: enough evidence (significant spend, noise averaged out)
+                short window (1/12 of it): the problem is still happening, so the alert stops soon after a fix
  page           (1h > 14.4 and 5m > 14.4)  or  (6h > 6 and 30m > 6)
- ticket         (1d > 3 and 2h > 3)        or  (3d > 1 and 6h > 1)
- misses         very low traffic (one error is a huge ratio); burns below 1x (budget lasts the window anyway)
+ ticket         (3d > 1 and 6h > 1)        often with (1d > 3 and 2h > 3)
+ misses         very low traffic (one error is a huge ratio); burns below 1x; what the SLI cannot see; missing series
 ```
 
 ## How it actually works
@@ -41,93 +43,137 @@ at what cost in budget, and how long it keeps paging after the incident ends.
 ### The lab
 
 The lab script ([lab page](../labs/slo-burn-rate.md), `run-g1.sh` in `labs/14-slo-burn-rate`) generated
-seven days of counters at one sample a minute for six scenarios, each 10 requests a second with 0.05%
-background errors (half the 99.9% budget, with random noise): a baseline with no incident, and incidents
-starting at day 4: a 10-minute outage (100% errors, 1000x), a 2-hour incident at 2% (20x), a 12-hour one
-at 0.7% (7x) and a 2-day one at 0.2% (2x), plus a low-traffic service. It backfilled them into Prometheus
-v3.16.0 and evaluated each alert expression with range queries at one-minute steps, which is what the rule
-engine does at a one-minute evaluation interval (without `for:`). Figures are from runs 2 and 3 (the data
-is seeded, so both runs gave identical results); run 1 had two script bugs.
+seven days of counters at one sample a minute, each sample holding the requests of the minute before it,
+for eight scenarios with three random seeds each. Every scenario has 10 requests a second with 0.05%
+background errors (half the 99.9% budget, Poisson noise), and incidents start at day 4: no incident
+(baseline), a 10-minute outage (100% errors, 1000x), 2 hours at 2% (20x), 12 hours at 0.7% (7x), 2 days at
+0.2% (2x), a one-minute blip of 100% errors, a 30-minute gap with no samples, and a low-traffic service
+with about 10 requests an hour and one failed request. It backfilled them into Prometheus v3.16.0 and
+evaluated each alert expression with range queries at one-minute steps. A range query gives an expression's
+value at each step exactly as an instant query would; the lab checked that against promtool's rule engine
+on a slice of the same samples (same minutes, below). What it does not exercise is alert state beyond
+`for:` (tested separately), evaluation intervals offset from scrapes, and Alertmanager's grouping and
+notification, so "true" here means "the alert would be firing", not "a person was paged". Figures are from
+runs 7 and 8, which passed 5 of 5 checks each; because the data is seeded, both runs gave identical
+figures, and the ranges are across the three seeds. Runs 1 to 6 were of earlier versions; the lab page
+lists them.
 
 ### The thresholds, derived
 
-A window that spends fraction f of a 30-day budget burns at `f x (30 days / window)`. The SRE workbook's
-choices:
+A window that spends fraction f of a 30-day budget burns at `f x (30 days / window)`. Table 5-8 of the SRE
+workbook's "Alerting on SLOs" chapter recommends, for a 99.9% SLO:
 
-| Severity | Long window | Budget spent in it | Burn rate | Short window |
+| Severity | Long window | Short window | Burn rate | Budget spent in the long window |
 |---|---|---|---|---|
-| Page | 1 h | 2% | 14.4x | 5 m |
-| Page | 6 h | 5% | 6x | 30 m |
-| Ticket | 1 d | 10% | 3x | 2 h |
-| Ticket | 3 d | 10% | 1x | 6 h |
+| Page | 1 h | 5 m | 14.4x | 2% |
+| Page | 6 h | 30 m | 6x | 5% |
+| Ticket | 3 d | 6 h | 1x | 10% |
 
-So "14.4x over an hour" is not magic: it is "an hour like this one spends 2% of the month's budget; fifty
-such hours spend all of it".
+The chapter's example Prometheus rule, and tools such as Sloth by default, add a fourth: 1 d with 2 h at 3x
+(10% in a day) as a ticket. "14.4x over an hour" is therefore "an hour like this one spends 2% of the
+month's budget". Two limits follow from the arithmetic (computed in the lab): the highest possible burn is
+`1 / (1 - SLO)`, so a 14.4x threshold can never fire for an SLO below 93.06%; and at 99.999% a total outage
+spends the whole 30-day budget in 26 seconds, faster than any of these windows can react, which the
+workbook discusses under extreme availability goals.
 
-### What each scheme caught (measured)
+### What each expression did (measured, three seeds)
 
-| Alert | Baseline, 6 days | 10 min at 1000x | 2 h at 20x | 12 h at 7x | 2 d at 2x |
+| Expression | Baseline, 6 days | 10 min at 1000x | 2 h at 20x | 12 h at 7x | 2 d at 2x |
 |---|---|---|---|---|---|
-| Naive: 5 m error ratio above 0.1% | **399 separate episodes** of firing on noise | fired at once | at once | at once | at once (all also firing on noise) |
-| Single window: 1 h burn above 14.4 | 0 | 0 min; still firing **57 min** after it ended | 40 min (1.96% of budget spent); clears 15 min after | never | never |
-| Two windows: 1 h and 5 m above 14.4 | 0 | 0 min; clears **2 min** after | 40 min; clears 0 min after | never | never |
-| Page set (1h/5m 14.4x or 6h/30m 6x) | 0 | 0 min; clears 27 min after | 40 min (1.96%) | 306 min (4.97%) | never |
-| Ticket set (1d/2h 3x or 3d/6h 1x) | 0 | 2 min | 107 min | 323 min | 1,392 min (6.47%) |
+| Naive: 5 m error ratio above 0.1% | **388 to 422 separate firing episodes** on noise | already firing on noise before onset | same | same | same |
+| Naive: 1 h error ratio above 0.1% | 0 | 1 min; true until 59 min after | 2 min (0.08 to 0.12% spent) | 3 to 9 min | 22 to 28 min (0.10 to 0.11%) |
+| Single window: 1 h above 14.4x | 0 | 1 min; true until **59 min** after | 40 to 43 min (1.93 to 2.02%); until 14 to 18 min after | never | never |
+| Two windows: 1 h and 5 m above 14.4x | 0 | 1 min; true until **4 min** after | 40 to 43 min; until 1 to 2 min after; 1 to 3 episodes | never | never |
+| Page set | 0 | 1 min (2.15 to 2.47% spent); until 29 min after | 40 to 43 min (1.93 to 2.02%) | 294 to 321 min (4.89 to 4.95%); **4 to 13 episodes** | never |
+| Ticket set (with the 1 d/3x pair) | 0 | 2 to 3 min | 108 to 114 min | 320 to 360 min | 1,443 to 1,446 min (6.53 to 6.78%) |
 
-Reading the table:
+"Spent" is the incident's errors from onset to the first true evaluation, as a share of the 30-day budget
+(25,920 failed requests at 10 rps); note that the 0.05% background alone spends half the budget every
+month. Reading the table:
 
-- **The naive threshold pages on noise.** With background errors at half the budget, a 5-minute window
-  crossed 0.1% 399 times in six days without any incident. Short windows see random variation;
-  that is why burn-rate alerts require the long window too.
-- **The long window decides when to page, and it matches the design.** The 20x incident paged after
-  40 minutes, when 1.96% of the budget was gone (the 1h/14.4x rule targets 2%); the
-  7x incident paged after about five hours, at 4.97% (the 6h/6x rule targets 5%).
-- **The short window decides when it stops.** After the 10-minute outage, the 1-hour window alone kept
-  the alert firing for 57 minutes, because the outage stayed inside the hour; adding the 5-minute
-  window cleared it 2 minutes after the outage ended. The full page set cleared later
-  (27 min) because its 6h/30m pair held on for half an hour.
-- **Slow burns are tickets, not pages.** The 2x incident never paged; the ticket set caught it after about
-  a day, when 6.47% of the budget was spent. Nothing short of the 3-day window could see it
-  without paging on noise.
-- **Resolution matters.** With one sample a minute, the outage was detected in the first minute after it
-  began, and that first minute had already spent 2.39% of the budget; at 1000x, every minute of
-  delay costs about 2.3%.
+- **The naive 5-minute threshold fires on noise.** With background errors at half the budget, a 5-minute
+  window of about 3,000 requests often holds a random burst above 0.1%: 388 to 422 separate episodes in six
+  days without an incident. That count depends on traffic: at 1,000 requests a second the same noise would
+  rarely cross. The workbook's long windows average it out: none of the burn-rate expressions was ever true
+  without an incident. That is a statement about Poisson noise; real noise is burstier, and the next
+  section shows a single bad minute does page.
+- **The naive 1-hour threshold catches everything, slowly and too eagerly.** No false positives, but it
+  fired 22 to 28 minutes into the 2x leak that the budget could absorb for two weeks, and stayed true for
+  59 minutes after a 10-minute outage: precision without the burn-rate notion of cost.
+- **Detection follows the formula.** For the 20x incident on the 1 h/14.4x rule, `60 min x (14.4 - 0.5) /
+  (20 - 0.5)` is 42.8 minutes (measured 40 to 43); for the 7x incident on the 6 h/6x rule, `360 x 5.5 /
+  6.5` is 304.6 minutes (measured 294 to 321). The budget spent at that moment is then about the design
+  fraction by construction (1.93 to 2.02% for the 2% rule, 4.89 to 4.95% for the 5% rule); the ticket
+  set's 6.5 to 6.8% for the 2x leak is below the 10% design point because the 3-day window also held days
+  of background.
+- **The short window decides when it stops, and can make it flap.** After the 10-minute outage the 1-hour
+  window alone stayed true for 59 minutes because the outage stayed inside the hour; with the 5-minute
+  window it stopped 4 minutes after the outage. The price: when the burn is only a little above a
+  threshold, the short window crosses back and forth on noise. During the 12-hour 7x incident the 6 h/30 m
+  pair was true in 4 to 13 separate episodes. Alertmanager's grouping or `keep_firing_for` on the rule
+  absorbs that; without them the on-call phone rings repeatedly.
+- **The short window never makes detection earlier.** Adding a condition with `and` can only delay; here
+  it changed nothing (1 and 40 to 43 minutes with or without it).
+- **Slow burns are tickets.** The 2x incident never paged; the ticket set saw it after about a day.
+- **Resolution.** With one sample a minute, every rule needed at least one sample after onset (the lab's
+  "1 min"); a real pipeline adds the scrape interval, the evaluation interval and Alertmanager's
+  `group_wait`. At 1000x every minute of delay costs about 2.3% of the budget (2.15 to 2.47% was gone at
+  the first evaluation).
 
-### Low-traffic services (measured)
+### The edges: a blip, a gap, and low traffic (measured)
 
-A service with about 10 requests an hour had one failed request: its 1-hour burn rate peaked at
-**90 x**, far above the 14.4x page threshold, from a single error among 12 requests. Ratio
-alerts on tiny denominators are meaningless. The workbook's options: generate synthetic traffic so the
-ratio has enough events, combine small services into one SLO, require a minimum number of failed
-requests in the window (`and sum(increase(errors[1h])) > 5`), or alert on the probe instead of the ratio.
+| Case (seed 1) | Result |
+|---|---|
+| One minute of 100% errors | the page set was true from minute 1 to minute 4 after it: a single bad minute pages, by design (a 1000x minute spends 2.3% of the budget) |
+| No samples for 30 minutes | the 5 m burn expression returned values for only 43 of 70 minutes, i.e. it went **empty** during the gap, so no burn alert can fire; `absent_over_time(http_requests_total{...}[5m])` returned 1 from minute 4 to 29 |
+| About 10 requests an hour, one failed | 1 h burn peaked at **123x**; the page set was true for 29 minutes |
+| The same with `and on (scenario, seed) (sum by (scenario, seed) (increase(...code="500"[1h])) > 5)` | true for 0 minutes |
+| The same guard without matching labels (`and sum(increase(...)) > 5`) | returned **no series at all**: the alert silently disabled itself |
+
+The gap is the quiet failure of all metric alerting: when the scrape breaks or the service disappears,
+ratios are empty and burn-rate rules evaluate to nothing, so every SLO needs an `absent()` or
+`absent_over_time()` companion and a dead-man's switch for the alerting pipeline itself (G10). Low-traffic
+services make ratios meaningless: one error among a handful of requests is a huge burn. The workbook's
+options are to generate artificial traffic, combine small services into one monitored service, change the
+service or infrastructure so one failure matters less, or lower the SLO or lengthen the window. A common
+practice that is not in the workbook is a minimum-count guard like the one above, which must match labels
+on both sides of `and`.
 
 ### Testing the rule (measured, promtool)
 
-`promtool test rules` replays input series and asserts which alerts fire at given times. The lab wrote a
-recording-rule and alert pair (1h and 5m error ratio above 14.4x the budget) with and without `for: 2m`,
-fed it 600 requests a minute with every request failing from minute 61, and found the first minute each
-alert fired by testing each minute:
+`promtool test rules` runs the real rule manager over input series and asserts which alerts are firing at
+given times. The lab wrote a recording-rule and alert pair (1 h and 5 m error ratio above 14.4x the
+budget) with and without `for: 2m`, fed it 600 requests a minute with every request failing from minute 61,
+and found the first firing minute by testing each minute:
 
-| Alert | First firing minute (runs 2 and 3) |
+| Test | Result (runs 7 and 8) |
 |---|---|
-| Without `for:` | 61 |
-| With `for: 2m` | 63 (pending until then) |
-| A test expecting the `for: 2m` alert one minute early | failed, as it should |
+| Without `for:` | first fired at minute 61; a test expecting no alert at minute 60 passed |
+| With `for: 2m` | first fired at minute 63 |
+| A test expecting the `for: 2m` alert at minute 62 | `FAILED`, as it should |
+| Cross-check: the two-window expression on 101 minutes of the outage scenario's own samples | the rule engine fired from 1 to 13 minutes after onset, exactly the minutes the range queries reported |
 
-That is how alert rules belong in CI: the expression, the thresholds and `for:` durations are tested
-against the incidents they are meant to catch, so a refactor of recording rules cannot silently break
-paging. `for:` adds delay on top of the windows and resets if the expression flickers; burn-rate rules
-with a short window usually need little or no `for:`.
+That is how alert rules belong in CI: the expressions, thresholds and `for:` durations are tested against
+the incidents they must catch and the noise they must not, so a refactor of recording rules or labels
+cannot silently break paging. `for:` adds its own delay on top of the windows; the workbook does not
+recommend durations for its burn-rate rules, and `keep_firing_for` is the newer way to hold an alert
+through brief dips.
 
-### Making it real in Prometheus (documentation)
+### Making it real in Prometheus and Alertmanager (documentation)
 
 - **Recording rules** compute each window's error ratio once (`slo:error_ratio:rate5m`, `...rate30m`,
   `...rate1h`, `...rate2h`, `...rate6h`, `...rate1d`, `...rate3d`), so the alert expressions stay cheap;
-  long windows over raw data are expensive. Tools such as Sloth and Pyrra generate these rules and the
-  alerts from an SLO definition.
-- **Labels and routing:** `severity: page` goes to the on-call rotation through Alertmanager, `ticket` to
-  a queue; both carry the SLO name, the current burn rate and a link to the dashboard and runbook.
-- **Latency SLOs** use the same pattern with the "requests slower than T" ratio from histogram buckets.
+  3-day windows over raw series are expensive. Sloth and Pyrra generate the rules and alerts from an SLO
+  definition; Pyrra's defaults differ from the workbook table (its windows scale with the SLO window and
+  its alerts carry `for:` durations), so read what a generator emits.
+- **Alertmanager:** route `severity: page` to the on-call rotation and `ticket` to a queue; group by SLO so
+  the two page pairs and repeated firings arrive as one notification; use `inhibit_rules` so a page
+  suppresses the ticket for the same SLO, and an upstream outage suppresses its dependants; tune
+  `group_wait`, `group_interval` and `repeat_interval`. Every alert carries the SLO, the current burn
+  rate, and links to the dashboard and runbook.
+- **Latency SLOs** use the same pattern on the slow-request ratio, which needs a bucket at the threshold
+  (G1): `(sum(rate(req_seconds_count[1h])) - sum(rate(req_seconds_bucket{le="0.3"}[1h]))) /
+  sum(rate(req_seconds_count[1h])) > 14.4 * 0.001`, and the same with `[5m]`.
 
 ## Hands-on
 
@@ -136,89 +182,94 @@ bash labs/14-slo-burn-rate/run-g1.sh          # about 2 minutes
 KEEP=1 bash labs/14-slo-burn-rate/run-g1.sh   # keep Prometheus with the seven days of data on :9093
 ```
 
-Expressions and commands the lab ran:
+What the lab ran:
 
 ```promql
-(sum by (scenario) (rate(http_requests_total{code="500"}[1h])) / sum by (scenario) (rate(http_requests_total[1h]))) / 0.001 > 14.4
+((sum by (scenario, seed) (rate(http_requests_total{code="500"}[1h])) / sum by (scenario, seed) (rate(http_requests_total[1h]))) / 0.001) > 14.4
   and
-(sum by (scenario) (rate(http_requests_total{code="500"}[5m])) / sum by (scenario) (rate(http_requests_total[5m]))) / 0.001 > 14.4
+((sum by (scenario, seed) (rate(http_requests_total{code="500"}[5m])) / sum by (scenario, seed) (rate(http_requests_total[5m]))) / 0.001) > 14.4
+absent_over_time(http_requests_total{scenario="gap",seed="1"}[5m])
 ```
 
 ```bash
-promtool tsdb create-blocks-from openmetrics data.om tsdb/
-promtool test rules rules_test.yml
-curl 'http://localhost:9093/api/v1/query_range?query=...&start=...&end=...&step=60'
+promtool tsdb create-blocks-from openmetrics data.om tsdb/                  # backfill
+promtool test rules t-FastBurn-63-fire.yml                                 # one test per minute and expectation
+# range queries through the HTTP API (the lab's q.py): /api/v1/query_range?query=...&start=...&end=...&step=60
 ```
 
 Break-it exercises (predict first):
 
-1. Raise the background error rate to 0.09%. Which rules start firing on noise?
-2. Add `for: 15m` to the page rule. How much later does the 10-minute outage page, and how much budget is
-   gone by then?
-3. Change the 2-hour incident to 1%. Which rule catches it, and when?
-4. Add `and sum(increase(http_requests_total{code="500"}[1h])) > 5` to the low-traffic alert. Does the
-   single error still page?
-5. Shorten the short windows to 1 minute. What happens to false pages with one sample a minute?
+1. Raise the background error rate to 0.09%. Which expressions start firing on noise?
+2. Add `keep_firing_for: 10m` to the page rule. How many episodes does the 7x incident produce now?
+3. Change the 2-hour incident to 1%. Which rule catches it, and when, by the detection formula?
+4. Generate the baseline at 1,000 requests a second. How many naive 5-minute episodes remain?
+5. Shorten the short windows to 1 minute. With one sample a minute, what does `rate(...[1m])` return?
 
 ## How it breaks and how to debug it
 
 | Symptom | Mechanism | Evidence | Fix |
 |---|---|---|---|
-| Pages at night that resolve themselves | Short-window or naive threshold on noisy ratios | Alert history; burn rate on the long window low | Multi-window burn-rate rules |
-| A slow leak spent the budget without an alert | Only fast-burn rules | Budget graph falling steadily | Ticket rules on 1d and 3d windows |
-| Alert keeps paging after the fix | Only a long window | Long-window burn still above threshold | Add the short window |
-| Single errors page a low-traffic service | Tiny denominators | Requests per hour in the alert | Minimum event count, synthetic traffic, grouped SLOs |
+| Pages at night that resolve themselves | Short-window or naive threshold on noisy ratios | Alert history; long-window burn low | Multi-window burn-rate rules |
+| The same incident pages again and again | Short window hovering near the threshold | Many short firing episodes | Alertmanager grouping, `keep_firing_for`, `repeat_interval` |
+| A slow leak spent the budget without an alert | Only fast-burn rules | Budget graph falling steadily | Ticket rules on 1 d and 3 d windows |
+| Alert keeps firing after the fix | Only a long window | Long-window burn still above threshold | Add the short window |
+| No alert during an outage of the metrics pipeline | Series missing, ratios empty | `up == 0`; empty expressions | `absent_over_time` companions; dead-man's switch |
+| Single errors page a low-traffic service | Tiny denominators | Requests per hour in the alert | Artificial traffic, grouping, a label-matched minimum-count guard |
+| A guard silently disabled the alert | `and` without matching labels returns nothing | The rule never has series | `on (...)` or the same `by (...)` on both sides; test it |
 | Alert evaluation slow or expensive | Long-range `rate()` over raw series in every rule | Rule evaluation duration | Recording rules per window |
 | Refactored rules, paging silently broken | Untested expressions | No alert during a real incident | `promtool test rules` in CI |
-| Page fires late | `for:` stacked on long windows | Pending state in Alertmanager | Drop or shorten `for:` |
 
 ## Trade-offs and alternatives
 
 | Choice | Gains | Costs |
 |---|---|---|
-| Naive error-rate threshold | Trivial | Noise pages or late detection; unrelated to the budget |
-| Single long window | Few false pages | Slow to clear; slow to detect fast burns |
-| Multi-window, multi-burn-rate | Precise, tied to budget, clears quickly | More rules; recording rules needed |
-| Paging on burn, ticketing slow burns | Matches urgency to cost | Slow burns rely on ticket follow-up |
-| `for:` durations | Damp flapping | Adds delay; burn windows already damp |
-| Generated rules (Sloth, Pyrra) | Consistent across services | Another tool and format |
+| Naive 5 m threshold | Trivial, fast | Fires on noise at moderate traffic |
+| Naive 1 h threshold | Few false positives | Pages for slow leaks; slow to stop |
+| Single long burn window | Tied to budget | Slow to stop |
+| Multi-window, multi-burn-rate | Precise, tied to budget, stops quickly | More rules; can flap near thresholds |
+| Paging on burn, ticketing slow burns | Urgency matches cost | Slow burns rely on ticket follow-up |
+| `for:` or `keep_firing_for` | Damp flapping | Delay, or alerts that outlive the problem |
+| Generated rules (Sloth, Pyrra) | Consistent across services | Their defaults may differ from the workbook |
 
 ## Production concerns
 
-- **Generate SLO rules from one definition** per service (Sloth, Pyrra or a template) so every team uses the
-  same windows and thresholds, and review the definitions with the service owners.
-- **Test alert rules in CI** with `promtool test rules`, including an incident that must page and noise that
-  must not.
-- **Route by severity:** pages only for fast burns; tickets for slow ones, with an owner and a due date.
-- **Watch the watcher:** an alert that Prometheus cannot evaluate (missing series, scrape failures) never
-  fires; add `absent()` checks or a dead-man's switch (G10).
-- **Low-traffic services** get synthetic probes or minimum-event conditions before they get paging.
+- **Generate SLO rules from one definition** per service so every team uses the same windows and
+  thresholds; review what the generator emits.
+- **Test alert rules in CI** with `promtool test rules`: an incident that must page, noise that must not,
+  and a missing-series case.
+- **Route and group in Alertmanager:** pages only for fast burns, tickets for slow ones, grouping by SLO,
+  inhibition of tickets by pages and of dependants by upstream outages.
+- **Watch the watcher:** `absent_over_time` per SLO and a dead-man's switch for the whole pipeline.
+- **Low-traffic services** get artificial traffic, grouping or label-matched minimum counts before they
+  get paging.
 
 ## Common misconceptions
 
-- **"Alert when the error rate is above the SLO."** In the lab that paged 399 times in six days of
-  normal traffic.
+- **"Alert when the error rate is above the SLO."** On a 5-minute window that fired 388 to 422 times in six
+  days of normal traffic at 10 requests a second.
 - **"14.4x is an arbitrary number."** It is 2% of a 30-day budget in one hour.
-- **"The short window is there to detect faster."** It mainly makes the alert stop: 2 minutes
-  after the outage instead of 57.
-- **"Burn-rate alerts catch everything."** The 2x burn never paged, and a single error in a low-traffic hour
-  looked like a 90 x burn.
-- **"`for:` makes alerts more reliable."** It delayed the page by its own length.
+- **"The short window detects faster."** It can only delay detection; what it buys is an alert that stops
+  4 minutes after an outage instead of 59.
+- **"Burn-rate alerts catch everything."** The 2x leak never paged, a gap in the data made every ratio
+  empty, and one error in a quiet hour looked like a 123x burn.
+- **"Multi-window alerts never flap."** The 6 h/30 m pair was true in up to 13 separate episodes during a 7x
+  incident.
 
 ## Interview section
 
 ### Say it out loud (about 60 seconds)
 
-> Burn rate is the error ratio divided by the budget, so 1x spends a 30-day budget in exactly 30 days. I page
-> when an hour spends 2% of the budget, which is 14.4x, or six hours spend 5%, which is 6x, and I open a
-> ticket for 10% over one or three days. Each alert needs a long window for evidence and a short one, a
-> twelfth as long, to prove it is still happening. In a lab with seven days of replayed traffic, a naive
-> five-minute threshold paged hundreds of times on background noise, while the multi-window rules never
-> paged without an incident; the 20x incident paged after forty minutes with 2% of the budget spent, the
-> 7x one after five hours with 5% spent, and the 2x one only raised a ticket after a day. The short window
-> made the outage alert clear minutes after the fix instead of an hour. It misses low-traffic services,
-> where one failed request looked like a 90x burn, so those need synthetic traffic or minimum counts.
-> And I unit-test the rules with promtool.
+> Burn rate is the error ratio over the budget, so 1x spends a 30-day budget in 30 days. I page when an hour
+> spends 2% of the budget, 14.4x, or six hours spend 5%, 6x, and open a ticket for 10% over three days, 1x,
+> often also over one day at 3x. Each alert has a long window for evidence and a short one, a twelfth as
+> long, to show it is still happening. In a lab replaying seven days of traffic, a naive five-minute
+> threshold fired hundreds of times on background noise, while the burn-rate expressions were never true
+> without an incident; a 20x incident was caught after about 40 minutes with 2% spent, a 7x one after five
+> hours with 5% spent, and a 2x leak only raised a ticket after a day. The short window made the outage
+> alert stop four minutes after the fix instead of an hour, at the price of some flapping near the
+> threshold, which Alertmanager grouping absorbs. The gaps: low-traffic services, where one error looked
+> like a 123x burn, and missing data, which makes every ratio empty, so I add absent checks and test every
+> rule with promtool.
 
 ### Fundamental
 
@@ -230,13 +281,14 @@ Break-it exercises (predict first):
 
 **Strong answer.** Burn rate is the error ratio over the budgeted ratio, so 1x spends a 30-day budget in
 30 days. A window of length w at burn b spends `b x w / 30 days` of the budget. One hour at 14.4x spends
-`14.4 / 720 = 2%`: fifty hours like it would spend the whole month. Paging at 2% in an hour catches fast
-incidents while the budget is mostly intact; in a lab, a 20x incident paged after 40 minutes
-with 1.96% spent. The same logic gives 6x over 6 hours (5%), 3x over a day and 1x over three days
-(10% each).
+`14.4 / 720 = 2%`: fifty hours like it would spend the month. Paging at 2% catches fast incidents while most
+of the budget is intact; in a lab, a 20x incident crossed it after 40 to 43 minutes, as `60 x (14.4 - 0.5) /
+(20 - 0.5)` predicts, with 1.93 to 2.02% spent. The same logic gives 6x over 6 hours (5%) and 1x over three
+days (10%).
 
-**Follow-ups.** *What does 1000x mean?* A total outage at 99.9%: the budget lasts 43 minutes, about 2.3% a
-minute. *Different SLO?* The thresholds stay the same; the error ratio they correspond to changes.
+**Follow-ups.** *Different SLO?* The thresholds still mean the same budget fractions, but the highest
+possible burn is `1/(1 - SLO)`, so below 93.06% a 14.4x burn cannot happen, and at 99.999% a full outage
+spends the month in 26 seconds. *What is 1000x?* A total outage at 99.9%: about 2.3% of the budget a minute.
 
 </details>
 
@@ -246,15 +298,16 @@ minute. *Different SLO?* The thresholds stay the same; the error ratio they corr
 
 **What is being tested.** Precision versus reset time.
 
-**Strong answer.** The long window provides evidence: enough budget has been spent that the alert is
-worth a human, and noise averages out (a naive 5-minute threshold paged 399 times in six days of
-normal traffic in a lab). But a long window keeps the alert firing long after the problem is fixed,
-because the bad period stays inside it: after a 10-minute outage, the 1-hour rule alone kept firing for
-57 minutes. The short window, a twelfth of the long one, requires that the burn is still
-happening, so the alert cleared 2 minutes after the outage instead.
+**Strong answer.** The long window provides evidence: enough budget has been spent to be worth a human,
+and noise averages out (a naive 5-minute threshold fired 388 to 422 times in six days of normal traffic in
+a lab; the burn-rate expressions never did). But a long window stays true after the fix, because the bad
+period stays inside it: after a 10-minute outage the 1-hour rule alone stayed true for 59 minutes. The short
+window, a twelfth of the long one, requires that the burn is still happening, so the alert stopped 4
+minutes after the outage. The workbook cites the same effect for its single-window example.
 
-**Follow-ups.** *Why a twelfth?* Short enough to reset quickly, long enough not to flap; it is the
-workbook's choice. *Does the short window detect faster?* Only marginally; the long window gates detection.
+**Follow-ups.** *Does the short window detect faster?* No: an extra `and` condition can only delay; here it
+changed nothing. *Any downside?* Near the threshold it flaps: the 6 h/30 m pair was true in up to 13
+episodes during a 7x incident, which Alertmanager grouping or `keep_firing_for` absorbs.
 
 </details>
 
@@ -266,36 +319,38 @@ workbook's choice. *Does the short window detect faster?* Only marginally; the l
 
 **What is being tested.** Limits of ratio-based alerting.
 
-**Strong answer.** Three things. Low-traffic services: one failed request in an hour with ten requests is
-a 10% error ratio; in a lab it read as a 90 x burn and would page. Fixes are synthetic traffic,
-grouping small services into one SLO, a minimum error count in the condition, or alerting on probes.
-Slow burns below 1x, which spend the budget but not within the window, and burns between the ticket and
-page thresholds, which are tickets by design (a 2x incident in the lab only raised a ticket after a day).
-And anything the SLI does not measure: an SLI inside the service misses load balancer and client failures.
-Plus the meta-failure: if the series disappear, the expression is empty and never fires, so add `absent()`
-or a dead-man's switch.
+**Strong answer.** Low-traffic services: one failed request among a handful is a huge ratio; in a lab it read
+as a 123x burn and the page set was true for 29 minutes. The workbook's options are artificial traffic,
+combining services, changing the service so one failure matters less, or a lower SLO or longer window; a
+label-matched minimum-count guard is a common practice too (without matching labels it silently disabled
+the alert in the lab). Missing data: during a 30-minute gap the burn expression was simply empty, so it
+cannot fire; add `absent_over_time` and a dead-man's switch. Slow burns between the ticket and page
+thresholds are tickets by design (a 2x leak raised one after a day). And anything the SLI does not measure,
+such as failures before the load balancer.
 
-**Follow-ups.** *Latency SLOs?* Same pattern on the slow-requests ratio. *Batch jobs?* Freshness SLIs
-with their own alerts.
+**Follow-ups.** *Bursty errors?* A single minute of 100% errors paged for four minutes, by design, because it
+spent 2.3% of the budget. *Latency SLOs?* The same rules on the slow-request ratio, with a bucket at the
+threshold.
 
 </details>
 
-**Q4. How would you test that your alert rules actually page?**
+**Q4. How would you test that your alert rules actually work?**
 
 <details markdown="1"><summary>What is being tested, and a strong answer</summary>
 
 **What is being tested.** Alerts as code.
 
-**Strong answer.** Unit tests with `promtool test rules` in CI: input series describing normal traffic and
-each incident shape, and assertions about which alerts fire at which times. In a lab, testing each minute
-found the rule firing at minute 61 without `for:` and 63 with `for: 2m`, and a test expecting it a
-minute early failed. Add tests for noise that must not page and for missing series. Beyond unit tests:
-replay real or synthetic history through Prometheus (backfill and range queries, as the lab did) to see
-detection and reset times across many incidents, and run game days that inject errors in staging and check
-the page arrives through Alertmanager to a phone.
+**Strong answer.** Unit tests with `promtool test rules` in CI: input series for normal traffic and each
+incident shape, assertions about which alerts fire when. In a lab, testing each minute found a rule firing
+at minute 61 without `for:` and 63 with `for: 2m`, and a test expecting it at 62 failed. Add tests for noise
+that must not page and for missing series. Replay history: backfill synthetic or real data into a
+Prometheus TSDB and evaluate the expressions with range queries across many incident shapes; the lab
+checked that this gives exactly the minutes the rule engine fires on. Then a game day that injects errors
+and confirms a person is paged through Alertmanager.
 
-**Follow-ups.** *What breaks most often?* Recording rules renamed or labels changed, so alerts evaluate to
-nothing; tests catch that. *Who owns the tests?* The service team, with the SLO definition.
+**Follow-ups.** *What breaks most often?* Renamed recording rules or labels, so expressions evaluate to
+nothing, and `and` without matching labels. *Who owns the tests?* The service team, with the SLO
+definition.
 
 </details>
 
@@ -307,20 +362,18 @@ nothing; tests catch that. *Who owns the tests?* The service team, with the SLO 
 
 **What is being tested.** Standardisation, scale and humane on-call.
 
-**Strong answer.** One SLO definition format per service (journey, SLI query, objective, window, owner),
-reviewed with the owners, and a generator (Sloth, Pyrra or an internal template) that produces the
-recording rules for each window and the standard alerts: pages for 14.4x over 1h/5m and 6x over 6h/30m,
-tickets for 3x over 1d/2h and 1x over 3d/6h. In a lab those caught fast incidents in minutes to hours at
-2% to 5% budget spent, never fired on normal noise, and left slow burns to tickets. Recording rules keep
-evaluation cheap; long windows can come from downsampled data if retention requires. Low-traffic services
-get probes or minimum-count conditions, and every rule set has unit tests in CI. Alertmanager routes pages
-to the owning rotation with runbook links; tickets go to the team queue with a due date. Dashboards show
-budget remaining per service, and the error-budget policy (G1) is tied to it. Review noisy alerts monthly
-(G10).
+**Strong answer.** One SLO definition per service (journey, SLI query, objective, window, owner), reviewed
+with the owners, and a generator (Sloth, Pyrra or an internal template) that produces the recording rules
+for each window, the standard pages (14.4x over 1 h/5 m, 6x over 6 h/30 m) and tickets (1x over 3 d/6 h,
+often 3x over 1 d/2 h), `absent_over_time` companions and unit tests. In a lab those rules never fired on
+Poisson noise, caught fast incidents within minutes to hours at 2% to 5% of the budget, and left slow leaks
+to tickets. Alertmanager groups by SLO, inhibits tickets when the page fires and dependants during an
+upstream outage, and routes pages to the owning rotation with runbook links. Low-traffic services get
+artificial traffic or grouping first. Dashboards show budget remaining; the error-budget policy (G1) acts
+on it; noisy or flapping alerts are reviewed monthly (G10).
 
-**Follow-ups.** *Thousands of services?* The same generator; the cost is in rule evaluation and series
-counts (G3, G5). *Dependencies paging for each other?* Page on the user-facing SLOs, inhibit downstream
-alerts during an upstream incident.
+**Follow-ups.** *Thousands of services?* Rule evaluation cost and series counts (G3, G5). *How do you roll out
+a threshold change?* Through the generator, with the tests updated, never by hand.
 
 </details>
 
@@ -328,59 +381,65 @@ alerts during an upstream incident.
 
 | Fact | Value |
 |---|---|
-| Thresholds (workbook) | page 14.4x 1h + 5m (2%), 6x 6h + 30m (5%); ticket 3x 1d + 2h (10%), 1x 3d + 6h (10%) |
-| Formula | budget fraction spent = burn x window / 30 days |
-| Noise (measured) | naive 5m threshold: 399 firing episodes in six days of normal traffic; multi-window rules: 0 |
-| Detection (measured) | 20x: 40 min at 1.96% spent; 7x: 306 min at 4.97%; 2x: ticket after 1,392 min |
-| Reset (measured) | after a 10-minute outage: 1h window alone 57 min, with the 5m window 2 min |
-| Low traffic (measured) | one error in about 12 requests: 90 x burn |
-| promtool (measured) | fired at minute 61, with `for: 2m` at 63 |
-| Misses | low traffic, burns below 1x, what the SLI does not see, missing series |
+| Workbook Table 5-8 (99.9%) | page 14.4x 1 h + 5 m (2%), 6x 6 h + 30 m (5%); ticket 1x 3 d + 6 h (10%); common addition 3x 1 d + 2 h |
+| Formulas | budget spent = burn x window / 30 days; detection about window x (threshold - background) / (burn - background); max burn 1/(1 - SLO) |
+| Noise (measured) | naive 5 m threshold: 388 to 422 episodes in six normal days at 10 rps; burn-rate expressions: 0 |
+| Detection (measured) | 20x: 40 to 43 min at 1.93 to 2.02% spent; 7x: 294 to 321 min at 4.89 to 4.95%; 2x: ticket after about 1,445 min |
+| Reset and flapping (measured) | after a 10-minute outage: 1 h alone 59 min, with 5 m 4 min; 6 h/30 m pair 4 to 13 episodes during a 7x incident |
+| Edges (measured) | one-minute blip pages; a data gap empties the ratios (use `absent_over_time`); one error in a quiet hour: 123x |
+| promtool (measured) | fired at minute 61, with `for: 2m` at 63; rule engine and range queries agreed minute for minute |
 
 ## Self-check
 
-<details markdown="1"><summary>1. Derive the 6x threshold for the 6-hour window.</summary>
+<details markdown="1"><summary>1. Derive the 6x threshold for the 6-hour window, and its detection time for a 7x incident over 0.5x background.</summary>
 
-Spending 5% of a 30-day budget in 6 hours: burn x 6 h / 720 h = 0.05, so burn = 6.
-
-</details>
-
-<details markdown="1"><summary>2. Why did the naive 5-minute threshold page so often, and why did the multi-window rules not?</summary>
-
-Background errors at half the budget fluctuate; a 5-minute window often sees a burst above 1x. The
-multi-window rules also require a long window above 14.4x or 6x, which noise at about 0.5x never reaches.
+5% of a 30-day budget in 6 hours: burn x 6 / 720 = 0.05, so burn = 6. The 6-hour average reaches 6 after
+about 360 x (6 - 0.5) / (7 - 0.5) = 305 minutes; the lab measured 294 to 321.
 
 </details>
 
-<details markdown="1"><summary>3. What did the 5-minute window change after the 10-minute outage?</summary>
+<details markdown="1"><summary>2. Why did the naive 5-minute threshold fire so often, and the burn-rate expressions not at all?</summary>
 
-The 1-hour burn stayed above 14.4x while the outage was inside the hour (57 minutes after it
-ended). Requiring the 5-minute window too made the alert clear 2 minutes after the outage.
-
-</details>
-
-<details markdown="1"><summary>4. Why did the 2x burn never page, and is that right?</summary>
-
-2x is below both page thresholds; it spends the budget in 15 days, slow enough for a ticket. The ticket set
-caught it after about a day at 6.47% spent. Paging on it would wake people for something that can
-wait until morning.
+Background errors at half the budget fluctuate; a 5-minute window of about 3,000 requests often holds a
+burst above 1x. The burn-rate expressions also require a long window above 14.4x, 6x or 1x, which Poisson
+noise at 0.5x never reaches at this traffic.
 
 </details>
 
-<details markdown="1"><summary>5. How do you stop a low-traffic service from paging on one failed request?</summary>
+<details markdown="1"><summary>3. What did the 5-minute window change after the 10-minute outage, and what did it cost during the 7x incident?</summary>
 
-Add a minimum error count to the condition, generate synthetic traffic, group it with other small services
-under one SLO, or alert on probes instead of the ratio.
+The 1-hour burn stayed above 14.4x while the outage was inside the hour (59 minutes); requiring the 5-minute
+window made the alert stop 4 minutes after the outage. Near a threshold the short window crosses back and
+forth: the 6 h/30 m pair was true in 4 to 13 separate episodes.
+
+</details>
+
+<details markdown="1"><summary>4. Why did a 30-minute gap in the data not trigger any burn alert?</summary>
+
+With no samples, the rates and ratios are empty, and an empty expression never fires. `absent_over_time`
+fired instead, from about 4 minutes into the gap (after the 5-minute window emptied).
+
+</details>
+
+<details markdown="1"><summary>5. Why did the minimum-count guard without matching labels disable the alert?</summary>
+
+`and` keeps left-hand series only where the right-hand side has a series with the same labels. The left
+side had `scenario` and `seed`; `sum(...)` without `by` has none, so nothing matched and the result was
+empty. Use `on (scenario, seed)` or the same `by` on both sides.
 
 </details>
 
 ## Sources
 
-- Google, *The Site Reliability Workbook* (2018), chapter "Alerting on SLOs" (burn rates, the
-  multi-window, multi-burn-rate table, low-traffic services). <https://sre.google/workbook/alerting-on-slos/>
-- Prometheus documentation: recording rules; alerting rules (`for`); unit testing rules with promtool;
-  backfilling. <https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/>,
+- Google, *The Site Reliability Workbook* (2018), chapter "Alerting on SLOs" (Table 5-8, the 1/12 short
+  window, the example rule, low-traffic services, extreme availability goals).
+  <https://sre.google/workbook/alerting-on-slos/>
+- Prometheus documentation: recording rules; alerting rules (`for`, `keep_firing_for`); unit testing rules;
+  backfilling; `absent_over_time`. <https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/>,
   <https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/>,
   <https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/>,
-  <https://prometheus.io/docs/prometheus/latest/storage/#backfilling-from-openmetrics-format>
+  <https://prometheus.io/docs/prometheus/latest/storage/#backfilling-from-openmetrics-format>,
+  <https://prometheus.io/docs/prometheus/latest/querying/functions/#aggregation_over_time>
+- Alertmanager: grouping, inhibition, configuration. <https://prometheus.io/docs/alerting/latest/alertmanager/>,
+  <https://prometheus.io/docs/alerting/latest/configuration/>
 - Sloth. <https://sloth.dev/>; Pyrra. <https://github.com/pyrra-dev/pyrra>
