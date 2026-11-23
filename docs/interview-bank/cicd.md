@@ -143,24 +143,29 @@ contract (build once, sign, promote by digest) rather than the engine.
 **What is being tested.** Whether you see a runner as shared state between jobs.
 
 **Strong spoken answer.** Hosted runners are a new VM per job, so isolation between jobs is GitHub's
-problem. A persistent self-hosted runner carries state from one job to the next: in a lab, a job left a
-file, a `node` wrapper earlier on `PATH` that logged its arguments, and a background process that read the
-next job's `DEPLOY_TOKEN` from `/proc`; a new container per job saw none of it. GitHub's hardening guide
-says self-hosted runners should almost never serve public repositories, because anyone can open a pull
-request. When I need self-hosted (private network, special hardware, cost), I make them ephemeral:
-`--ephemeral` or just-in-time configuration, usually through Actions Runner Controller on Kubernetes, with
-runner groups so production-deploy runners only run named workflows from protected refs. No Docker socket
-in jobs (a job with it read another container's environment), egress control, and a clean machine per job
-even when hardware is reused.
+problem. A persistent self-hosted runner carries state from one job to the next: in a lab (containers as
+runners, as root, no process cleanup), a job left a file, a `node` wrapper earlier on `PATH` that logged its
+arguments, and a background process that read the next job's `DEPLOY_TOKEN` from `/proc`. Deleting the
+workspace between jobs did not stop it taking the following job's token; running the jobs as different
+users blocked the environment read and the `PATH` plant, but the token still leaked through the command
+line. GitHub's runner kills leftover processes that carry the job's `RUNNER_TRACKING_ID`, but a process
+started without it is not matched. GitHub's hardening guide says self-hosted runners should almost never
+serve public repositories. When I need self-hosted (private network, special hardware, cost), I make them
+ephemeral: `--ephemeral` or just-in-time configuration, usually through Actions Runner Controller on
+Kubernetes, with runner groups so production-deploy runners only run named workflows from protected refs.
+No Docker socket in jobs (a job with it read another container's environment), no instance metadata,
+egress control, and a clean machine per job even when hardware is reused.
 
 **Follow-up chain.**
 
 1. *What does ephemeral cost?* Cold starts and cold caches; offset with registry caches, a dependency
    proxy and a warm pool (`minRunners`).
 2. *How does ARC scale?* A listener pod long-polls GitHub for jobs, patches an `EphemeralRunnerSet`, and a
-   controller creates one runner pod per job with a JIT configuration, between `minRunners` and `maxRunners`.
+   controller creates one runner pod per job with a JIT configuration; the target is `minRunners` plus the
+   jobs, capped by `maxRunners`.
 3. *dind or kubernetes mode?* `dind` runs a privileged Docker daemon per runner pod; `kubernetes` mode starts
-   job containers as separate pods through runner container hooks, with no privileged daemon.
+   job containers as separate pods through runner container hooks, with no privileged daemon. Either way the
+   pods share the node's kernel, so untrusted pools get their own nodes or a sandboxed runtime.
 
 **Weak answer and red flags.** "Self-hosted is safer because it is inside our network." "We clean the
 workspace between jobs."
@@ -175,7 +180,7 @@ workspace between jobs."
 
 <details markdown="1"><summary>Answer</summary>
 
-**What is being tested.** Cache correctness, and caches as an attack surface.
+**What is being tested.** Cache correctness, and caches as a trust boundary.
 
 **Strong spoken answer.** Most likely a cache whose key misses an input. A dependency cache keyed on the
 manifest (`package.json`) instead of the lock file hits exactly after the lock file changes; in a lab it
@@ -183,20 +188,22 @@ kept serving `lib 1.0` after the lock moved to 2.0, `cache-hit` was `true`, and 
 because an exact hit is never re-saved and entries are immutable, so it never heals. The fix is a key on
 the lock file plus OS, architecture and toolchain, `restore-keys` for partial restores, and an install step
 that always runs on a partial hit. The Docker version: BuildKit matches a `RUN` on its command text, so a
-cached `RUN wget .../version` kept 1.0 after the server returned 1.1, until `--no-cache-filter`; pin
-network inputs. If the dependency is malicious rather than old, think poisoning: code running on the
-default branch can write entries other workflows restore (Adnan Khan's 2024 research), and the
-Ultralytics release compromise in December 2024 is believed to have used a poisoned pip cache.
+cached `RUN wget .../version` kept 1.0 after the server returned 1.1, until `--no-cache-filter`; `ADD` of
+the URL did see the change. Pin network inputs. If the dependency is malicious rather than old, think
+poisoning: code that can write the default branch's cache can plant entries other workflows restore (Adnan
+Khan's 2024 research), and in the Ultralytics compromise of December 2024 a poisoned pip cache very
+probably carried a `pull_request_target` payload into the release build.
 
 **Follow-up chain.**
 
 1. *How do you prove it?* Compare the restored key and installed versions in the logs with the lock file;
    list cache entries and who created them.
-2. *Who can write the default branch's cache on GitHub?* Only trusted triggers such as `push`,
-   `workflow_dispatch` and `schedule`; `pull_request_target`, `issue_comment` and `workflow_run` get
-   read-only access.
+2. *Who can write the default branch's cache on GitHub?* Per the current documentation, only trusted
+   triggers such as `push`, `workflow_dispatch` and `schedule`; `pull_request_target`, `issue_comment` and
+   `workflow_run` get read-only access. The 2024 attacks relied on `pull_request_target` being able to write.
 3. *What about release builds?* No caches, or caches only from trusted writers; reproducible builds to
-   cross-check.
+   cross-check; and short-lived publishing credentials (Ultralytics' later releases were pushed with a
+   long-lived API token).
 
 **Weak answer and red flags.** "Clear the cache and move on." "A cache hit means it is the right version."
 
@@ -216,18 +223,20 @@ Ultralytics release compromise in December 2024 is believed to have used a poiso
 capacity, not tuning), the critical path through `needs`, and per-step timings. Then I remove work:
 affected-only builds and path filters in a monorepo, and moving non-gating checks off the critical path.
 Then I speed up what remains: dependency caches keyed on lock files; Dockerfiles that copy the manifest
-and lock file before the source (in a lab a source change went from 5.1 s to 1.0 s because the install
-step stayed cached); for ephemeral builders a registry cache with `mode=max` (an emptied builder rebuilt in
-about 2 s instead of 7.6 s, because the intermediate stage's layer was imported; `mode=min`, the default,
-dropped it); BuildKit cache mounts; test sharding by recorded timings; larger runners close to the
-registry; quarantining flaky tests; `concurrency` to cancel superseded runs. After each change I measure
-again and check correctness, because a fast wrong cache is worse than a slow build.
+and lock file before the source (in a lab a source change went from 5.2 s to about 1 s because the install
+step stayed cached) and keep per-build arguments below the expensive steps (an `ARG` above a step reran it
+although it never used it); for ephemeral builders a registry cache with `mode=max` (an emptied builder
+rebuilt in about 2 s instead of 7.7 s, because the intermediate stage's layer was imported; `mode=min`, the
+default, dropped it); language-level remote caches; test sharding by recorded timings; larger runners close
+to the registry; quarantining flaky tests; `concurrency` to cancel superseded runs. After each change I
+measure again, including cache restore time, and check correctness, because a fast wrong cache is worse
+than a slow build.
 
 **Follow-up chain.**
 
 1. *The cache hit rate is high but builds are still slow?* Check what is cached: often the final image
-   layers only (`mode=min`), or a key so specific it never matches across branches; fall back to the main
-   branch's cache.
+   layers only (`mode=min`), cache mounts that are never exported, or a key so specific it never matches
+   across branches; fall back to the main branch's cache.
 2. *How do you keep it fast?* Dashboards of queue time, critical path and hit rate per workflow, with
    budgets.
 
@@ -249,16 +258,18 @@ again and check correctness, because a fast wrong cache is worse than a slow bui
 delete only removes references. In a lab with `registry:3`, deleting v1's digest removed both `v1` and
 `prod` (the same manifest) and freed nothing; disk dropped only after `garbage-collect`, which the
 distribution project says must run with the registry read-only or stopped. An overwritten tag left the old
-manifest pullable by digest until `--delete-untagged`. So the policy: an inventory of every digest that is
-deployed or referenced (from the clusters and the GitOps repositories), never delete those; keep the last N
-per release line and everything signed for a release; expire branch and PR images after days; keep build
-caches in their own repository with their own retention; run retention in dry-run, then delete, then
-collect garbage in a maintenance window, or use the hosted registry's lifecycle rules, which do the same.
+manifest pullable by digest until `--delete-untagged`, which kept a tagged multi-platform index and its
+children. So the policy: an inventory of every digest that is deployed or referenced (from the clusters
+and the GitOps repositories), never delete those or their signatures and SBOMs; keep the last N per release
+line and everything signed for a release; expire branch and PR images after days; keep build caches in
+their own repository with their own retention; run retention in dry-run, then delete, then collect garbage
+in a maintenance window, or use the hosted registry's lifecycle rules, which do the same.
 
 **Follow-up chain.**
 
 1. *Why not delete by tag?* In the lab `registry:3` removed just the tag, leaving the manifest; others may
-   not support it at all. Deleting by digest removes every tag on it.
+   not support it at all, and with deletes disabled the registry answered 405. Deleting by digest removes
+   every tag on it.
 2. *What about artefacts in CI?* Set `retention-days` per upload (GitHub's default is 90 days; private
    repositories may allow up to 400).
 

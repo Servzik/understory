@@ -9,8 +9,8 @@ Actions workflow (`ci/release.yaml`) is **untested**; see `LABS.md`.
 **Time:** 1.5 hours static, 1.5 hours cluster. **Teaches:** Part F, chapter F8.
 **Also:** E6 (`run-e6.sh`, 6 checks, 6/6 on its seventh and eighth runs on 2026-11-23; act 0.2.97, Tekton
 Pipelines v1.18.0 on kind with `kindest/node:v1.37.0`, `registry:3`; about 4 minutes). See the E6 part below.
-**Also:** E7 (`run-e7.sh`, 5 checks, 5/5 on its second and third runs on 2026-11-23; act 0.2.97 with
-`actions/cache` v6.1.0, BuildKit v0.35.1 in a `docker-container` builder, `registry:3`; about 4 minutes). See
+**Also:** E7 (`run-e7.sh`, 5 checks, 5/5 on its fifth and sixth runs on 2026-11-23; act 0.2.97 with
+`actions/cache` v6.1.0, BuildKit v0.35.1 in a `docker-container` builder, `registry:3`; about 5 minutes). See
 the E7 part below.
 
 ## Goal
@@ -334,7 +334,7 @@ What the earlier runs taught:
   matched act's echo of the command rather than the job's output; act's lack of `fail-fast` is now stated.
   Run 6 passed with these.
 
-## Part E7: runners, caches and registry retention (`run-e7.sh`, runs 2 and 3)
+## Part E7: runners, caches and registry retention (`run-e7.sh`, runs 5 and 6)
 
 ```bash
 go install github.com/nektos/act@v0.2.97   # once
@@ -342,27 +342,46 @@ bash labs/06-supply-chain/run-e7.sh         # KEEP=1 keeps the registry and the 
 ```
 
 Containers stand in for runners: a persistent runner is one long-lived `node:22-bookworm-slim` container
-that runs every job with `docker exec`; ephemeral runners are a new container per job. act runs
+that runs every job with `docker exec` (as root, with no orphan-process cleanup; GitHub's runner kills
+processes carrying the job's `RUNNER_TRACKING_ID`); ephemeral runners are a new container per job. act runs
 `actions/cache` (pinned by SHA to v6.1.0, with `actions/checkout` v7.0.1) against its own cache server,
 which imitates GitHub's. BuildKit runs in a dedicated builder `e7-builder` (`docker-container` driver, host
-network) so its cache can be emptied without touching Docker Desktop's. The script creates the builder, a
-registry `e7-registry` on port 5003 with the volume `e7-regdata`, and a small web server `e7-web` on port
-5004; it refuses to start if any exist and removes them all at the end.
+network) so its cache can be emptied without touching Docker Desktop's. The script creates the builder,
+registries `e7-registry` (port 5003, volume `e7-regdata`) and `e7-registry-nodel` (port 5005, deletes
+disabled), runner containers `e7-runner` and `e7-runner2`, `e7-joba`, and a web server `e7-web` (port
+5004); it refuses to start if any exist and removes them all at the end.
 
-| Section | Measured |
+| Section | Measured (runs 5 and 6) |
 |---|---|
-| 1. Runners | persistent: job B read job A's file, resolved `node` to job A's wrapper `/usr/local/sbin/node` (which logged the token argument), and job A's background loop wrote job B's `DEPLOY_TOKEN` from `/proc` to its loot file; ephemeral: none of these; start-up median of 5: new container 516 to 592 ms, exec 301 to 358 ms; a `docker:29-cli` job with the Docker socket read another container's `DEPLOY_TOKEN` and listed every container |
-| 2. `actions/cache` (act) | key on `package.json`: run 2 hit exactly (`cache-hit=true`) and used `lib 1.0` after the lock file moved to 2.0, and the post step did not save; key on the lock file with `restore-keys`: run 2 restored the old entry (`cache-hit=false`), installed 2.0, saved a new key; run 3 hit it exactly; a miss left `cache-hit` empty in act |
-| 3. Layer cache | after a source change: `COPY .` before the install step 5.07 to 5.09 s (install ran 4.1 s), dependency file first 1.04 to 1.05 s (install cached); a cached `RUN wget` returned 1.0 after the server changed to 1.1; `--no-cache-filter fetch` returned 1.1 |
-| 4. Registry cache | cold with export 7.9 to 8.2 s (min) and 8.1 to 8.2 s (max); builder emptied and source changed: `mode=min` 8.1 to 8.2 s with the install step run, `mode=max` 2.0 to 2.1 s with its layer imported; no import 7.6 s; cache sizes 2 blobs (min) and 6 blobs (max), both about 2,212 kB |
-| 5. Registry GC | `PUT` of v1's manifest as `prod` 201; `DELETE` of a tag 202 (only the tag removed; the manifest still pullable by digest); `DELETE` of v1's digest 202 removed `v1` and `prod`; blobs unchanged until `garbage-collect` (3 blobs, 12,120 to 12,124 kB to 7,212 to 7,216 kB); an overwritten tag kept the old manifest through a default collection and lost it to `--delete-untagged` (17,048 to 17,056 kB to 7,232 to 7,240 kB); the tagged BuildKit cache still imported afterwards |
+| 1. Runners | persistent: job B read job A's file, resolved `node` to job A's wrapper `/usr/local/sbin/node` (which logged the token argument), and job A's loop took job B's token from both `/proc/PID/environ` and `/proc/PID/cmdline`; after `rm -rf /tmp/work`, job C's token was taken the same way; job A as uid 1000 and job B as uid 1001: the file and the loop remained, the wrapper could not be written, the environment was unreadable, the command line still gave the token; ephemeral: none of these; container overhead (median of 5): new container 526 to 564 ms, exec 281 to 352 ms; a `docker:29-cli` job with the Docker socket read another container's `DEPLOY_TOKEN` and listed the host's 6 running containers |
+| 2. `actions/cache` (act) | key on `package.json`: run 2 hit exactly (`cache-hit=true`) and used `lib 1.0` after the lock file moved to 2.0, and the post step did not save; key on the lock file with `restore-keys`: run 2 restored the old entry (`cache-hit=false`), installed 2.0, saved a new key; run 3 hit it exactly; a miss left `cache-hit` empty, as the action's README documents |
+| 3. Layer cache | after a source change: `COPY .` before the install step 5.16 to 5.22 s (install ran 4.1 s), dependency file first 0.99 to 1.14 s (install cached); the server changed from 1.0 to 1.1: cached `RUN wget` 1.0, `ADD` of the URL 1.1, `--no-cache-filter fetch` 1.1; `ARG BUILD_ID` 1 to 2 above an unrelated `RUN`: ran (2.1 s), below it: cached; a secret mount's value from 4 to 10 bytes: cached, the image still recorded 4 |
+| 4. Registry cache | (the install step writes a nonce) cold with export 8.1 to 8.6 s (min), 8.1 to 8.2 s (max); builder emptied, source unchanged: min 2.2 to 2.4 s and max 2.0 to 2.1 s, both with the cold build's nonce; builder emptied, source changed: min 7.7 to 7.8 s, install ran, new nonce; max 2.0 to 2.1 s, install layer imported, the cold nonce; no import 7.6 to 7.7 s; cache sizes 1 blob of 0.1 kB (min) and 6 blobs of 2,212 kB (max); a cache mount: empty, then `run-1` in the same builder, then empty after prune and a `mode=max` import |
+| 5. Registry GC | `PUT` of v1's manifest as `prod` 201; `DELETE` of a tag 202 (only the tag removed; the manifest still pullable by digest); `DELETE` of v1's digest 202 removed `v1` and `prod`; blobs unchanged until `garbage-collect` (3 blobs, 12,172 to 7,264 kB); an overwritten tag kept the old manifest through a default collection and lost it to `--delete-untagged` (19,100 to 19,104 kB to 9,284 to 9,288 kB), while a two-platform index and its 4 children stayed; the tagged BuildKit cache still imported (same nonce); with deletes disabled: 405 `UNSUPPORTED` |
 
-What the earlier run taught:
+What the earlier runs taught:
 
-- **Run 1:** two script bugs. The count of job A's background processes matched the `grep` that counted
-  them (now `[w]hile true`), and the Dockerfile path for `-f` was a POSIX path that Docker for Windows could
-  not resolve (now converted with `cygpath`). A layer imported from a registry cache prints `extracting`
-  and `DONE`, not `CACHED`, so the step parser now reports `imported` separately from `ran`.
+- **Run 1:** two script bugs and a parser fix. The count of job A's background processes matched the `grep`
+  that counted them (now `[w]hile true`); the Dockerfile path for `-f` was a POSIX path that Docker for
+  Windows could not resolve (now converted with `cygpath`); a layer imported from a registry cache printed
+  `extracting` and `DONE`, not `CACHED`, so the parser reported it as run.
+- **Runs 2 and 3 passed; then a review.** Its findings, now in the script: "imported" was inferred from any
+  blob line under a step, which a step that really ran on lazily pulled parents could also show (the install
+  step now writes a nonce, compared with the cold build's, and "imported" needs a step under 1 s); a broken
+  `mode=min` import would have looked the same as `min` not caching the stage (a control with an unchanged
+  source added); the runner test ran as one user with nothing between jobs (a wiped workspace, separate uids
+  and a command-line read added); "listed every container" was `docker ps` without `-a` (now "running");
+  build exit codes were ignored and a failed export could leave an old file in place (now checked, outputs
+  removed first); the cleanup removed every `act-` container on the host (now only this lab's). Also added:
+  build arguments, secrets, `ADD` of a URL, cache mounts, a multi-platform index, a registry with deletes
+  disabled.
+- **Run 4:** exporting a whole busybox filesystem with `-o type=local` to a Windows folder failed on its
+  symlinks (`symlinkat lib lib64: A required privilege is not held by the client`), so the exported stages
+  are now `FROM scratch` with only the needed file; and a third build of an `ADD` of the URL failed with
+  `invalid not-modified ETag` (busybox's web server answered the conditional request with 304 and no ETag),
+  so `ADD` now has its own Dockerfile built only before and after the change.
+- **Separate check:** the two-platform index's 4 children were 2 platform manifests and 2 provenance
+  attestation manifests (a one-off push with the same builder setup, not part of the script).
 - **Also found:** the E6 script and `cluster/teardown.sh` removed their registry containers without `-v`,
   leaving one anonymous volume per run; both now use `docker rm -fv`, and the E6 and E7 scripts remove act's
-  per-job volumes for their own workflows.
+  per-job volumes and containers for their own workflows only.

@@ -124,20 +124,22 @@ kubectl get taskruns    kubectl logs POD -c step-NAME    jobs.X.concurrency: { g
 ## E7 Runners, caching and artefacts
 
 **The 60-second version.** A runner, a cache and a registry all carry state between runs. Reused runners
-let one job attack the next; use hosted or ephemeral (JIT, ARC) runners, never self-hosted for public
-repositories, and no Docker socket in jobs. A cache is correct only if its key covers every input, and
-entries are immutable. BuildKit keys `RUN` on its text. Use `mode=max` registry caches for ephemeral
-builders. Registry deletes remove references; garbage collection frees space, read-only.
+let one job attack the next, even with a wiped workspace or separate users; use hosted or ephemeral (JIT,
+ARC) runners, never self-hosted for public repositories, and no Docker socket in jobs. A cache is correct
+only if its key covers every input, entries are immutable, and a cache is a trust boundary. BuildKit keys
+`RUN` on its text and the build arguments in scope. Use `mode=max` registry caches for ephemeral builders;
+cache mounts are not exported. Registry deletes remove references; garbage collection frees space,
+read-only.
 
 | | |
 |---|---|
-| Runners (measured) | reused runner: job A's file, planted `node`, and a process reading job B's token from `/proc`; a new container per job: none; Docker socket: read another container's token |
-| Runners (documentation) | hosted: a new VM per job; self-hosted almost never for public repositories; `--ephemeral`, JIT (`--jitconfig`); ARC: listener, `EphemeralRunnerSet`, a pod per job, `minRunners`/`maxRunners`, `dind` or `kubernetes` mode |
+| Runners (measured) | reused runner: job A's file, planted `node`, and a process reading job B's token from `/proc`; a wiped workspace did not help; separate uids: the token still leaked through the command line; a new container per job: none; Docker socket: read another container's token |
+| Runners (documentation, source) | hosted: a new VM per job; self-hosted almost never for public repositories; `--ephemeral`, JIT (`--jitconfig`); the runner kills leftovers by `RUNNER_TRACKING_ID`; ARC: listener, `EphemeralRunnerSet`, a pod per job, `minRunners`/`maxRunners`, `dind` or `kubernetes` mode |
 | `actions/cache` (measured, act) | key on `package.json`: exact hit served `lib 1.0` after the lock moved to 2.0, never re-saved; key on the lock file + `restore-keys`: partial restore, install, new key |
-| `actions/cache` (documentation) | exact then prefix, newest wins; immutable; own branch + default (+ PR base); 7 days unused; 10 GB default (more, paid, since Nov 2025); trusted triggers only write the default branch's cache |
-| BuildKit (measured) | `COPY .` first: 5.1 s rebuild, deps first: 1.0 s; cached `RUN wget` kept 1.0 after the server said 1.1; `--no-cache-filter` fixed it; after emptying the builder `mode=max` 2.0 to 2.1 s, `mode=min` 8.1 to 8.2 s |
-| Artefacts (documentation) | GitHub 90 days default, 1 to 90 public, 1 to 400 private; v4+ immutable, unique names, `overwrite`; GitLab 30 days default |
-| Registry (measured) | digest delete removed `v1` and `prod`, freed nothing; `garbage-collect` freed it; overwritten tag's manifest kept until `--delete-untagged`; a tag `DELETE` removed only the tag |
+| `actions/cache` (documentation) | exact then prefix, newest wins; immutable; own branch + default (+ PR base); 7 days unused; 10 GB default (more, paid, since Nov 2025); only trusted triggers write the default branch's cache today |
+| BuildKit (measured) | `COPY .` first: 5.2 s rebuild, deps first: 1.0 to 1.1 s; cached `RUN wget` kept 1.0, `ADD URL` saw 1.1; `ARG` above a `RUN` reran it; a new secret value did not; after emptying the builder and changing the source `mode=max` 2.0 to 2.1 s, `mode=min` 7.7 to 7.8 s; cache mounts not exported |
+| Artefacts (documentation) | GitHub 90 days default, 1 to 90 public, 1 to 400 private; v4+ immutable, unique names, `overwrite`; hidden files excluded by default |
+| Registry (measured) | digest delete removed `v1` and `prod`, freed nothing; `garbage-collect` freed it; overwritten tag's manifest kept until `--delete-untagged`; index children kept; a tag `DELETE` removed only the tag; deletes disabled: 405 |
 
 ```text
 key: deps-${{ runner.os }}-${{ hashFiles('**/package-lock.json') }}   restore-keys: deps-${{ runner.os }}-
