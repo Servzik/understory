@@ -19,15 +19,18 @@ with every other lock, including a plain `SELECT`'s ACCESS SHARE. If any transac
 (a long report, a session idle in a transaction), the `ALTER` waits, and queries that arrive after it
 queue behind it even though they do not conflict with the original transaction. In a lab, an `ALTER` that
 is instant once it has its lock waited about 11 seconds behind a 12-second transaction, and three
-sessions doing primary-key reads all queued on `Lock/relation` behind it. With `lock_timeout = '2s'` the
-`ALTER` failed after two seconds and the reads recovered. So: `lock_timeout` plus retry on every
-migration, end long transactions (`idle_in_transaction_session_timeout`), and watch `pg_stat_activity`
-during migrations.
+sessions doing primary-key reads all queued on `Lock/relation`; `pg_blocking_pids` showed them blocked by
+the `ALTER`, not by the transaction. With `lock_timeout = '2s'` the reads still queued, but only until the
+`ALTER` gave up after two seconds; later reads were fast although the transaction was still open. So:
+`lock_timeout` plus retry on every migration (each retry stalls traffic for up to the timeout), end long
+transactions (`statement_timeout` or `transaction_timeout` for active ones,
+`idle_in_transaction_session_timeout` for idle ones), and watch `pg_stat_activity` during migrations.
 
 **Follow-up chain.**
 
-1. *Which changes take weaker locks?* `VALIDATE CONSTRAINT` (SHARE UPDATE EXCLUSIVE), `CREATE INDEX
-   CONCURRENTLY`, `ADD FOREIGN KEY` (SHARE ROW EXCLUSIVE), per the ALTER TABLE reference.
+1. *Which changes take weaker locks?* `VALIDATE CONSTRAINT` (SHARE UPDATE EXCLUSIVE, measured),
+   `CREATE INDEX CONCURRENTLY`, and `ADD FOREIGN KEY` (SHARE ROW EXCLUSIVE, measured on both tables, so
+   writes to the referenced table wait too).
 2. *And which rewrite the table?* A volatile default or a non-binary-coercible type change did in the
    lab; a constant default did not.
 

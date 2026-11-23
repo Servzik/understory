@@ -130,7 +130,7 @@ fixed definitions, show trends, pair them with SLOs, and never rank people with 
 
 ### RE-05 How do you rename a column without downtime?
 
-`DevOps, Backend, Platform · senior · migrations`
+`DevOps, Backend, Platform · fundamental · migrations`
 
 <details markdown="1"><summary>Answer</summary>
 
@@ -138,17 +138,19 @@ fixed definitions, show trends, pair them with SLOs, and never rank people with 
 
 **Strong spoken answer.** A direct `RENAME COLUMN` is instant and breaks every running instance of the old
 code at once; in a lab the running v1 failed every statement touching the column. Instead: expand (add
-the new column, keep both in sync with a trigger or dual writes, backfill in batches), migrate (deploy code
-that reads the new column and writes both, then code that uses only the new one), contract (drop the sync
-and the old column once no running or rollback-able version needs it). In the lab, v1 and v2 ran together
-on the expanded schema with zero errors and read each other's rows; after contract, v1 failed every
-statement, which is why contract comes a release or more later.
+the new column, keep both in sync for inserts and updates with a trigger or dual writes, backfill in
+key-range batches, every DDL statement with `lock_timeout`), migrate (deploy code that reads the new
+column and writes both, then code that uses only the new one), contract (drop the sync and the old column
+once no running or rollback-able version needs it). In the lab, v1 kept running through the expand step
+without an error, then v1 and v2 ran together with zero errors and saw each other's inserts and updates;
+after contract, v1 failed every statement, which is why contract comes a release or more later.
 
 **Follow-up chain.**
 
-1. *Why batches?* One huge UPDATE is one long transaction: locks, table bloat, replication lag.
-2. *Trigger or dual write?* Triggers need no app change but hide logic; dual writes are explicit and
-   testable but both versions must handle them.
+1. *Why batches?* One huge UPDATE is one long transaction: locks, table bloat, replication lag. Even
+   batched, the lab's 2 M-row backfill wrote about 900 MB of WAL and left about 2 M dead tuples.
+2. *Trigger or dual write?* Triggers need no app change but hide logic and must cover updates; dual
+   writes are explicit and testable but both versions must handle them.
 
 **Weak answer and red flags.** "Rename it in a maintenance window." "Deploy the code and the rename together."
 
@@ -170,7 +172,8 @@ must be an expand step that the currently running version tolerates, because it 
 rollout and after a rollback; contract migrations are a later step, gated on the oldest deployable
 version. Never from every replica at start-up. Every migration session sets `lock_timeout` and retries: in
 a lab, an instant `ADD COLUMN` that waited behind a 12-second transaction made all later reads queue
-behind it, and `lock_timeout = '2s'` made it give up instead. Indexes are built `CONCURRENTLY` in a
+behind it; `lock_timeout = '2s'` capped that stall at about two seconds, and each retry would stall
+traffic again for up to that long. Indexes are built `CONCURRENTLY` in a
 non-transactional migration, constraints added `NOT VALID` and validated later, and migrations are linted
 in CI and tested on production-sized data.
 

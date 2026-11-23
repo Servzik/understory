@@ -5,8 +5,8 @@ v0.33.0 with `kindest/node:v1.37.0`, Argo CD v3.6.2, Flux v2.10.1, Gitea 28.4.0,
 Runs 1 to 8 were of earlier versions; what they taught is listed below.
 **Also:** E10 (`run-e10.sh`, 4 checks, 4/4 on its eighth and ninth runs on 2026-11-24; plain Git and a kind
 cluster; about 8 minutes). See the E10 part below.
-**Also:** E11 (`run-e11.sh`, 5 checks, 5/5 on its second and third runs on 2026-11-24; PostgreSQL 18.7 in Docker; about
-3 minutes). See the E11 part below.
+**Also:** E11 (`run-e11.sh`, 5 checks, 5/5 on its fifth and sixth runs on 2026-11-24; PostgreSQL 18.7 in Docker; about
+4 minutes). See the E11 part below.
 **Time:** about 20 minutes to run (most of it waiting for Argo CD's polling and for a failing sync's
 retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8, E10 and E11.
 
@@ -133,23 +133,35 @@ What the earlier runs taught:
 - **Run 7, then a fix:** the defaults Deployment still carried the script's `strategy` line, so its
   `maxSurge`/`maxUnavailable` were not defaults; the line is now removed for that Deployment.
 
-## Part E11: schema migrations on PostgreSQL (`run-e11.sh`, runs 2 and 3)
+## Part E11: schema migrations on PostgreSQL (`run-e11.sh`, runs 5 and 6)
 
 ```bash
-bash labs/13-gitops-argocd/run-e11.sh       # about 3 minutes; KEEP=1 keeps the e11-pg container
+bash labs/13-gitops-argocd/run-e11.sh       # about 4 minutes; KEEP=1 keeps the e11-pg container
 ```
 
 One `postgres:18.7` container `e11-pg` (database and user `lab`) with an `orders` table of 2,000,000 rows.
-Concurrent sessions are separate `psql` processes; timings are psql's `\timing`.
+Concurrent sessions are separate `psql` processes; timings are psql's `\timing`. Section 4 starts from a
+clean table (earlier columns, constraints and indexes dropped, `VACUUM FULL`).
 
-| Section | Measured (runs 2 and 3) |
+| Section | Measured (runs 5 and 6) |
 |---|---|
-| 1. Lock queueing | a 12 s read transaction, then `ALTER TABLE ... ADD COLUMN`, then three readers: without a guard the `ALTER` waited 10,912 to 10,928 ms and the snapshot showed it and all three reads on `Lock/relation`, slowest read 9,708 to 9,727 ms; with `lock_timeout = '2s'`: `ERROR: canceling statement due to lock timeout` after 2 s, slowest read 883 to 937 ms |
-| 2. ALTER forms | constant default 1.2 to 1.5 ms, same file; `clock_timestamp()` default 999 to 1,008 ms and `TYPE bigint` 1,189 to 1,205 ms, rewritten; `CHECK` 117 to 119 ms; `NOT VALID` 1.8 to 1.9 ms; `VALIDATE` 63 to 64 ms; `SET NOT NULL` 53 to 58 ms without and 2.1 to 2.2 ms with a validated CHECK; locks requested `AccessExclusiveLock`, `AccessExclusiveLock`, `ShareUpdateExclusiveLock` |
-| 3. Indexes | plain 1,074 to 1,075 ms, slowest concurrent insert 1,004 to 1,007 ms; concurrent 1,350 to 1,367 ms, slowest insert 3 to 5 ms; `cannot run inside a transaction block`; failed unique build left `valid=false` |
-| 4. Rename | direct rename: v1 36 to 40 errors of 80; expand with trigger and 41 batches of 50,000 (60 s), v1 and v2 together 0 errors each, 40 and 40 rows readable through the other column; after contract v1 80 errors of 80 |
+| 1. Lock queueing | a 12 s transaction, then `ALTER TABLE ... ADD COLUMN`, then three readers: without a guard the `ALTER` waited 10,907 to 10,979 ms; the snapshot showed the `ALTER` blocked by the transaction and all three reads blocked by the `ALTER` (`pg_blocking_pids`); slowest read 9,787 to 9,849 ms. With `lock_timeout = '2s'`: the same queue, then `ERROR: canceling statement due to lock timeout`; slowest read 855 to 977 ms; later reads at most 0.4 to 0.9 ms with the transaction still open |
+| 2. ALTER forms | constant default 1.9 ms, `NOT NULL DEFAULT 0` 1.9 to 2.0 ms, `DEFAULT now()` 1.8 to 2.0 ms, all same file; `clock_timestamp()` default 1,080 to 1,081 ms and `TYPE bigint` 1,288 to 1,322 ms, table and primary-key index rewritten; `CHECK` 109 to 110 ms; `NOT VALID` 0.9 to 1.9 ms; `VALIDATE` 65 to 66 ms; `SET NOT NULL` 70 to 72 ms without and 1.8 to 1.9 ms with a validated CHECK; PostgreSQL 18 `NOT NULL ... NOT VALID` 0.8 to 2.1 ms then `VALIDATE` 72 to 74 ms, column then `NOT NULL`; locks: `ADD COLUMN`, `NOT VALID` and `DROP COLUMN` `AccessExclusiveLock`, `VALIDATE` `ShareUpdateExclusiveLock`, a foreign key `ShareRowExclusiveLock` on both tables |
+| 3. Indexes | plain 1,075 to 1,089 ms, inserts slowest 994 to 1,045 ms (median 1.5 to 1.6); concurrent 1,297 to 1,394 ms, inserts slowest 4 ms (median 1.5 to 2.0); `cannot run inside a transaction block`; failed unique build left `valid=false ready=false` |
+| 4. Rename | direct rename: v1 54 to 60 errors of 120; expand with v1 running (450 statements, 0 errors): column, insert-and-update trigger, 41 id-range batches in 27 to 28 s, 921 MB of WAL, dead tuples about 2.00 million, table 173 MB to 404 MB; v1 and v2 together 0 errors each, 40 updates visible each way, 0 rows differing; contract `DROP COLUMN` 2.1 to 2.2 ms, then v1 120 errors of 120 |
 | 5. Transactional DDL | `ERROR: division by zero`; no table and no column left |
 
-What the earlier runs taught: run 1 passed (5/5) with a single reading session, which showed one queued read;
-the script now runs three readers and takes the activity snapshot 0.6 s after they start, so it catches the
-queue in both cases.
+What the earlier runs taught:
+
+- **Run 1** passed (5/5) with a single reading session, which showed one queued read; the script then ran
+  three readers and took the snapshot 0.6 s after they started. **Runs 2 and 3** passed with that.
+- **Then a review.** Its findings, now in the script: the sync trigger copied only on INSERT (an UPDATE
+  through one column left the other stale), so it now copies whichever column changed and the apps also
+  update; the backfill loop parsed a command tag that `psql -q` suppresses, so it ran a full `count(*)`
+  after every batch (now id-range batches, about half the time); section 4 inherited indexes and columns
+  from earlier sections (now dropped first); the guarded case's reads still queued (now shown, with
+  `pg_blocking_pids` and a check that later reads were fast with the transaction open); "an invalid index
+  is still maintained" was documentation (now `indisready` is read: false here). Added: PostgreSQL 18
+  `NOT NULL ... NOT VALID`, `NOT NULL` and `now()` defaults, foreign-key and `DROP COLUMN` locks, WAL and
+  dead tuples of the backfill, the app running during the expand step.
+- **Run 4:** a value set inside a `{ } | tee` block was lost in the subshell; it now goes through a file.

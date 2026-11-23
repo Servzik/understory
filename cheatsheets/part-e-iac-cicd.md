@@ -204,25 +204,25 @@ readinessProbe: { httpGet: { path: /serving-path-check, port: 8080 } }
 
 ## E11 Database migrations in pipelines
 
-**The 60-second version.** Most `ALTER TABLE` forms need ACCESS EXCLUSIVE; waiting for it blocks every
-later query, so set `lock_timeout` and retry. Know which changes rewrite (volatile defaults, most type
-changes) and which are metadata only. Constraints `NOT VALID` then `VALIDATE`; indexes `CONCURRENTLY`,
-outside a transaction. Renames and drops by expand and contract; contract a release later. Code rolls
-back; data does not.
+**The 60-second version.** Most `ALTER TABLE` forms need ACCESS EXCLUSIVE; while one waits, every later
+query on the table queues, so set `lock_timeout` (it caps the stall) and retry. Know which changes rewrite
+(volatile defaults, most type changes) and which are metadata only. Constraints `NOT VALID` then
+`VALIDATE`; indexes `CONCURRENTLY`, outside a transaction. Renames and drops by expand and contract, with
+sync for inserts and updates; contract a release later. Code rolls back; data does not.
 
 | | |
 |---|---|
-| Lock queueing (measured) | instant `ADD COLUMN` waited about 11 s behind a 12 s transaction; three readers queued behind it; `lock_timeout = '2s'` made it fail fast |
-| Rewrites (measured, 2 M rows) | constant default: ms, no rewrite; `clock_timestamp()` default and `int` to `bigint`: about 1 s, rewritten |
-| Constraints (measured) | `NOT VALID` instant; `VALIDATE` under SHARE UPDATE EXCLUSIVE; `SET NOT NULL` skips its scan with a validated CHECK |
+| Lock queueing (measured) | instant `ADD COLUMN` waited about 11 s behind a 12 s transaction; three readers queued behind it; `lock_timeout = '2s'` capped the stall at about 2 s |
+| Rewrites (measured, 2 M rows) | constant, `NOT NULL` and `now()` defaults: ms, no rewrite; `clock_timestamp()` default and `int` to `bigint`: about 1 s, table and index rewritten |
+| Constraints and keys (measured) | `NOT VALID` instant; `VALIDATE` SHARE UPDATE EXCLUSIVE; PostgreSQL 18 `NOT NULL ... NOT VALID`; foreign key SHARE ROW EXCLUSIVE on both tables |
 | Indexes (measured) | plain build blocked inserts for about 1 s; `CONCURRENTLY` did not; not in a transaction; failure leaves `indisvalid = false` |
-| Rename (measured) | direct rename broke v1; expand ran v1 and v2 with 0 errors; after contract v1 failed every statement |
-| Transactional DDL (measured) | failed PostgreSQL migration left nothing behind; MySQL commits DDL implicitly |
+| Rename (measured) | direct rename broke v1; expand with v1 running: 0 errors; v1 and v2 together: 0 errors; after contract v1 failed every statement |
+| Backfill (measured) | 2 M rows in 41 batches: about 27 s, about 920 MB of WAL, about 2 M dead tuples, table 173 to 404 MB |
 
 ```sql
-SET lock_timeout = '3s'; SET statement_timeout = '15min';
-ALTER TABLE t ADD COLUMN c int;                                   -- nullable or constant default: metadata only
+SET lock_timeout = '3s';                                          -- per lock attempt; retry with backoff
+ALTER TABLE t ADD COLUMN c int;                                   -- nullable or non-volatile default: metadata only
 ALTER TABLE t ADD CONSTRAINT k CHECK (c >= 0) NOT VALID;  ALTER TABLE t VALIDATE CONSTRAINT k;
-CREATE INDEX CONCURRENTLY t_c ON t (c);                           -- not inside BEGIN; check pg_index.indisvalid
-SELECT pid, wait_event_type, wait_event, now() - xact_start, query FROM pg_stat_activity ORDER BY xact_start;
+CREATE INDEX CONCURRENTLY t_c ON t (c);    -- not inside BEGIN; no short statement_timeout; check pg_index.indisvalid
+SELECT pid, pg_blocking_pids(pid), wait_event_type, now() - xact_start, query FROM pg_stat_activity ORDER BY xact_start;
 ```
