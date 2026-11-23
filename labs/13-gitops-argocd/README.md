@@ -3,8 +3,10 @@
 **Status: tested.** `run-e8.sh` (6 checks) passed 6/6 on its ninth and tenth runs on 2026-11-23 (kind
 v0.33.0 with `kindest/node:v1.37.0`, Argo CD v3.6.2, Flux v2.10.1, Gitea 28.4.0, Docker Desktop 29.9.3).
 Runs 1 to 8 were of earlier versions; what they taught is listed below.
+**Also:** E10 (`run-e10.sh`, 4 checks, 4/4 on its fourth and fifth runs on 2026-11-24; plain Git and a kind
+cluster; about 5 minutes). See the E10 part below.
 **Time:** about 20 minutes to run (most of it waiting for Argo CD's polling and for a failing sync's
-retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8.
+retries), 45 minutes to read the output and try the break-it exercises. **Teaches:** E8 and E10.
 
 ## Prerequisites
 
@@ -89,3 +91,31 @@ See the chapter's break-it exercises (E8 Hands-on): a shorter `timeout.reconcili
 - How waves and hooks order a sync, what a failing PreSync hook protects, and how the retries end.
 - How an ApplicationSet and per-environment folders turn promotion into a commit.
 - How Flux's controllers do the same jobs on an interval.
+
+## Part E10: merge skew, feature flags, rollouts and DORA metrics (`run-e10.sh`, runs 4 and 5)
+
+```bash
+bash labs/13-gitops-argocd/run-e10.sh       # KEEP=1 keeps the kind cluster e10
+```
+
+Plain Git and Python for sections 1 and 4; a kind cluster `e10` for sections 2 and 3, where the app is a
+busybox `httpd` with a CGI script from a ConfigMap (`MODE=ok`, `fail` for HTTP 500, `unready` for a failing
+readiness probe) and a `client` pod calls it every 0.2 s, logging the time to the second from its own clock.
+
+| Section | Measured (runs 4 and 5) |
+|---|---|
+| 1. Merge skew | branch A (rename `price` to `gross_price`) and branch B (new caller of `price`) both CI exit 0; merged A then B, `git merge` exit 0 and 0 with no conflicts; main CI exit 1 `AttributeError: module 'pricing' has no attribute 'price'`; testing main-with-A plus B first: exit 1, B rejected, main exit 0 |
+| 2. Feature flags | after the ConfigMap change the three pods read `on` from the mounted file at +0.6, +62.8 and +76.7 s (run 4) and +0.6, +60.3 and +73.9 s (run 5); six answers `file-flag=on env-flag=off`, still `env-flag=off` 30 s later; after `kubectl rollout restart` (1.6 to 1.8 s) `env-flag=on` |
+| 3. Rollouts | defaults `progressDeadlineSeconds` 600 and `revisionHistoryLimit` 10; v2 never ready: `ProgressDeadlineExceeded` after 29.9 to 30.2 s (deadline 30 s), spec still v2 10 s later, pods one `0/1` and three `1/1`, 199 to 205 requests with 0 errors, `rollout undo` complete in 0.2 to 0.3 s; v3 ready but failing: rollout complete in 1.7 s, undo 5 s later complete in 1.7 to 1.8 s, 58 to 63 requests with 33 to 35 errors from +1 to +2 s until +8 to +10 s; roll forward to v4 1.6 to 1.7 s; revisions `1 3 5 6 7`; with `revisionHistoryLimit: 0` one ReplicaSet and `error: no rollout history found for deployment "nohist"` |
+| 4. DORA | 12 changes over 5.6 days, failures 4 and 9: honest 2.1 deploys/day, lead time 4.0 h, fail rate 17%, recovery 2.0 h; split deploys 6.4 and 6%; lead time from merge 1.0 h; failure 4 relabelled 8% and 1.0 h |
+
+What the earlier runs taught:
+
+- **Run 1:** `python -I` (isolated mode) leaves the script's own folder off the import path, so the tests
+  could not import the module; busybox `date` has no `%N`, so the client's timestamps were unparseable;
+  Python on Windows wrote the history plan with CRLF, so every deploy looked failed.
+- **Run 2:** the CR fix itself was mangled into an empty `tr -d ''` (fixed with the octal `'\015'`); the
+  traffic windows now use the client pod's own clock.
+- **Run 3:** "six answers in a row said on" passed while one pod still served the old flag, because answers
+  through the Service can all come from updated pods; the script now reads the file in each pod and records
+  when each one changed.

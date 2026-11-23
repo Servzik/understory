@@ -175,3 +175,27 @@ kubectl -n argocd annotate application APP argocd.argoproj.io/refresh=normal --o
 kubectl -n flux-system annotate gitrepository SRC reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite
 images: [{ name: app, digest: sha256:... }]      # kustomize overlay per environment; promote = copy the digest
 ```
+
+## E10 Trunk-based development and release safety
+
+**The 60-second version.** Small changes merged at least daily, tested as the merged result (merge queue).
+Deploy is not release: flags release, and a flag change must not need a deploy. Readiness with
+`maxUnavailable: 0` protects against versions that cannot start, not against versions that are wrong;
+Kubernetes reports a stalled rollout but never rolls back. Roll back when the old version is good and
+compatible, roll forward otherwise. DORA: five metrics in two groups, per service, never targets.
+
+| | |
+|---|---|
+| Merge skew (measured) | two green branches, clean merges, main red; the merged-result test rejected the second |
+| Flags (measured) | mounted ConfigMap: pods updated at +0.6 to +77 s; env var: only after restart |
+| Rollouts (measured) | never-ready: `ProgressDeadlineExceeded`, 0 errors, no auto-rollback; ready-but-wrong: complete in 1.7 s, errors until undo; undo under 2 s; `revisionHistoryLimit: 0` breaks undo |
+| Defaults | `progressDeadlineSeconds` 600, `revisionHistoryLimit` 10 |
+| DORA (documentation) | throughput: change lead time, deployment frequency, failed deployment recovery time; instability: change fail rate, deployment rework rate (2024) |
+| Gaming (computed) | split deploys 2.1 to 6.4/day, 17% to 6%; lead time from merge 4 h to 1 h; relabelled failure halves recovery |
+
+```text
+on: merge_group                                  # GitHub merge queue runs required checks on the merged result
+kubectl get deploy APP -o jsonpath='{.status.conditions[?(@.type=="Progressing")].reason}'   # ProgressDeadlineExceeded
+kubectl rollout undo deploy/APP [--to-revision=N];  kubectl rollout history deploy/APP
+strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }   progressDeadlineSeconds: 120
+```

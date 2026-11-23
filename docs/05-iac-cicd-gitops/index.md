@@ -1,6 +1,6 @@
 # Part E: IaC, CI/CD, GitOps, Release Engineering
 
-Chapters E1 to E4 and E6 to E8 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters E1 to E4, E6 to E8 and E10 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -15,5 +15,5 @@ are in `PROGRESS.md`.
 | E7 | [Runners, caching and artefacts](07-runners-caching-artefacts.md) | P0 | written |
 | E8 | [GitOps with Argo CD and Flux](08-gitops-argocd-flux.md) | P0 | written |
 | E9 | Progressive delivery | P1 | planned |
-| E10 | Trunk-based development and release safety | P0 | planned |
+| E10 | [Trunk-based development and release safety](10-trunk-based-release-safety.md) | P0 | written |
 | E11 | Database migrations in pipelines | P0 | planned |

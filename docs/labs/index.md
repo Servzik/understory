@@ -27,6 +27,6 @@ able to explain" list.
 | Supply chain: Checkov, Kyverno, Syft, Grype, Cosign, signed-image admission | Static part: nothing. Cluster part: Docker, kind | [Lab page](supply-chain.md) |
 | Troubleshooting: fifteen broken-cluster scenarios, symptom to fix | Docker, kind | [Lab page](troubleshooting.md) |
 | Terraform: graph, plan, drift, unknowns, count and for_each, lock file, plugins; state, locking, killed applies, secrets, moved, import, removed, recovery | Docker | [Lab page](terraform.md) |
-| GitOps: Argo CD and Flux reconciliation, drift, prune, waves and hooks, ApplicationSet promotion | Docker, kind | [Lab page](gitops.md) |
+| GitOps and release safety: Argo CD and Flux reconciliation, drift, prune, waves and hooks, ApplicationSet promotion; merge skew, feature flags, rollouts and rollback, DORA metrics | Docker, kind | [Lab page](gitops.md) |
 
 The full list of planned labs is in `CONTENT_PLAN.md`.

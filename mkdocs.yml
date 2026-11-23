@@ -135,6 +135,7 @@ nav:
       - E6 CI/CD architecture and engines: 05-iac-cicd-gitops/06-cicd-architecture.md
       - E7 Runners, caching and artefacts: 05-iac-cicd-gitops/07-runners-caching-artefacts.md
       - E8 GitOps with Argo CD and Flux: 05-iac-cicd-gitops/08-gitops-argocd-flux.md
+      - E10 Trunk-based development and release safety: 05-iac-cicd-gitops/10-trunk-based-release-safety.md
   - F. DevSecOps and Supply Chain:
       - 06-devsecops-supply-chain/index.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
@@ -170,6 +171,7 @@ nav:
       - Terraform and IaC: interview-bank/terraform-iac.md
       - CI/CD: interview-bank/cicd.md
       - GitOps: interview-bank/gitops.md
+      - Release engineering: interview-bank/release-engineering.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
@@ -183,5 +185,5 @@ nav:
       - Kubernetes networking: labs/kubernetes-networking.md
       - Troubleshooting: labs/troubleshooting.md
       - Terraform: labs/terraform.md
-      - GitOps: labs/gitops.md
+      - GitOps and release safety: labs/gitops.md
   - Glossary: glossary.md
