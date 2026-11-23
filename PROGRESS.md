@@ -76,7 +76,7 @@ chose not to add for now (2026-11-23).
 | Interview entries (full format) | 388 | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
 | Flashcards | 1146 | about 1,500 |
-| Labs tested | 10 lab folders (Terraform E1 to E4, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster + CI/CD E6 and E7, GitOps E8) | 18 |
+| Labs tested | 11 lab folders (GitOps E8, Terraform E1 to E4, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster + CI/CD E6 and E7, GitOps E8) | 18 |
 
 ## Build order from here
 
