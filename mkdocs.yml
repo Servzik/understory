@@ -132,6 +132,7 @@ nav:
       - E2 State, locking, import and refactoring: 05-iac-cicd-gitops/02-state.md
       - E3 Modules, environments and blast radius: 05-iac-cicd-gitops/03-modules-environments.md
       - E4 Testing, policy and the OpenTofu split: 05-iac-cicd-gitops/04-testing-policy-opentofu.md
+      - E6 CI/CD architecture and engines: 05-iac-cicd-gitops/06-cicd-architecture.md
   - F. DevSecOps and Supply Chain:
       - 06-devsecops-supply-chain/index.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
@@ -165,6 +166,7 @@ nav:
       - Life of a request: interview-bank/life-of-a-request.md
       - Supply chain: interview-bank/supply-chain.md
       - Terraform and IaC: interview-bank/terraform-iac.md
+      - CI/CD: interview-bank/cicd.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md

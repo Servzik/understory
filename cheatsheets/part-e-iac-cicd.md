@@ -94,3 +94,29 @@ mock_provider "p" { mock_data "t" { defaults = {...} } }   override_resource { t
 terraform plan -out=p && terraform show -json p > plan.json   conftest test -p policy plan.json
 checkov -f plan.json --framework terraform_plan   tofu plan -exclude=ADDR   terraform { encryption { ... } }  (OpenTofu)
 ```
+
+## E6 CI/CD architecture and engines
+
+**The 60-second version.** Build once per commit, sign the digest, promote that digest; rebuilds and some
+copies change it. Jobs share nothing but declared outputs and artefacts. Event fields are attacker input:
+never `${{ }}` them into scripts. Masking is exact-string replacement. Tags move; pin SHAs or use a
+lockfile. OIDC replaces stored keys, and the trust policy is the boundary. Tekton: a pod per task, a
+container per step.
+
+| | |
+|---|---|
+| Graph (measured, act) | matrix shards started within 0.02 s; 0.5 to 0.7 s per `needs` hop; failed dependency skipped dependants; `if: always()` saw `failure` |
+| Injection (measured, act) | `${{ github.event.pull_request.title }}` in `run:` executed a command as uid 0; via `env:` it stayed text |
+| Masking (measured, act) | exact value `***`; base64, spaced, reversed, prefix in clear; `::add-mask::` for derived values |
+| Tags and digests (measured) | a force-pushed tag served new code, a SHA pin did not; plain rebuilds differ; `SOURCE_DATE_EPOCH` + `rewrite-timestamp` + no provenance identical; `imagetools create` changed the digest, pull-tag-push kept it |
+| Tekton (measured) | `/tekton/bin/entrypoint -wait_file` sequences step containers; results in termination messages (4 KB, docs); 3 to 4 s pod overhead per TaskRun |
+| GitHub (documentation) | SHA-pinning policy (Aug 2025); immutable releases (Oct 2025); `actions.lock` lockfiles (Oct 2026); `pull_request_target` blocked by default in public repos from 2 Dec 2026 |
+| OIDC (documentation) | `permissions: id-token: write`; `sub` `repo:ORG/REPO:environment:NAME`; condition on `sub`, `job_workflow_ref`, IDs |
+
+```text
+permissions: {}            jobs.X.permissions: { contents: read, id-token: write }
+env: { TITLE: ${{ github.event.pull_request.title }} }  run: echo "$TITLE"      echo "::add-mask::$DERIVED"
+uses: owner/action@<40-hex SHA>    gh actions-lock    docker buildx imagetools inspect IMG --format '{{.Manifest.Digest}}'
+SOURCE_DATE_EPOCH=... docker buildx build --provenance=false --output type=image,name=R/x,push=true,rewrite-timestamp=true .
+kubectl get taskruns    kubectl logs POD -c step-NAME    jobs.X.concurrency: { group: ..., cancel-in-progress: true }
+```

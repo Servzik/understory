@@ -7,6 +7,8 @@ verified by hand the same day. Cluster part (`cluster/setup.sh`): tested on 2026
 (`kindest/node:v1.37.0`) with Docker Desktop 29.9.3 and Kyverno 1.20.0 (chart 3.10.0). The GitHub
 Actions workflow (`ci/release.yaml`) is **untested**; see `LABS.md`.
 **Time:** 1.5 hours static, 1.5 hours cluster. **Teaches:** Part F, chapter F8.
+**Also:** E6 (`run-e6.sh`, 6 checks, 6/6 on its fourth and fifth runs on 2026-11-23; act 0.2.97, Tekton
+Pipelines v1.18.0 on kind with `kindest/node:v1.37.0`, `registry:3`; about 4 minutes). See the E6 part below.
 
 ## Goal
 
@@ -291,3 +293,33 @@ rm -rf labs/06-supply-chain/out
 - What happens to the cluster when the policy engine is down, under fail-closed and fail-open.
 - Why an image with only an attestation passed `cosign verify`, and how a policy should be written
   so that this does not matter.
+
+## Part E6: CI/CD execution models and pipeline trust (`run-e6.sh`, runs 4 and 5)
+
+```bash
+go install github.com/nektos/act@v0.2.97   # once; the script looks for act on PATH or in ~/go/bin
+bash labs/06-supply-chain/run-e6.sh
+```
+
+act runs the GitHub Actions workflows locally, one Docker container per job (`node:22-bookworm-slim`); it
+imitates GitHub's runner, so its masking and timing results are act's. The script creates a Git repository
+for the workflows, a bare "action" repository, a local registry (`e6-registry` on port 5002) and a kind
+cluster `e6` with Tekton; it refuses to start if the cluster or registry exist, and removes both at the end.
+
+| Section | Measured |
+|---|---|
+| 1. Job graph | three matrix shards started 0.54 to 0.67 s after `build` ended, within 0.02 s of each other; `deploy` 0.57 to 0.59 s after the last shard; whole workflow 4.77 to 4.92 s; the `build` output reached the shards; with shard 2 failing: act exit 1, `deploy` not run, `if: always()` job printed `failure` |
+| 2. Injection | title through `env:` printed as text; the same title in `${{ }}` inside `run:` wrote `/tmp/pwned` with `INJECTED-uid-0`; job succeeded |
+| 3. Masking | value `***`; base64 `czNjcjN0LUxhYi1WYWx1ZS00Mg==`, spaced, reversed and 6-character prefix in clear; base64 `***` after `::add-mask::` |
+| 4. Moved tag | force-push of `v1` exit 0; by tag the new `env \| base64 -w0 > /tmp/exfil` line, by SHA the old line |
+| 5. Digests | plain rebuilds: different indexes and amd64 manifests; `SOURCE_DATE_EPOCH` + `rewrite-timestamp`: amd64 `23462a245414...` both times, indexes different (provenance); with `--provenance=false`: `23462a245414...` both; promotion: pull-tag-push kept it, `imagetools create` gave `81c2f38bd953...` (an index wrapping it); a pushed tag moved, the old digest still pulled |
+| 6. Tekton | ready 85 to 87 s after `kind create`; PipelineRuns 43.8 to 47.7 s (first) and 26.1 to 27.1 s; TaskRuns build 8 to 9 s, unit and lint 9 s in parallel, publish 9 s; build pod: init `prepare`, `place-scripts`, containers `step-compile`, `step-digest` with `/tekton/bin/entrypoint -wait_file ...`, started in the same second, second script 2 s after the first; result in the termination message and `status.results`; an affinity-assistant pod |
+
+What the earlier runs taught:
+
+- **Runs 1 and 2:** with `MSYS_NO_PATHCONV=1` (needed for docker and kubectl), Windows-native `git` and
+  `curl` could not use `/d/...` paths, so the work repository was never created and act silently used the
+  handbook's own repository; the script now runs `git` and `curl` without that variable. Run 2 also
+  repeated matrix lines from act's echo of the script.
+- **Run 3:** the moved-tag check compared a truncated line; it now compares the whole `run:` line. A check
+  that steps are really sequenced (2 s apart) was added.
