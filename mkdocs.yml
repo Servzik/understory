@@ -144,6 +144,8 @@ nav:
       - 07-observability-sre/index.md
       - G1 SLIs, SLOs, SLAs and error budgets: 07-observability-sre/01-slis-slos-error-budgets.md
       - G2 Burn-rate alerting: 07-observability-sre/02-burn-rate-alerting.md
+      - G3 Prometheus internals: 07-observability-sre/03-prometheus-internals.md
+      - G4 PromQL mastery: 07-observability-sre/04-promql.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -177,6 +179,7 @@ nav:
       - Release engineering: interview-bank/release-engineering.md
       - Database reliability: interview-bank/database-reliability.md
       - SRE and SLOs: interview-bank/sre-slo.md
+      - Prometheus: interview-bank/prometheus.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
@@ -191,5 +194,5 @@ nav:
       - Troubleshooting: labs/troubleshooting.md
       - Terraform: labs/terraform.md
       - GitOps, release safety and migrations: labs/gitops.md
-      - SLOs and burn-rate alerts: labs/slo-burn-rate.md
+      - SLOs, burn-rate alerts and Prometheus: labs/slo-burn-rate.md
   - Glossary: glossary.md

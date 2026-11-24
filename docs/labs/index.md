@@ -26,7 +26,7 @@ able to explain" list.
 | Life of a request: trace one request hop by hop | Docker, kind | [Lab page](life-of-a-request.md) |
 | Supply chain: Checkov, Kyverno, Syft, Grype, Cosign, signed-image admission | Static part: nothing. Cluster part: Docker, kind | [Lab page](supply-chain.md) |
 | Troubleshooting: fifteen broken-cluster scenarios, symptom to fix | Docker, kind | [Lab page](troubleshooting.md) |
-| SLOs and burn-rate alerts: error budgets, histogram SLIs, multi-window burn-rate rules replayed over seven days in Prometheus, promtool tests | Docker | [Lab page](slo-burn-rate.md) |
+| SLOs, burn-rate alerts and Prometheus: error budgets, histogram SLIs, multi-window burn-rate rules replayed over seven days, promtool tests; Prometheus internals (memory per series, churn, staleness, Pushgateway, limits, restarts, compaction); PromQL behaviour on exact data and native histograms | Docker | [Lab page](slo-burn-rate.md) |
 | Terraform: graph, plan, drift, unknowns, count and for_each, lock file, plugins; state, locking, killed applies, secrets, moved, import, removed, recovery | Docker | [Lab page](terraform.md) |
 | GitOps and release safety: Argo CD and Flux reconciliation, drift, prune, waves and hooks, ApplicationSet promotion; merge skew, feature flags, rollouts and rollback, DORA metrics; PostgreSQL migrations: lock queueing, rewrites, concurrent indexes, expand and contract | Docker, kind | [Lab page](gitops.md) |
 
