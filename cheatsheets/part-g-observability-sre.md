@@ -180,3 +180,32 @@ exporters:
     retry_on_failure: {enabled: true, max_elapsed_time: 0s}   # 0: retry until the queue fills
 # and, where the last lines matter: --feature-gates=stanza.synchronousLogEmitter (alpha)
 ```
+
+## G10 Alert design and on-call health
+
+**The 60-second version.** Page on user-visible symptoms that need judgement now; causes go to tickets and
+dashboards. Alertmanager routes (first match wins), groups (one notification per group), waits (group_wait,
+group_interval, repeat_interval), inhibits (a page mutes its tickets) and silences. Flapping: `for` against blips,
+`keep_firing_for` against gaps. A dead Prometheus leaves its alerts firing for 3 to 4 min, so the dead man's
+switch is external and alerts on silence. Measure pager load per alert and cut the ones nobody acts on.
+
+| | |
+|---|---|
+| Timers (defaults) | group_wait 30s, group_interval 5m, repeat_interval 4h |
+| Grouping (measured) | 50 alerts: 1 notification by `[alertname, service]`, 50 by instance |
+| Inhibition (measured) | service page muted all 50 instance tickets (`equal: [service]`) |
+| Flapping (measured) | no `for`: a page per flap; `for: 10s`: none; `keep_firing_for: 30s`: one alert |
+| Dead Prometheus (measured) | Watchdog kept firing 3 to 4 min (end time 4 x resend delay 1m after the last send) |
+| On-call (SRE book) | at most 2 incidents per 12-hour shift; at most 25% on call; 8 people for one site |
+| Test | `promtool test rules`, `amtool check-config`, `amtool config routes test` |
+
+```yaml
+route:
+  receiver: ticket
+  group_by: [alertname, service]
+  routes:
+    - {matchers: ['alertname="Watchdog"'], receiver: deadman, repeat_interval: 1m}
+    - {matchers: ['severity="page"'], receiver: page}
+inhibit_rules:
+  - {source_matchers: ['severity="page"'], target_matchers: ['severity="ticket"'], equal: [service]}
+```

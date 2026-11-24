@@ -31,7 +31,7 @@ Re-check this file before an interview loop: several of these change every few m
 | Argo CD | v3.6.2 (2026-11-18) | Installed on kind from the release manifest (E8 lab) | <https://github.com/argoproj/argo-cd/releases> |
 | Flux | v2.10.1 (2026-11-20): source-controller v1.10.2, kustomize-controller v1.10.2, helm-controller v1.7.2 | Installed on kind from the release `install.yaml` (E8 lab) | <https://github.com/fluxcd/flux2/releases> |
 | Gitea | 28.4.0 (image `gitea/gitea:28.4.0`) | Lab Git server (E8) | <https://github.com/go-gitea/gitea/releases> |
-| Prometheus | v3.16.0 (2026-11-05), promtool from the same image; Alertmanager v0.35.0 (2026-11-09) not used yet | G1 to G4 labs | `promtool --version` |
+| Prometheus | v3.16.0 (2026-11-05), promtool from the same image; Alertmanager v0.35.0 (2026-11-09) with amtool from the same image | G1 to G4 and G10 labs | `promtool --version` |
 | Pushgateway | v1.11.4 (2026-10-08) | G3 lab | GitHub releases |
 | Grafana | v13.3.1 (2026-11-10), `grafana/grafana:13.3.1` (Open Source edition) | G6 lab | `/api/health` |
 | OpenTelemetry Collector Contrib | v0.165.0 (2026-11-07), `otel/opentelemetry-collector-contrib:0.165.0` | G7 lab | `otelcol-contrib components` |

@@ -171,3 +171,37 @@ What the earlier runs taught:
   reload API, checks the log for watcher errors, queries the app-platform API, publishes ports on 127.0.0.1
   only, and the generator adds units, thresholds, links and a real saturation signal.
 - **Run 4** passed 6 of 6 with those changes; runs 5 and 6 are the final runs.
+
+## Part G10: alert design and on-call (`run-g10.sh`, run 4)
+
+**Status: tested.** `run-g10.sh` (8 checks) passed 8/8 on run 4 on 2026-11-24
+(Prometheus v3.16.0, Alertmanager v0.35.0 with its `amtool`). **Time:** about 14 minutes. Needs the G3 exporter
+image (`run-g3.sh` once), whose series and flag the script switches on and off. Prometheus on `127.0.0.1:9099`
+(scrape and rule evaluation every 2 s), Alertmanager on `127.0.0.1:19093`, the webhook receiver
+`alerting/hook.py` on `127.0.0.1:19000` (it keeps every notification in memory and serves them as JSON lines at
+`/notes`), the exporter on `127.0.0.1:18083`; a network `g10-net`; all removed at the end (`KEEP=1` keeps them).
+The work folder keeps the configuration, `notifications.jsonl` and `load.txt`. Alertmanager's timers are short
+so the lab finishes (group_wait 5s, group_interval 10s, repeat_interval 1m).
+
+| Section | What it does | Measured (run 4) |
+|---|---|---|
+| 0. Routing | `amtool check-config` and `amtool config routes test` for four label sets | each to one receiver; `Flappy` (severity page) to `flap`, the first matching route |
+| 1. Grouping | 50 instance alerts grouped by `[alertname, service]`, then by `[alertname, id]` | 1 notification with 50 alerts (first after 9 s), resolved as 1; per instance 50 |
+| 2. Timers | 10 alerts, 40 more 9 s later, then nothing | notifications at 8, 18 and 88 s, with 10, 50 and 50 alerts |
+| 3. Inhibition | 150 series: a service page and 50 instance tickets; inhibit page -> ticket, `equal: [service]` | 1 page, 0 tickets; 50 alerts `suppressed`, `inhibitedBy` set |
+| 4. Silence | a silence on `alertname=InstanceProblem` through the API | 0 notifications; 50 alerts `suppressed`, `silencedBy` set |
+| 5. Flapping | a condition true 6 s in every 12 s, five times, on three rules | no `for`: 5 firing, 5 resolved; `for: 10s`: 0; `keep_firing_for: 30s`: 2 firing, 1 resolved |
+| 6. Dead man's switch | an always-firing Watchdog; Prometheus stopped | 2 Watchdog notifications in 30 s; after the stop 13 more, resolved 207 s after |
+| 7. Load report | notifications, episodes and short episodes per alert from the receiver's log, against Alertmanager's counter | 171 notifications in both; `Flappy` 5 episodes, all under a minute |
+
+What the earlier runs taught:
+
+- **Run 1** failed 5 of 6: the receiver wrote its log to a bind-mounted file, which the script on the Windows
+  side read half-written (empty or partial JSON). The receiver now keeps notifications in memory and serves
+  them over HTTP.
+- **Run 2** failed 2 of 6: the silence request had no `Content-Type` header, so no silence was created; and
+  `keep_firing_for` produced two firing notifications, the second a repeat because the held alert outlived the
+  1 min repeat_interval, which the check now allows.
+- **Run 3** passed 5 of 6: the timers check read the receiver 75 s after the start, before the repeat came (due
+  about 80 s after, on a group_interval tick); the wait is now 100 s. The routing test and the load report were
+  added after it.
