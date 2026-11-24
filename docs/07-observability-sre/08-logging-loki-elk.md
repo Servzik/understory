@@ -51,7 +51,7 @@ HTTP fields, a user ID from 10,000, a unique order ID, a trace ID). The helper `
 only `service` and `level` as labels, bulk-loads them into a plain index `logs` (dynamic mapping, default
 settings: the worst case for size) and into the data stream `logs-g8-default` (which picks up Elasticsearch's
 built-in `logs` template), and runs the queries. The last section uses OpenTelemetry Collector Contrib 0.165.0
-and a second Loki. Figures are from runs 7 and 8 (4 of 4 checks passed in each); runs 1 to 6 were of earlier versions, with a review after run 4 (the lab page lists what they taught). Load times come
+and a second Loki. Figures are from runs 7 and 8 (4 of 4 checks passed in each); runs 1 to 6 were of earlier versions, with a review after run 5 (the lab page lists what they taught). Load times come
 from one single-threaded client with one-second resolution: indications, not benchmarks.
 
 ### What each stores (measured)
