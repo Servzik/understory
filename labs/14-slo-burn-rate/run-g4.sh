@@ -13,7 +13,9 @@ cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 PROM=prom/prometheus:v3.16.0; EXPIMG=g3-exporter:lab; NET=g4-net
 PB=9096; PL=9097; EXP=18082
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"
+if [ ! -x "$PY" ]; then for c in python3 python; do "$c" -c 'import sys' >/dev/null 2>&1 && { PY=$c; break; }; done; fi
+LOCK="$HERE/out/g4.lock"
 OUT="$HERE/out/g4-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/cfg"
 pass=0; fail=0
 ok()  { echo "  PASS: $*"; pass=$((pass+1)); }
@@ -25,18 +27,22 @@ pb() { "$PY" "$PQ" "$PB" "$@" | tr -d '\015'; }
 pl() { "$PY" "$PQ" "$PL" "$@" | tr -d '\015'; }
 px() { "$PY" "$PQ" - "$@" | tr -d '\015'; }
 # show EXPR at time T: prints "  expr  ->  result" (several result lines indented)
-show() { local t=$1 e=$2 r; r=$(pb q "$e" "$t"); printf '  %s\n      -> %s\n' "$e" "$(echo "$r" | sed '2,$s/^/         /')"; echo "$r" > "$OUT/last.txt"; }
-cleanup() {
-  [ "${KEEP:-0}" = 1 ] && return
-  docker rm -fv g4-prom g4-live g4-exp >/dev/null 2>&1; docker network rm $NET >/dev/null 2>&1; true
+show() { local t=$1 e=$2 r; r=$(pb q "$e" "$t"); printf '  %s\n      -> %s\n' "$e" "$(echo "$r" | sed '2,$s/^/         /')"; echo "$r" | grep -v '^NOTE: ' > "$OUT/last.txt"; echo "$r" | grep '^NOTE: ' > "$OUT/notes.txt"; true; }
+cleanup() {  # only the run that holds the lock removes anything
+  [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] || return 0
+  [ "${KEEP:-0}" != 1 ] && { docker rm -fv g4-prom g4-live g4-exp >/dev/null 2>&1; docker network rm $NET >/dev/null 2>&1; }
+  rm -f "$LOCK"; true
 }
 
 section "0. Setup: two hours of exact synthetic data, backfilled"
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then bad "another run-g4.sh (pid $(cat "$LOCK")) is running"; exit 1; fi
+docker image inspect $EXPIMG >/dev/null 2>&1 || { bad "exporter image $EXPIMG missing; run run-g3.sh first"; exit 1; }
+docker network inspect $NET >/dev/null 2>&1 && { bad "network $NET exists; remove it and run again"; exit 1; }
 for c in g4-prom g4-live g4-exp; do
   docker ps -aq --filter name=^$c$ | grep -q . && { bad "a container named $c exists; remove it and run again"; exit 1; }
 done
 docker pull -q $PROM >/dev/null || { bad "cannot pull $PROM"; exit 1; }
-trap cleanup EXIT
+echo $$ > "$LOCK"; trap cleanup EXIT
 END=$(( $(date +%s) / 3600 * 3600 )); T0=$(( END - 3 * 3600 ))
 cat > "$OUT/gen.py" <<'EOF'
 import sys
@@ -114,14 +120,16 @@ section "3. A spike: irate, rate and a coarse graph step"
 echo "  spiky_total grows 1 per 15 s, plus 300 in the 15 s before T0+5400"
 for d in 0 15; do show $(( T0 + 5400 + d )) "irate(spiky_total[1m])"; done
 show $(( T0 + 5415 )) 'rate(spiky_total[5m])'
-rq() { px get "http://localhost:$PB/api/v1/query_range?query=$1&start=$2&end=$3&step=$4" | "$PY" -c 'import json,sys; d=json.load(sys.stdin)["data"]["result"]; print("%.3f" % max(float(v) for _, v in d[0]["values"]) if d else "EMPTY")' | tr -d '\015'; }
+rq() { px get "http://localhost:$PB/api/v1/query_range?query=$1&start=$2&end=$3&step=$4" | "$PY" -c 'import json,sys; d=json.load(sys.stdin)["data"]["result"]; v=[float(x) for _, x in d[0]["values"]] if d else []; print(("%.3f" % max(v)) if v else "EMPTY", ("%.3f" % min(v)) if v else "EMPTY")' | tr -d '\015' | cut -d" " -f${5:-1}; }
 mx60=$(rq 'irate(spiky_total%5B1m%5D)' $(( T0 + 5355 )) $(( T0 + 5895 )) 60)
 mx15=$(rq 'irate(spiky_total%5B1m%5D)' $(( T0 + 5355 )) $(( T0 + 5895 )) 15)
 sub=$(pb v 'max_over_time(irate(spiky_total[1m])[10m:15s])' $(( T0 + 5895 )))
 echo "  range query of irate(spiky_total[1m]) from T0+5355 to T0+5895: max with step 60 s $mx60; with step 15 s $mx15"
 echo "  max_over_time(irate(spiky_total[1m])[10m:15s]) at T0+5895: $sub"
-awk -v a="$mx60" -v b="$mx15" -v s="$sub" 'BEGIN{exit !(a < 1 && b > 19 && s > 19)}' \
-  && ok "irate showed the spike for one sample only; a graph with a 60 s step never evaluated that moment (max $mx60), a 15 s step or a 15 s subquery caught it ($mx15)" \
+rmax=$(rq 'rate(spiky_total%5B5m%5D)' $(( T0 + 5415 )) $(( T0 + 5655 )) 60 1); rmin=$(rq 'rate(spiky_total%5B5m%5D)' $(( T0 + 5415 )) $(( T0 + 5655 )) 60 2)
+echo "  range query of rate(spiky_total[5m]) from T0+5415 to T0+5655, step 60 s (every step within 5 minutes after the spike): min $rmin, max $rmax"
+awk -v a="$mx60" -v b="$mx15" -v s="$sub" -v r="$rmin" 'BEGIN{exit !(a < 1 && b > 19 && s > 19 && r > 0.9)}' \
+  && ok "irate showed the spike for one sample only; a graph with a 60 s step never evaluated that moment (max $mx60), a 15 s step or a 15 s subquery caught it ($mx15); rate over 5 minutes stayed at $rmin or more at every 60 s step after it" \
   || bad "spike: mx60=$mx60 mx15=$mx15 sub=$sub"
 
 section "4. Vector matching"
@@ -134,8 +142,9 @@ show $E 'sum by (job, instance) (rate(http_errors_total[5m])) / sum by (job, ins
 show $E 'rate(http_requests_total[5m]) * on (instance) group_left (version) build_info'; m6=$(cat "$OUT/last.txt")
 echo "  at T0+6600, while build_info has two versions for i1:"
 show $(( T0 + 6600 )) 'rate(http_requests_total[5m]) * on (instance) group_left (version) build_info'; m7=$(cat "$OUT/last.txt")
-[ "$m1" = EMPTY ] && echo "$m3" | grep -q '^ERROR' && [ $(echo "$m4" | wc -l) = 2 ] && echo "$m6" | grep -q 'version="1.2.3"' && echo "$m7" | grep -q '^ERROR' \
-  && ok "labels must match exactly: the plain ratio returned nothing; ignoring(code) with two error codes was refused until group_left; the info join copied version, and failed outright when two versions overlapped" \
+show $(( T0 + 6600 )) 'rate(http_requests_total[5m]) * on (instance) group_left (version) topk by (instance) (1, build_info)'; m8=$(cat "$OUT/last.txt")
+[ "$m1" = EMPTY ] && echo "$m3" | grep -q '^ERROR' && [ $(echo "$m4" | wc -l) = 2 ] && echo "$m6" | grep -q 'version="1.2.3"' && echo "$m7" | grep -q '^ERROR' && [ $(echo "$m8" | grep -c version=) = 1 ] \
+  && ok "labels must match exactly: the plain ratio returned nothing; ignoring(code) with two error codes was refused until group_left; the info join copied version, failed outright when two versions overlapped for one instance, and worked again with topk by (instance) (1, ...)" \
   || bad "matching: m1=$m1 m3=$m3 m7=$m7"
 
 section "5. A ratio with no traffic"
@@ -153,15 +162,15 @@ echo "  truth: 275 requests per 15 s, 90% of them = the first 247.5, all from i1
 show $E 'histogram_quantile(0.9, sum by (le) (rate(lat_seconds_bucket[5m])))'; h1=$(pb v 'histogram_quantile(0.9, sum by (le) (rate(lat_seconds_bucket[5m])))' $E)
 show $E 'histogram_quantile(0.9, sum by (instance, le) (rate(lat_seconds_bucket[5m])))'
 show $E 'avg(histogram_quantile(0.9, sum by (instance, le) (rate(lat_seconds_bucket[5m]))))'; h3=$(pb v 'avg(histogram_quantile(0.9, sum by (instance, le) (rate(lat_seconds_bucket[5m]))))' $E)
-show $E 'histogram_quantile(0.9, sum(rate(lat_seconds_bucket[5m])))'; h4=$(cat "$OUT/last.txt")
+show $E 'histogram_quantile(0.9, sum(rate(lat_seconds_bucket[5m])))'; h4=$(cat "$OUT/last.txt"); h4n=$(cat "$OUT/notes.txt")
 show $E 'sum(rate(lat_seconds_sum[5m])) / sum(rate(lat_seconds_count[5m]))'
-awk -v a="$h1" -v b="$h3" 'BEGIN{exit !(a > 0.09 && a <= 0.1 && b > 0.5)}' && [ "$h4" = EMPTY ] \
-  && ok "interpolation put the global p90 at $h1 s for a true 0.050 s; averaging per-instance p90s gave $h3 s, meaningless; summing away le left histogram_quantile nothing to work with" \
+awk -v a="$h1" -v b="$h3" 'BEGIN{exit !(a > 0.09 && a <= 0.1 && b > 0.5)}' && [ "$h4" = EMPTY ] && echo "$h4n" | grep -q 'le' \
+  && ok "interpolation put the global p90 at $h1 s for a true 0.050 s; averaging per-instance p90s gave $h3 s, meaningless; summing away le left histogram_quantile nothing to work with (an empty result with only a warning)" \
   || bad "classic quantiles: h1=$h1 h3=$h3 h4=$h4"
 
 section "7. Native versus classic histograms on a live scrape"
 docker network create $NET >/dev/null
-docker run -d --name g4-exp --network $NET -p $EXP:8080 $EXPIMG >/dev/null 2>&1 || { bad "exporter image $EXPIMG missing; run run-g3.sh first"; exit 1; }
+docker run -d --pull=never --name g4-exp --network $NET -p $EXP:8080 $EXPIMG >/dev/null || { bad "cannot start the exporter"; exit 1; }
 cat > "$OUT/cfg/prometheus.yml" <<EOF
 global:
   scrape_interval: 5s
@@ -178,6 +187,8 @@ truth=$(px get "http://localhost:$EXP/truth"); echo "  exact, from the 100,000 o
 pl wait 'histogram_count(demo_latency_seconds)' '>=' 100000 60 >/dev/null; sleep 6
 echo "  stored: $(pl q 'demo_latency_seconds')"
 echo "  classic series for the same histogram: $(pl q 'count(demo_latency_seconds_bucket)')"
+read nbk wr <<< "$(pl nhb 'demo_latency_seconds')"
+echo "  native buckets populated: $nbk; median bucket upper/lower bound ratio $wr (each bucket about $(awk -v r=$wr 'BEGIN{printf "%.1f", (r-1)*100}')% wider than the one below)"
 printf '  %-10s %-12s %-12s %s\n' quantity exact classic native
 : > "$OUT/nh.txt"
 for p in 0.5 0.9 0.99; do

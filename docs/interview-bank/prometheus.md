@@ -16,8 +16,9 @@ spoken answer, a follow-up chain and the weak answer to avoid. Entries are added
 **Strong spoken answer.** A series is a metric name plus one exact set of label values, including the
 `job` and `instance` labels added at scrape time. Labels multiply: a four-bucket histogram is seven series
 per label combination, so adding `code` with 5 values and `path` with 50 makes it 1,750 per instance. Memory
-follows the series in the in-memory head: in a lab, heap grew by about a kilobyte per series before any
-history, so a million series is gigabytes. That is why unbounded label values (user IDs, request IDs, raw
+follows the series in the in-memory head: in a lab, heap grew by about a kilobyte and resident memory by
+one and a half to two per series before any history, so a million series is several gigabytes. That
+is why unbounded label values (user IDs, request IDs, raw
 paths) are forbidden, and why the instrumentation guide asks to keep most metrics' cardinality under 10.
 
 **Follow-up chain.**
@@ -45,7 +46,8 @@ series.
 container ID) gets new label values: new series. The old ones are marked stale, so they disappear from
 queries, but they stay in the head, with their index entries and chunks, until the head is compacted into a
 block and truncated, about every two hours. In a lab, four changes of label values left 20,000 live series
-but grew the head from about 225,000 to 309,000 series, and only the compaction removed them. Fixes: drop
+but added about 80,000 series to the head, and only the compaction removed them. (Prometheus 3.16 also has
+an experimental `stale_series_compaction_threshold` that compacts stale series early.) Fixes: drop
 pod-level labels where they add nothing, aggregate in recording rules, and watch
 `rate(prometheus_tsdb_head_series_created_total[5m])` as well as head series.
 
@@ -75,13 +77,15 @@ Full chunks are memory-mapped to `chunks_head/`. Every two hours of data, the he
 compacted into an immutable block (index, chunks, `meta.json`, tombstones) and the head is truncated; blocks
 are merged later, up to 10% of retention or 31 days, and retention deletes whole blocks. On restart,
 Prometheus replays the mmapped chunks and the WAL to rebuild the head before it becomes ready; in a lab even
-a SIGKILL lost only the scrapes missed while it was down. The memory-snapshot-on-shutdown feature writes the
-chunks on a clean stop so the next start can load them.
+a SIGKILL kept every sample up to the kill and lost only the scrapes missed while it was down. The
+memory-snapshot-on-shutdown feature writes the chunks on a clean stop so the next start replays less of the
+WAL; at the lab's small scale it made no measurable difference.
 
 **Follow-up chain.**
 
-1. *Disk sizing?* About 1 to 2 bytes per sample in blocks, plus the WAL and head chunks, which retention does
-   not count.
+1. *Disk sizing?* About 1 to 2 bytes per sample in blocks. Size-based retention counts the WAL and head
+   chunks but deletes only blocks, so leave room for their two-hourly peak and for compaction (the
+   documentation suggests a retention size of at most 80 to 85% of the disk).
 2. *Out-of-order samples?* Rejected unless `out_of_order_time_window` is set.
 
 **Weak answer and red flags.** "It writes every sample to a file per metric." "It keeps everything in memory."
@@ -125,19 +129,22 @@ least four scrape intervals for alerts and graphs.
 
 **What is being tested.** Histogram quantile mechanics and native histograms.
 
-**Strong spoken answer.** `histogram_quantile` only knows bucket counts and interpolates linearly inside the
-bucket where the quantile falls, so values cluster at or between boundaries. In a lab, requests all at 50 ms
+**Strong spoken answer.** First check whether 0.5 s is the largest finite bucket: when a quantile falls in
+the `+Inf` bucket, `histogram_quantile` returns the upper bound of the highest finite bucket, so a p99 pinned
+at exactly 0.5 s means the real p99 is somewhere above it, and the service is slower than the panel says; add
+buckets above. Otherwise, the function only knows bucket counts and interpolates linearly inside the bucket
+where the quantile falls. In a lab, requests all at 50 ms
 in a 0 to 100 ms bucket read as a p90 of 99 ms, and a p99 of 0.442 s read as 0.490 s with four buckets. Check
 the bucket layout, aggregate correctly (`sum by (le)` of rates, never the average of per-instance
 quantiles, which gave 0.52 s for a true 0.05 s), add buckets around the values that matter, or move to native
 histograms: one series with exponential buckets, which stayed within 1.4% of the exact quantiles in the lab
-against up to 14.5% off for the classic buckets. For SLOs, use the fraction of requests under a threshold.
+against up to 14.5% off for four classic buckets. For SLOs, use the fraction of requests under a threshold.
 
 **Follow-up chain.**
 
 1. *What do native histograms need?* Client support and a protobuf scrape (`scrape_native_histograms`), and
    dashboards that no longer use `_bucket`.
-2. *Summaries instead?* Exact per instance, but not aggregatable.
+2. *Summaries instead?* Accurate per instance within their configured error, but not aggregatable.
 
 **Weak answer and red flags.** "The service is just consistently at 500 ms." Averaging p99s across pods.
 
@@ -156,9 +163,10 @@ against up to 14.5% off for the classic buckets. For SLOs, use the fraction of r
 **Strong spoken answer.** PromQL fails silently by returning nothing, and nothing never fires. Label
 mismatches: in a lab, dividing errors (with a `code` label) by requests returned an empty result until
 `ignoring(code)` and `group_left` were added. NaN: with zero traffic the ratio was 0/0, NaN, and every
-comparison with NaN is false. Missing series: a scrape that fails or a renamed metric leaves the selector
-empty. Too-short ranges: `rate` over a window with one sample is empty. Joins: an info-metric join failed
-outright during a deploy because two versions existed. So I test alert rules with `promtool test rules`
+comparison with NaN except `!=` is false. Missing series: a scrape that fails or a renamed metric leaves the
+selector empty. Too-short ranges: `rate` over a window with one sample is empty. Missing `le`: an empty result
+with only a warning. Joins: an info-metric join failed outright when two versions overlapped for one
+instance (synthetic data); `topk by (instance) (1, ...)` on the info side fixed it. So I test alert rules with `promtool test rules`
 against those cases, lint them (Pint), and add `absent()` companions.
 
 **Follow-up chain.**

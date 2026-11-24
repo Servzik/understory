@@ -20,16 +20,16 @@ syntax. They are "what is a series and what does one cost?", "why did Prometheus
 someone added a label?", "pull or push?" and "what happens when it restarts?". Each has a mechanical answer
 in the TSDB: an in-memory head that holds every series seen recently, a write-ahead log that makes it
 durable, and two-hour blocks that make it cheap. The lab drives a real Prometheus with an exporter whose
-series count and labels can be changed on demand, and measures memory per series, churn, staleness,
+series count and labels can be changed on demand, and measures memory per series, churn, staleness, limits,
 restarts and compaction.
 
 ## Mental model
 
 ```text
- target /metrics --scrape every N s--> parse --> relabel --> append to the HEAD (in memory)
-                                                       |          one series per unique (metric name + label set)
-                                                       |          open chunk per series, older chunks mmapped (chunks_head/)
-                                                       +--> WAL (wal/, 128 MB segments): replayed on restart
+ target /metrics --scrape every N s--> parse --> metric relabelling --> limits --> append to the HEAD (memory)
+                                                                  |          one series per unique (metric name + label set)
+                                                                  |          open chunk per series, full chunks mmapped (chunks_head/)
+                                                                  +--> WAL (wal/, 128 MB segments): replayed on restart
  every 2 h of data: head --compact--> immutable BLOCK (index + chunks + meta.json + tombstones), head truncated
  blocks --compact--> larger blocks (up to 10% of retention or 31 d) --> deleted by retention (15 d default)
  staleness: a series missing from a scrape (or a failed scrape) gets a marker; queries stop returning it at once
@@ -40,12 +40,13 @@ restarts and compaction.
 
 ### The lab
 
-The lab script ([lab page](../labs/slo-burn-rate.md), `run-g3.sh` in `labs/14-slo-burn-rate`) builds
-a small Go exporter (`exporter/main.go`, client_golang v1.25.0) that exposes as many `demo_series{id="..."}`
-gauges as it is told to, starts it with a Pushgateway v1.11.4 and Prometheus v3.16.0 (scrape interval 5 s)
-on a Docker network, and drives them through the HTTP API. Figures are from runs 6 and 6, which passed 9 of 9
-checks each (runs 1 to 5 were of earlier versions or failed on script bugs; the lab page lists what they taught). Memory figures are Go heap in use after a forced garbage collection
-(`/debug/pprof/heap?gc=1`), read from Prometheus's own `go_memstats_heap_inuse_bytes`.
+The lab script ([lab page](../labs/slo-burn-rate.md), `run-g3.sh` in `labs/14-slo-burn-rate`) builds a small
+Go exporter (`exporter/main.go`, client_golang v1.25.0 pinned in `go.mod` and `go.sum`) that exposes as many
+`demo_series{id="..."}` gauges as it is told to, starts it with a Pushgateway v1.11.4 and Prometheus v3.16.0
+(scrape interval 5 s) on a Docker network, and drives them through the HTTP API. Figures are from runs 7 and 8,
+which passed 9 of 9 checks each; runs 1 to 6 were of earlier versions or failed (the lab page lists what they taught). Memory figures are read from Prometheus's own
+`go_memstats_heap_inuse_bytes` and `process_resident_memory_bytes` after two forced garbage collections
+(`/debug/pprof/heap?gc=1`).
 
 ### What a series is (measured)
 
@@ -63,124 +64,152 @@ cardinality below 10.
 
 | demo_series exposed | Head series | Heap in use (after GC) | Resident memory | Scrape duration |
 |---|---|---|---|---|
-| | 0 | 2,887 | 33 MiB | 99 MiB | 0.00 s |
-| 25,000 | 27,891 | 56 MiB | 141 MiB | 0.04 s |
-| 50,000 | 52,891 | 92 MiB | 205 MiB | 0.05 s |
-| 100,000 | 102,891 | 145 MiB | 280 MiB | 0.11 s |
-| 200,000 | 203,781 | 263 MiB | 512 MiB | 0.27 s |
+| 0 | 1,852 | 25 MiB | 92 to 99 MiB | 0.00 s |
+| 25,000 | 25,875 | 50 MiB | 119 to 146 MiB | 0.04 s |
+| 50,000 | 50,875 | 73 MiB | 146 MiB | 0.05 s |
+| 100,000 | 100,875 | 118 MiB | 199 to 236 MiB | 0.12 to 0.14 s |
+| 200,000 | 200,875 | 218 MiB | 373 to 493 MiB | 0.24 to 0.26 s |
 
-The heap grew linearly with head series, about **1,205 bytes per series** (least-squares fit, R²
-0.999), so 200,000 series cost about 230 MiB of heap before any history; resident memory, which is
-what a container limit sees, was roughly twice the heap. That figure is for series holding a few samples in
-one open chunk. Each series also accumulates samples (compressed to about 1 to 2 bytes each, by the storage
-documentation) in chunks of up to 120 samples, and each query that touches many series allocates on top, so
-production servers plan with several kilobytes per active series plus headroom for queries and compaction.
-The order of magnitude to remember: **about a kilobyte or more per series, before samples and queries**, so
-a million series is gigabytes.
+Heap grew linearly with head series, about **1,009 to 1,011 bytes per series** (least-squares fit, R²
+0.999), and resident memory, which is what a container limit sees, about **1,476 to 2,068 bytes per series**;
+200,000 series cost about 192 to 193 MiB of heap. Read the figure for what it is: one target whose series each
+hold a few samples of a value that never changes, in one open chunk, so the chunks are about as small as they
+can be. The heap figure covers the head (labels, index, chunk) and the per-target scrape cache, which also
+keeps one entry per series; resident memory is larger mainly because the Go garbage collector lets the heap
+grow before collecting (by default, to about twice the live heap). Real series accumulate samples (about 1 to
+2 bytes each once compressed, by the storage documentation) in chunks of up to 120 samples, and queries
+allocate on top. The order of magnitude to remember: **about a kilobyte of heap and one and a half to two of resident
+memory per series**, so a million series is several gigabytes before queries.
 
 ### Churn: why memory grows when the live series count does not (measured)
 
-The exporter kept 20,000 live series but changed one label's values every three scrapes (as a new `pod`
-label does on every rollout, or a request ID would on every request):
+After the memory test the exporter kept 20,000 live series but changed one label's values every few scrapes
+(as a new `pod` label does on every rollout, or a request ID would on every request). The head already held
+the 200,000 series of the memory test:
 
 | Label values | Live series (`count(demo_series)`) | Head series | Heap |
 |---|---|---|---|
-| | first set | 20,000 | 224,774 | 266 MiB |
-| second | 20,000 | 245,767 | 271 MiB |
-| third | 20,000 | 266,760 | 283 MiB |
-| fourth | 20,000 | 287,753 | 299 MiB |
-| fifth | 20,000 | 308,746 | 368 MiB |
+| first set | 20,000 | 220,875 | 225 to 226 MiB |
+| second | 20,000 | 240,875 | 248 to 251 MiB |
+| third | 20,000 | 260,875 | 263 to 266 MiB |
+| fourth | 20,000 | 280,875 | 286 to 288 MiB |
+| fifth | 20,000 | 300,875 | 297 to 299 MiB |
 
-Four changes added 83,972 head series while the live count stayed at 20,000. A series that stops
-receiving samples is marked stale (it disappears from queries) but stays in the head, with its labels in
-the index and its chunk in memory, until the head is compacted and truncated (about every two hours with
-default settings), so memory tracks *series seen in the last two to three hours*, not series alive now.
-Each change added 20,993 head series rather than 20,000: by `/api/v1/series`, the extra came from
-`demo_series` of the limited job, created by its rejected scrapes (see limits below). This is the usual answer to "Prometheus ran out of memory after a deploy": not more
-traffic, but a high-churn label (pod names, container IDs, user or request IDs, unbounded paths) or a new
-target with many series. Find it with the TSDB status page (`/api/v1/status/tsdb`, which in the lab named
-`id` as the label with the most values) or `promtool tsdb analyze`, then drop or rewrite the label with
-`metric_relabel_configs`, aggregate with recording rules, or cap targets with `sample_limit`.
+Four changes added 80,000 head series, 20,000 per change, while the live count stayed at
+20,000. A series that stops receiving samples is marked stale (it disappears from queries) but stays in the
+head, with its labels in the index and its chunk in memory, until the head is compacted and truncated (about
+every two hours with default settings), so memory tracks *series seen in the last two to three hours*, not
+series alive now. Prometheus 3.16 also has an experimental `stale_series_compaction_threshold` in the `tsdb`
+configuration that compacts stale series out of memory early once they exceed a share of the head
+(documentation; not tested here).
+
+This is the usual answer to "Prometheus ran out of memory after a deploy": not more traffic, but a
+high-churn label (pod names, container IDs, user or request IDs, unbounded paths) or a new target with many
+series. Find it with the TSDB status page (`/api/v1/status/tsdb`, which in the lab named `id` as the label with
+the most values) or `promtool tsdb analyze`, then drop or rewrite the label with `metric_relabel_configs`,
+aggregate with recording rules, or cap targets with `sample_limit`. (`relabel_configs` act on targets before
+the scrape, choosing what to scrape and setting target labels; `metric_relabel_configs` act on every scraped
+sample before it is stored.)
 
 ### Staleness, explicit timestamps and targets that disappear (measured)
 
 | Event (scrape interval 5 s) | What queries saw |
 |---|---|
-| `demo_flag` stopped being exposed | gone from instant queries after 5.1 s (one scrape: Prometheus wrote a staleness marker) |
+| `demo_flag` stopped being exposed | gone from instant queries after 4.1 to 4.2 s (the next scrape wrote a staleness marker) |
 | `demo_ts_gauge` (exposed with an explicit timestamp) stopped | still returned; at its timestamp + 299 s still 1, at + 301 s empty: it lived for the 5-minute lookback delta |
-| The exporter container stopped | `up` became 0 after 6.2 s, and the target's series were already gone (a failed scrape marks all of them stale) |
+| The exporter container stopped | `up` became 0 after 7.2 to 7.3 s, and at that moment the target's series were already gone (a failed scrape marks all of them stale) |
 
-Without staleness markers (Prometheus 1.x) every vanished series lingered for the 5-minute lookback, which
-made `count()` and `sum()` wrong for minutes after every rollout. Samples with explicit timestamps (some
-exporters, federation, pushed metrics with timestamps) do not get markers by default, so they still linger;
-the `track_timestamps_staleness` scrape option changes that.
+The second row was measured by evaluating instant queries at future times over the stored data, which shows
+how long the last sample stays visible, not what later scrapes would add. Without staleness markers
+(Prometheus 1.x) every vanished series lingered for the 5-minute lookback, which made `count()` and `sum()`
+wrong for minutes after every rollout. Samples with explicit timestamps (some exporters, federation) do not
+get markers by default, so they still linger; the `track_timestamps_staleness` scrape option changes that.
 
 ### Pull versus push, and the Pushgateway (measured)
 
 | Step | Result |
 |---|---|
-| A batch job pushed `batch_last_success_timestamp_seconds` to the Pushgateway and exited | value visible after one scrape |
-| 30 s later | unchanged, `up{job="pushgateway"}` = 1, age by query (`time() - ...`) 42 s: nothing marks it stale |
-| `DELETE` of the job's group on the Pushgateway | gone from queries after 3.6 s |
+| A batch job pushed `batch_last_success_timestamp_seconds` to the Pushgateway and exited | value visible after one scrape, with the pushed `job="nightly"` label (`honor_labels: true`) |
+| 30 s later | unchanged, `up{job="pushgateway"}` = 1, age by query (`time() - ...`) 42 s |
+| `DELETE` of the job's group on the Pushgateway | gone from queries after 0.0 to 2.6 s |
 
+The pushed value never went stale on its own because the gateway kept exposing it on every scrape; once the
+group was deleted, the next scrape no longer had it and the ordinary staleness marker removed it. Without
+`honor_labels: true` the pushed `job` label would clash with the scrape job's and be renamed `exported_job`.
 Pull gives Prometheus control of the rate, a free health signal (`up`, which is the scrape itself), and
 staleness when a target goes away; it needs service discovery and network reachability to every target.
 Push suits short-lived jobs and targets behind NAT, but through the Pushgateway the pushed value is cached
-forever, `up` describes the Pushgateway rather than the job, and the gateway is a single point of failure.
-The Prometheus documentation recommends it essentially only for service-level batch jobs, whose result
-should be a "last success" timestamp alerted on by age. For fleets that cannot be scraped, the modern
-alternatives are remote write from an agent (Prometheus in agent mode, the OpenTelemetry Collector) or OTLP
-ingestion (G5, G7).
+until deleted, `up` describes the Pushgateway rather than the job, and the gateway is a single point of
+failure. The Prometheus documentation recommends it essentially only for service-level batch jobs, whose
+result should be a "last success" timestamp alerted on by age (`time() - push_time_seconds` works too). For
+fleets that cannot be scraped, the alternatives are remote write from an agent (Prometheus in agent mode,
+the OpenTelemetry Collector) or OTLP ingestion (G5, G7).
 
-### Limits: a whole scrape fails (measured)
+### Limits: a whole scrape fails, and relabelling comes first (measured)
 
-With `sample_limit: 1000` and 20,000 series exposed, the target's scrape failed as a whole: `up` was 0, no
-`demo_series` from that job were stored (not the first 1,000), the target's last error read
-`sample limit exceeded`, and `prometheus_target_scrapes_exceeded_sample_limit_total` counted every failed scrape.
-The limit does not make a rejected scrape free, though: when 20,000 new label values appeared, head series
-grew by 20,993, which is 20,000 for the unlimited job plus 993 created by the rejected
-attempts of the limited one before they reached the limit (1,000 minus the seven histogram samples the
-exporter lists first). Those series hold no samples and leave at the next head truncation. When the exporter
-dropped to 500 series, `up` went back to 1. That all-or-nothing behaviour is the point: a
+The lab added two jobs on the same exporter, both with `sample_limit: 1000`, while it exposed 20,000 series:
+
+| Job | Result |
+|---|---|
+| `demo_limited` | `up` 0, no `demo_series` queryable from it (not the first 1,000), last error `sample limit exceeded`; `prometheus_target_scrapes_exceeded_sample_limit_total` rose during the test |
+| `demo_relabeled` (drops `demo_series` in `metric_relabel_configs`) | `up` 1: 20,007 samples scraped, 7 after relabelling; the limit applies after metric relabelling |
+| `demo_limited` after the exporter dropped to 500 series | `up` 1, 500 series stored |
+
+A rejected scrape is not free, though. When 20,000 new label values appeared, head series grew by
+20,993: 20,000 for the unlimited job plus 993 that the rejected attempts of the limited job
+created before reaching the limit (1,000 minus the seven histogram samples the exporter lists first). So a
+limit bounds the damage per scrape rather than preventing it. That all-or-nothing rejection is the point: a
 limit protects the server from one bad deploy, and `up == 0` with that error is the alert. `label_limit`,
 `label_name_length_limit` and `label_value_length_limit` work the same way, and `body_size_limit` caps the
-response size.
+response size (documentation).
 
 ### On disk, and what happens on restart (measured)
 
-With 100,000 live series (and about 330,000 in the head after the churn and the limit test), the data directory held `wal/`
-(22.3 MB in 1 segment segment), `chunks_head/` and a lock file; no blocks yet, because nothing was two
-hours old. The lab restarted Prometheus three ways:
+With 100,000 live series (and about 325,000 in the head after the churn and the limit test), the data
+directory held `wal/` (22.7 to 22.9 MB in 1 segment), `chunks_head/` and a lock file; no blocks yet, because
+nothing was two hours old. The lab restarted Prometheus three ways, each time counting the samples of one
+series up to the moment just before the stop, before and after the restart:
 
-| Restart | WAL replay (from the log) | Ready after `docker start` returned | Data before the restart | Gap in `up` |
-|---|---|---|---|---|
-| | Graceful stop (SIGTERM) | 0.47 s | 0.5 s | all kept | 10 s |
-| SIGKILL | 0.48 s | 0.5 s | all kept | 15 s |
-| Graceful, with memory-snapshot-on-shutdown | 0.48 s | 0.5 s | all kept | 15 s |
+| Restart | `docker stop` or `kill` took | WAL replay (from the log) | Ready after `docker start` returned | Samples up to the stop: before / after | Largest gap in `up` |
+|---|---|---|---|---|---|
+| Graceful stop (SIGTERM) | 0.5 to 0.6 s | 0.45 to 0.47 s | 0.3 to 0.5 s | 28 / 28; 28 / 28 | 10 s |
+| SIGKILL | 0.6 to 0.7 s | 0.47 s | 0.5 s | 30 / 30; 29 / 29 | 10 s |
+| Graceful, with memory-snapshot-on-shutdown | 0.7 s | 0.49 s | 0.4 to 0.5 s | 33 / 33; 32 / 32 | 10 to 12 s |
 
-All three kept every sample written before them: the WAL holds each appended sample, so even SIGKILL lost
-only the scrapes that did not happen while the server was down (one or two 5-second intervals). Replay time
-grows with the series and samples in the head; with real servers holding millions of series and two hours
-of samples, start-up takes minutes, and during that time nothing is scraped and alerts do not evaluate. The
+All three kept every sample written before the stop: the WAL holds each appended sample, so even SIGKILL lost
+only the scrapes that did not happen while the server was down. That shows the process is crash-safe; a host
+or power failure is a different test, since writes not yet flushed to disk by the operating system can be
+lost (not tested). Replay time grows with the series and samples in the head; at this scale it was
+0.5 s. During replay nothing is scraped and no rules are evaluated, so on large servers start-up is a
+gap in data and in alerting (illustrative: the lab did not measure a large head). The
 `memory-snapshot-on-shutdown` feature writes the in-memory chunks on a clean shutdown (the
-`chunk_snapshot.*` directory appeared, and the log reported "Chunk snapshot loading time") so the next start
-loads them instead of replaying the WAL; at the lab's scale the replay times did not differ consistently
-(all about half a second to a second). The feature documentation says the snapshot reduces start-up time
-because only the part of the WAL after the snapshot is replayed; it helps only after a graceful stop. Retention size and disk planning must include `wal/` and `chunks_head/`, which
-the storage documentation notes are not counted by retention but peak every two hours.
+`chunk_snapshot.*` directory appeared, and the log reported "Chunk snapshot loading time"); the feature
+documentation says the next start then replays only the part of the WAL after the snapshot. At the lab's
+scale the replay times did not differ measurably, and it helps only after a graceful stop.
+
+For disk planning, the storage documentation says the size-based retention counts the WAL and head chunks
+but deletes only blocks to stay under the limit, so the disk needs the peak of `wal/` plus `chunks_head/`
+(which peaks every two hours) plus room for compaction, during which source and new blocks exist together;
+it recommends setting the retention size to at most 80 to 85% of the disk.
 
 ### Compaction, blocks and head truncation (measured, with shortened block ranges)
 
-Waiting two hours for the first block is impractical in a lab, so the last section restarted Prometheus with
-the hidden test flags `--storage.tsdb.min-block-duration=2m --storage.tsdb.max-block-duration=2m` (the
-default is two hours). Because the head already spanned more than one and a half block ranges, the first
-compaction ran 11.4 s after start. Prometheus wrote 3 blocks, each a directory with
-`chunks/`, `index`, `meta.json` and `tombstones`, and truncated the head from 330,292 to 143,450 series:
-the churned series that no longer received samples were gone from memory. `promtool tsdb analyze` on the
-newest block listed `id` (100,000 values) as the highest-cardinality label and `demo_series` as the
-largest metric. In production the same thing happens every two hours, blocks are later merged into larger
-ones (up to 10% of the retention time or 31 days), deletes through the admin API are tombstones until
-compaction, and retention removes whole blocks.
+Waiting two hours for the first block is impractical in a lab, so the lab restarted Prometheus with
+`--storage.tsdb.min-block-duration=2m --storage.tsdb.max-block-duration=2m`. These are hidden test flags (they
+do not appear in `--help-long`), and with min equal to max no larger blocks are made, so only the first level
+of compaction ran. Because the head already spanned more than one and a half block ranges, the first
+compaction ran 7.3 s after start. Prometheus wrote 3 blocks, each a directory with
+`chunks/`, `index`, `meta.json` and `tombstones`, and truncated the head from 323,520 to 324,513 to 124,508 to 144,508 series:
+series with no samples left in the head range were gone from memory, while about 23,000 to 43,000 series that were no
+longer live but still had samples in the remaining head range stayed. `promtool tsdb analyze` on the newest
+block listed `id` as the highest-cardinality label (40,000 to 60,000 values; the count depends on which label
+generations fall into that block) and `demo_series` as the largest metric. In production the same thing
+happens every two hours, blocks are later merged into larger ones (up to 10% of the retention time or 31
+days), deletes through the admin API are tombstones until compaction, and retention removes whole blocks.
+
+The head exists rather than writing blocks directly because a block's index is immutable and sorted over
+all its series, which can only be built once the time range is complete, and because writing two hours at
+once makes few large writes instead of many small ones; the WAL makes the in-memory part durable meanwhile.
 
 ### What the documentation adds
 
@@ -193,24 +222,27 @@ compaction, and retention removes whole blocks.
   favour of `storage.tsdb.retention.time` and `.size` in the configuration file (from `--help`).
 - **Memory limits (measured in the lab's last section).** With a 512 MiB container limit, Prometheus 3.16
   set `GOMEMLIMIT` to 483,183,820 bytes, 90% of the limit (`--auto-gomemlimit`, on by default, ratio 0.9);
-  with `--no-auto-gomemlimit` it stayed at Go's default of no limit. The garbage collector then works harder
-  as the heap nears the limit instead of letting the kernel kill the process early; it does not make a server
-  with too many series fit.
+  with `--no-auto-gomemlimit` it stayed at Go's default, effectively no limit. Per the Go garbage collector
+  guide, a memory limit makes the collector run more often as the heap approaches it, rather than letting the
+  heap double first; it does not make a server with too many series fit.
+- **Exemplars** (trace IDs attached to samples, `--enable-feature=exemplar-storage`) link metrics to traces
+  (G7).
 
 ## Hands-on
 
 ```bash
-bash labs/14-slo-burn-rate/run-g3.sh          # about 7 minutes; needs Docker and Python
+bash labs/14-slo-burn-rate/run-g3.sh          # about 7 to 8 minutes; needs Docker and Python
 KEEP=1 bash labs/14-slo-burn-rate/run-g3.sh   # keep Prometheus on :9094, the exporter on :18081, the Pushgateway on :9095
 ```
 
-What the lab used (all from the shell, through the HTTP API with Python's urllib):
+What the lab used (all from the shell, through the HTTP API with Python's urllib, in `promq.py`):
 
 ```text
 GET  /set?n=200000&gen=0                    (exporter: how many series, which label values)
-GET  /api/v1/query?query=prometheus_tsdb_head_series
-GET  /debug/pprof/heap?gc=1, then /metrics  (Prometheus: force a GC, read go_memstats_heap_inuse_bytes)
-GET  /api/v1/status/tsdb, /api/v1/targets, /api/v1/series?match[]=...
+GET  /api/v1/query?query=prometheus_tsdb_head_series&time=...
+GET  /debug/pprof/heap?gc=1 (twice), then /metrics   (Prometheus: force GCs, read heap and resident memory)
+GET  /api/v1/status/tsdb, /api/v1/targets, /api/v1/series?match[]=..., /api/v1/status/flags
+POST /-/reload                              (Prometheus, with --web.enable-lifecycle: add the limited jobs)
 PUT/DELETE /metrics/job/nightly             (Pushgateway)
 promtool tsdb list /prometheus ; promtool tsdb analyze --limit=3 /prometheus
 ```
@@ -221,7 +253,8 @@ Break-it exercises (predict first):
    and what does `GOMEMLIMIT` change?
 2. Add `metric_relabel_configs` that drop the `id` label. What happens to the scrape, and why is that an
    error rather than a fix?
-3. Churn 20,000 series ten times with the 2-minute block flags. How does head memory behave now?
+3. Set `stale_series_compaction_threshold: 0.5` in the `tsdb` section and repeat the churn. When do the stale
+   series leave the head?
 4. Set `track_timestamps_staleness: true` on the demo job. How long does `demo_ts_gauge` linger?
 5. Kill Prometheus with SIGKILL in the middle of a compaction. What does the next start log?
 
@@ -231,11 +264,12 @@ Break-it exercises (predict first):
 |---|---|---|---|
 | OOM-killed after a deploy | New high-cardinality or high-churn label | `prometheus_tsdb_head_series` jump; `/api/v1/status/tsdb` top labels | Drop or rewrite the label (`metric_relabel_configs`), `sample_limit`, fix the instrumentation |
 | Memory climbs every rollout, live series flat | Churn: old series stay in the head until truncation | `prometheus_tsdb_head_series_created_total` rate | Remove pod-level labels where not needed; aggregate |
-| Target `up == 0`, error "sample limit exceeded" | Scrape over `sample_limit` rejected entirely | `/api/v1/targets` last error | Raise deliberately or reduce the target's series |
+| Target `up == 0`, error "sample limit exceeded" | Scrape over `sample_limit` rejected entirely | `/api/v1/targets` last error | Drop what is not needed with `metric_relabel_configs`, or raise the limit deliberately |
 | Slow start, gap in data and alerts after restart | WAL replay of a large head | "WAL replay completed" duration in the log | Fewer series; graceful stops with memory snapshot; HA pairs |
-| Disk full although retention is set | WAL, head chunks and in-progress compaction not counted | `du` of `wal/`, `chunks_head/` | Size retention at 80 to 85% of the disk (documentation) |
+| Disk full although retention size is set | Retention deletes only blocks; WAL, head chunks and compaction need room on top | `du` of `wal/`, `chunks_head/` | Retention size at most 80 to 85% of the disk (documentation) |
 | Values linger 5 minutes after a target disappears | Explicit timestamps, no staleness markers | Metric exposed with timestamps | `track_timestamps_staleness`, or do not expose timestamps |
-| A batch job's metric looks healthy for days after it stopped running | Pushgateway caches the last push | `time() - push_time_seconds` | Alert on the age of a last-success timestamp |
+| A batch job's metric looks healthy for days after it stopped running | Pushgateway keeps exposing the last push | `time() - push_time_seconds` | Alert on the age of a last-success timestamp |
+| `exported_job` labels appear | Pushgateway scraped without `honor_labels: true` | Label set of pushed series | `honor_labels: true` on that job only |
 | Queries time out or OOM | Query touches too many series or samples | Query log, `--query.max-samples` errors | Recording rules, narrower selectors |
 
 ## Trade-offs and alternatives
@@ -243,7 +277,7 @@ Break-it exercises (predict first):
 | Choice | Gains | Costs |
 |---|---|---|
 | Pull (scrape) | `up` for free, rate control, staleness | Needs discovery and reachability |
-| Push through the Pushgateway | Works for batch jobs | Values never expire, no per-job `up`, single point |
+| Push through the Pushgateway | Works for batch jobs | Values kept until deleted, no per-job `up`, single point |
 | Remote write from agents | Push-style collection at scale | Another system to run (G5); back-pressure handling |
 | More labels | Richer slicing | Multiplicative series and memory |
 | `sample_limit` per job | Protects the server | A whole target goes dark when exceeded |
@@ -266,11 +300,12 @@ Break-it exercises (predict first):
 
 - **"A metric is a series."** One metric name with labels is many series; one histogram with four buckets
   is seven per label combination.
-- **"Memory follows live series."** In the lab 20,000 live series held about 308,746 head series after four
-  label changes.
-- **"Prometheus loses data on a crash."** SIGKILL lost only the scrapes missed while it was down; the WAL had
-  the rest.
-- **"`sample_limit` keeps the first N samples."** It rejected the whole scrape.
+- **"Memory follows live series."** In the lab four label changes added about 80,000 head series while
+  the live count stayed at 20,000.
+- **"Prometheus loses data when the process is killed."** SIGKILL lost only the scrapes missed while it was
+  down; the WAL had the rest. (A host or power failure was not tested.)
+- **"`sample_limit` keeps the first N samples."** It rejected the whole scrape, though the attempt still
+  created series in the head.
 - **"Pushing to the Pushgateway is like scraping."** The pushed value stayed, with `up` = 1, after the job was
   gone.
 - **"A vanished series lingers for five minutes."** Only without staleness markers, as with explicit
@@ -283,14 +318,15 @@ Break-it exercises (predict first):
 > Prometheus scrapes each target, and every unique metric name plus label set becomes a series in the
 > in-memory head, backed by a write-ahead log. Every two hours the head is compacted into an immutable block
 > with an index and chunks, and the head is truncated; blocks are merged later and deleted by retention.
-> Memory follows the series in the head, not traffic: in a lab, heap grew by about a kilobyte per series,
-> and changing one label's values every few scrapes left 20,000 live series but over 300,000 in the head
-> until compaction. So when Prometheus runs out of memory I look for a new high-cardinality or high-churn
-> label in the TSDB status page and fix it with relabelling, recording rules and sample limits; a scrape
-> over its limit fails entirely, which shows up as `up` equal to 0. On restart it replays the WAL, so even
-> a SIGKILL lost only the missed scrapes. Series that disappear get staleness markers and vanish at once,
-> except explicitly timestamped ones. I prefer pull for services and keep the Pushgateway for batch jobs'
-> last-success timestamps, because pushed values never go stale.
+> Memory follows the series in the head, not traffic: in a lab, heap grew by about a kilobyte per series and
+> resident memory by one and a half to two, and four changes of one label's values added about 80,000 series to the head
+> while only 20,000 were live, until compaction. So when Prometheus runs out of memory I look for a new
+> high-cardinality or high-churn label in the TSDB status page and fix it with metric relabelling, recording
+> rules and sample limits; a scrape over its limit fails entirely, which shows up as `up` equal to 0. On
+> restart it replays the WAL, so even a SIGKILL lost only the missed scrapes. Series that disappear get
+> staleness markers and vanish at once, except explicitly timestamped ones. I prefer pull for services and
+> keep the Pushgateway for batch jobs' last-success timestamps, because the gateway keeps exposing pushed
+> values until they are deleted.
 
 ### Fundamental
 
@@ -303,9 +339,10 @@ Break-it exercises (predict first):
 **Strong answer.** A series is a metric name plus a unique set of label values, including the `job` and
 `instance` labels Prometheus attaches at scrape time; it holds a stream of (timestamp, value) samples. Every
 label multiplies: a histogram with four buckets is seven series per label combination. Each series in the
-head costs memory for its labels, index entries and open chunk; in a lab the heap grew by about
-1,205 bytes per series with only a few samples each, and samples add about 1 to 2 bytes each compressed
-on disk. So budgeting is in series: a million series is gigabytes of memory.
+head costs memory for its labels, index entries, open chunk and scrape-cache entry; in a lab heap grew by
+about 1,009 to 1,011 bytes and resident memory by about 1,476 to 2,068 bytes per series with only a few samples each,
+and samples add about 1 to 2 bytes each compressed. So budgeting is in series: a million series is several
+gigabytes of memory.
 
 **Follow-ups.** *What is not a series?* A metric name on its own, or a label name; only concrete label values
 create series. *How do you see the biggest offenders?* `/api/v1/status/tsdb` or `promtool tsdb analyze`.
@@ -318,17 +355,18 @@ create series. *How do you see the biggest offenders?* `/api/v1/status/tsdb` or 
 
 **What is being tested.** The WAL and head recovery.
 
-**Strong answer.** The head is in memory, but every sample is first written to the WAL (128 MB segments,
+**Strong answer.** The head is in memory, but every sample is also written to the WAL (128 MB segments,
 with checkpoints) and full chunks are memory-mapped to `chunks_head/`. On start, Prometheus loads blocks,
-replays the WAL and mmapped chunks to rebuild the head, and only then becomes ready, scrapes and evaluates
-rules. In a lab with about 330,000 head series, a graceful stop and a SIGKILL both replayed in 0.5 s
-and lost only the scrapes missed while down; with the memory-snapshot-on-shutdown feature a graceful
-restart loaded a chunk snapshot instead. On big servers replay takes minutes, which is a gap in data and in
-alerting, so run pairs.
+replays the mmapped chunks and the WAL to rebuild the head, and only then becomes ready, scrapes and
+evaluates rules. In a lab with about 325,000 head series, a graceful stop and a SIGKILL both replayed in
+0.5 s and kept every sample up to the stop; the memory-snapshot-on-shutdown feature also loaded a chunk
+snapshot, with no measurable gain at that scale. On big servers replay is a gap in data and alerting, so run
+pairs.
 
 **Follow-ups.** *Storage corrupted so it will not start?* The documented last resort is to remove the
-corrupted block directories or WAL files, losing that time range; keep it off NFS. *Why not write blocks
-directly?* Two hours of samples per series compress far better in one go.
+corrupted block directories or WAL files, losing that time range; keep it off NFS. *Why a head at all, rather
+than writing blocks directly?* A block's sorted, immutable index can only be built once its time range is
+complete, and writing two hours at once means few large writes; the WAL covers the gap.
 
 </details>
 
@@ -344,11 +382,12 @@ directly?* Two hours of samples per series compress far better in one go.
 I check `prometheus_tsdb_head_series` and `rate(prometheus_tsdb_head_series_created_total[5m])` around the
 deploy, then `/api/v1/status/tsdb` (or `promtool tsdb analyze`) for the label and metric with the most values;
 in a lab it named the culprit label directly. Typical causes: a label with pod names, user IDs, request
-IDs or raw URL paths, or a new target exposing many series. Churn counts too: a label whose values change
-every few scrapes left 20,000 live series but added about 21,000 head series per change. Fixes: drop or
-rewrite the label with `metric_relabel_configs`, fix the instrumentation, aggregate with recording rules,
-and set `sample_limit` per job so one target cannot do this again (a scrape over the limit fails entirely,
-`up` 0). Restarting alone does not help: WAL replay rebuilds the same head.
+IDs or raw URL paths, or a new target exposing many series. Churn counts too: a label whose values changed
+every few scrapes kept 20,000 live series but added 20,000 head series per change. Fixes: drop or rewrite the
+label with `metric_relabel_configs`, fix the instrumentation, aggregate with recording rules, and set
+`sample_limit` per job so one target cannot do this again (a scrape over the limit fails entirely, `up` 0,
+and the limit counts samples after metric relabelling). Restarting alone does not help: WAL replay rebuilds
+the same head.
 
 **Follow-ups.** *Raise the memory limit?* As a stopgap; `GOMEMLIMIT` follows it in 3.x. *How do you stop it
 recurring?* Limits per job, review of new metrics, cardinality dashboards.
@@ -364,12 +403,13 @@ recurring?* Limits per job, review of new metrics, cardinality dashboards.
 **Strong answer.** Pull gives Prometheus control of the rate, a free health signal in `up`, and automatic
 staleness: in a lab a stopped target's series vanished within a scrape. It needs discovery and network
 reachability. Push suits short-lived batch jobs and targets that cannot be reached. Through the Pushgateway,
-though, values never expire: a pushed value stayed with `up` = 1 long after the job ended, until the group
-was deleted. So I use the Pushgateway only for service-level batch jobs, pushing a last-success timestamp
-and alerting on its age, and use remote write from agents or OTLP for fleets that cannot be scraped.
+though, values are kept until deleted: a pushed value stayed with `up` = 1 long after the job ended, until the
+group was deleted. So I use the Pushgateway only for service-level batch jobs, pushing a last-success
+timestamp and alerting on its age, scrape it with `honor_labels: true`, and use remote write from agents or
+OTLP for fleets that cannot be scraped.
 
 **Follow-ups.** *Firewalls?* Agents pushing outward with remote write. *Per-instance pushes?* They accumulate
-forever in the gateway; avoid.
+in the gateway until someone deletes them; avoid.
 
 </details>
 
@@ -385,12 +425,13 @@ one team cannot take down monitoring for everyone?**
 **Strong answer.** Collection close to the workloads: a Prometheus pair or agent per cluster, so a failure is
 contained; remote write to a horizontally scalable, multi-tenant store with per-tenant series and ingestion
 limits (G5). On every scrape job, `sample_limit` and label limits sized per team, which make a bad deploy
-fail that one target visibly (`up` 0 with "sample limit exceeded") instead of exhausting memory. Relabelling
-rules that drop known high-churn labels (pod hash, container ID) at the edge. Cardinality reported per team
-from the TSDB status API, with alerts on head-series growth and on series created per minute, because churn
-costs as much as new series. Memory sized from measured bytes per head series plus query headroom. A review
-step for new metrics in shared libraries. Pairs for availability, and graceful shutdown with memory
-snapshots to keep restarts short.
+fail that one target visibly (`up` 0 with "sample limit exceeded") instead of exhausting memory; a rejected
+scrape still creates up to the limit's worth of series, so the limits must be sized with that in mind.
+Metric relabelling that drops known high-churn labels (pod hash, container ID) at the edge. Cardinality
+reported per team from the TSDB status API, with alerts on head-series growth and on series created per
+minute, because churn costs as much as new series. Memory sized from measured bytes per head series on real
+data plus query headroom. A review step for new metrics in shared libraries. Pairs for availability, and
+graceful shutdown with memory snapshots to keep restarts short.
 
 **Follow-ups.** *How do teams get exceptions?* A higher limit, requested and recorded. *What about
 high-cardinality debugging data?* Traces and logs (G7, G8), not metrics.
@@ -402,14 +443,14 @@ high-cardinality debugging data?* Traces and logs (G7, G8), not metrics.
 | Fact | Value |
 |---|---|
 | Series | metric name + exact label set; histogram with 4 buckets = 7 series per label combination |
-| Memory (measured) | heap about 1,205 bytes per head series with a few samples; resident about twice the heap |
-| Churn (measured) | 20,000 live series, four label changes: about 308,746 head series until compaction |
+| Memory (measured) | about 1,009 to 1,011 bytes of heap and 1,476 to 2,068 of resident memory per head series with a few samples |
+| Churn (measured) | 20,000 live series, four label changes: about 80,000 more head series until compaction |
 | Staleness (measured) | missing series gone within a scrape; explicit timestamps linger 5 min (lookback) |
-| Pushgateway (measured) | pushed value stays, `up` 1, until deleted |
-| `sample_limit` (measured) | whole scrape rejected, `up` 0, "sample limit exceeded" |
-| Restart (measured) | WAL replay 0.5 s at about 330,000 series; nothing lost but missed scrapes, even with SIGKILL |
+| Pushgateway (measured) | pushed value stays, `up` 1, until deleted; scrape with `honor_labels: true` |
+| `sample_limit` (measured) | whole scrape rejected, `up` 0, "sample limit exceeded"; counted after metric relabelling |
+| Restart (measured) | WAL replay 0.5 s at about 325,000 series; every sample up to the stop kept, even with SIGKILL |
 | Disk layout | `wal/` (128 MB segments), `chunks_head/`, blocks (`chunks/`, `index`, `meta.json`, `tombstones`) |
-| Blocks | 2 h head blocks, merged up to 10% of retention or 31 d; retention 15 d default |
+| Blocks | 2 h head blocks, merged up to 10% of retention or 31 d; retention 15 d default; size retention deletes only blocks |
 | Tools | `/api/v1/status/tsdb`, `promtool tsdb analyze`, `prometheus_tsdb_head_series`, `..._created_total` |
 
 ## Self-check
@@ -423,8 +464,8 @@ until compaction and truncation, so memory follows series seen in the last two t
 
 <details markdown="1"><summary>2. Why did the SIGKILL restart lose no stored data?</summary>
 
-Every sample is written to the WAL before it counts as appended, and full chunks are memory-mapped to disk;
-start-up replays them. Only the scrapes that did not happen while the server was down are missing.
+Every appended sample is also in the WAL, and full chunks are memory-mapped to disk; start-up replays them.
+Only the scrapes that did not happen while the server was down are missing.
 
 </details>
 
@@ -436,16 +477,18 @@ expired.
 
 </details>
 
-<details markdown="1"><summary>4. With sample_limit 1000 and 20,000 series exposed, how many series did Prometheus store from that job?</summary>
+<details markdown="1"><summary>4. With sample_limit 1000 and 20,000 series exposed, how many samples did Prometheus store from that job, and how did the relabelled job pass?</summary>
 
-None: the whole scrape was rejected, `up` was 0 and the target's error read "sample limit exceeded".
+None were queryable: the whole scrape was rejected, `up` was 0 and the error read "sample limit exceeded"
+(the attempt still created series in the head). The other job dropped `demo_series` in
+`metric_relabel_configs`, and the limit counts samples after metric relabelling.
 
 </details>
 
 <details markdown="1"><summary>5. What made the head shrink in the compaction section?</summary>
 
-The head was compacted into blocks on disk, then truncated: series with no samples in the remaining head
-range (the churned ones) were removed from memory.
+The head was compacted into blocks on disk, then truncated: series with no samples left in the head range
+were removed from memory; non-live series with samples still in that range stayed.
 
 </details>
 
@@ -453,7 +496,8 @@ range (the churned ones) were removed from memory.
 
 - Prometheus documentation: storage (head, WAL, blocks, compaction, retention, sizing);
   querying basics (staleness, lookback delta); configuration (`sample_limit`, label limits,
-  `track_timestamps_staleness`, `out_of_order_time_window`); feature flags (memory snapshot on shutdown);
+  `metric_relabel_configs`, `honor_labels`, `track_timestamps_staleness`, `out_of_order_time_window`,
+  `stale_series_compaction_threshold`); feature flags (memory snapshot on shutdown, exemplar storage);
   command-line flags (`--auto-gomemlimit`). <https://prometheus.io/docs/prometheus/latest/storage/>,
   <https://prometheus.io/docs/prometheus/latest/querying/basics/#staleness>,
   <https://prometheus.io/docs/prometheus/latest/configuration/configuration/>,
@@ -462,3 +506,4 @@ range (the churned ones) were removed from memory.
   <https://prometheus.io/docs/practices/instrumentation/>, <https://prometheus.io/docs/practices/pushing/>
 - Prometheus TSDB format documentation. <https://github.com/prometheus/prometheus/tree/main/tsdb/docs/format>
 - Pushgateway. <https://github.com/prometheus/pushgateway>
+- Go, *A Guide to the Go Garbage Collector* (GOGC and the memory limit). <https://go.dev/doc/gc-guide>

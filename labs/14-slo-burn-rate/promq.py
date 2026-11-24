@@ -1,12 +1,14 @@
 """Small HTTP helper for the G3 and G4 labs (standard library only).
 
-  promq.py PORT q EXPR [TIME]          instant query: one line per series "labels value", EMPTY, or ERROR: msg
+  promq.py PORT q EXPR [TIME]          instant query: one line per series "labels value", EMPTY, or ERROR: msg;
+                                       then NOTE: lines for PromQL warnings and infos
+  promq.py PORT nhb EXPR               native histogram: populated buckets and median bucket width ratio
   promq.py PORT v EXPR [TIME]          first value only (or EMPTY / ERROR: msg)
   promq.py PORT samples EXPR           raw samples of a range-vector selector: "ts value" lines
   promq.py PORT mem                    force a GC through pprof, then print heap_inuse rss head_series head_chunks
   promq.py PORT wait EXPR OP VAL SECS  poll every 0.5 s until EXPR's first value OP VAL; print seconds or TIMEOUT
   promq.py PORT ready SECS             poll /-/ready; print seconds until HTTP 200, or TIMEOUT
-  promq.py - get URL | put URL BODY | delete URL
+  promq.py - get URL | put URL BODY | post URL [BODY] | delete URL
 """
 import json, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -33,7 +35,11 @@ def query(port, expr, t=None):
         return "ERROR", body.strip()[:300]
     if d.get("status") != "success":
         return "ERROR", d.get("error", body)[:300]
+    ANN[:] = d.get("warnings", []) + d.get("infos", [])
     return d["data"]["resultType"], d["data"]["result"]
+
+
+ANN = []  # PromQL warnings and infos of the last query
 
 
 def fmt_labels(m):
@@ -75,6 +81,13 @@ def main():
                     print(fmt_labels(r["metric"]), "native histogram count=%s buckets=%d" % (h["count"], len(h.get("buckets", []))))
                 else:
                     print(fmt_labels(r["metric"]), "%d samples" % len(r.get("values", [])))
+        for a in ANN:
+            print("NOTE: " + a[:200])
+    elif cmd == "nhb":  # native histogram: number of populated buckets and median upper/lower bound ratio
+        kind, res = query(port, args[0])
+        h = res[0]["histogram"][1]
+        ratios = sorted(float(b[2]) / float(b[1]) for b in h["buckets"] if float(b[1]) > 0)
+        print("%d %.4f" % (len(h["buckets"]), ratios[len(ratios) // 2]))
     elif cmd == "v":
         print(first(port, args[0], args[1] if len(args) > 1 else None))
     elif cmd == "samples":
@@ -85,7 +98,8 @@ def main():
             for ts, v in res[0].get("values", []):
                 print("%.3f %s" % (float(ts), v))
     elif cmd == "mem":
-        http("GET", "http://localhost:%s/debug/pprof/heap?gc=1" % port, timeout=60)
+        for _ in range(2):  # two forced GCs, so memory freed by finalisers in the first is released too
+            http("GET", "http://localhost:%s/debug/pprof/heap?gc=1" % port, timeout=60)
         _, body = http("GET", "http://localhost:%s/metrics" % port)
         want = ["go_memstats_heap_inuse_bytes", "process_resident_memory_bytes",
                 "prometheus_tsdb_head_series", "prometheus_tsdb_head_chunks"]
@@ -124,6 +138,9 @@ def main():
         print(http("GET", args[0])[1])
     elif cmd == "put":
         code, body = http("PUT", args[0], args[1])
+        print(code, body.strip())
+    elif cmd == "post":
+        code, body = http("POST", args[0], args[1] if len(args) > 1 else "")
         print(code, body.strip())
     elif cmd == "delete":
         code, body = http("DELETE", args[0])

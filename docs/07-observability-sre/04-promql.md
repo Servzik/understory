@@ -27,13 +27,13 @@ adds a live scrape to compare classic and native histograms against the true val
  instant vector   one sample per series at the evaluation time (newest within the 5-minute lookback)
  range vector     samples per series in (t - range, t]   <- left-open in Prometheus 3
  rate(x[r])       per-second increase over the range, reset-aware, extrapolated towards the range edges
- increase(x[r])   rate x range (so also extrapolated: not an integer)        irate: last two samples only
+ increase(x[r])   rate x range (so also extrapolated: not necessarily an integer)   irate: last two samples only
  order            rate per series first, then aggregate:  sum by (job) (rate(x[5m]))
  aggregation      sum/avg/max/count/topk ... by (labels) | without (labels)
  binary ops       match series with identical labels; on(...) / ignoring(...) choose the labels;
                   group_left/group_right allow many-to-one; duplicates on the "one" side are an error
  histograms       classic: one series per bucket (le), quantiles interpolated inside a bucket
-                  native: one series, exponential buckets, far finer for the same cost
+                  native: one series, exponential buckets: fewer series, finer resolution, larger samples
 ```
 
 ## How it actually works
@@ -44,8 +44,9 @@ The lab script ([lab page](../labs/slo-burn-rate.md), `run-g4.sh` in `labs/14-sl
 series with exact values, one sample every 15 seconds unless stated, backfills them into Prometheus v3.16.0
 with `promtool tsdb create-blocks-from openmetrics`, and runs instant queries at chosen evaluation times
 relative to the start of the data (T0). The last section starts a second Prometheus that scrapes the G3
-exporter with native histograms enabled. Figures are from runs 1 and 2, which gave identical results;
-run 2 passed 7 of 7 checks, run 1 failed one on a wrong expectation in the script (below).
+exporter with native histograms enabled. Figures are from runs 4 and 5, which passed 7 of 7 checks each with
+identical results; runs 1 to 3 were of earlier versions, and run 1 failed one check on a wrong expectation in the script (the lab page lists what they taught). Because the data is backfilled, it has no staleness markers: a series that
+"stops" in the data simply has no more samples.
 
 ### rate, irate and increase (measured)
 
@@ -60,8 +61,12 @@ A counter that grows by 1 every 15 seconds, at T0+3000 (a sample exactly at the 
 | `rate(steady_total[5m])`, `increase(steady_total[5m])` | 0.0667, 20 |
 
 A one-minute range held 4 samples, not 5: in Prometheus 3 ranges are left-open, so a sample exactly at the
-left edge is excluded (Prometheus 2 included it). Those 4 samples span 45 seconds with 3 increments;
-`rate` divides by the span covered and extrapolates towards the range edges, which gave 4 per minute here.
+left edge is excluded (Prometheus 2 included it). Those 4 samples span 45 seconds with 3 increments. `rate`
+takes the increase between the first and last sample in the range (adding back any resets), extrapolates it
+towards the range boundaries, never below zero for a counter, and divides by the range: here 3 over 45 s
+extrapolated to 4 over 60 s. In the source code the extrapolation goes all the way to a boundary when the gap
+to it is under 1.1 times the average sample interval, and otherwise by half an interval (from the
+implementation, not the documentation).
 
 The extrapolation shows when the counter moves less often than it is scraped. A counter that grows by 1
 every 60 seconds, sampled every 15:
@@ -116,7 +121,8 @@ new value as an increase, giving 9.684, more than seven times the truth. So aggr
 `irate` uses only the last two samples: very responsive, but the spike existed for exactly one evaluation.
 A graph evaluates the expression once per step; with a 60-second step the evaluations fell at T0+5355,
 5415, 5475 and so on, never at 5400, so the spike was **invisible**. `rate` over five minutes spread it into a
-plateau that every step showed. Use `rate` for graphs and alerts; if you need peaks, use a subquery at the
+plateau: a range query of `rate(spiky_total[5m])` with a 60-second step read 1.119 at every step for the
+five minutes after the spike. Use `rate` for graphs and alerts; if you need peaks, use a subquery at the
 scrape interval with `max_over_time`, as in the last row.
 
 ### Vector matching (measured)
@@ -132,21 +138,26 @@ scrape interval with `max_over_time`, as in the last row.
 | `sum by (job, instance) (rate(http_errors_total[5m])) / sum by (job, instance) (rate(http_requests_total[5m]))` | 0.03 |
 | `rate(http_requests_total[5m]) * on (instance) group_left (version) build_info` | 6.667 with `version="1.2.3"` |
 | The same at T0+6600, when `build_info` had versions 1.2.3 and 1.2.4 for the instance | error: "found duplicate series for the match group" |
+| `... * on (instance) group_left (version) topk by (instance) (1, build_info)` at T0+6600 | one result, one version |
 
 A binary operator matches series whose labels are identical, so the plain ratio silently returned nothing,
 which is the worst failure: an alert built on it never fires. `ignoring` or `on` choose the matching labels;
 `group_left` allows several left-hand series per right-hand one and keeps the extra labels; aggregating both
 sides `by` the same labels is often simpler. The info-metric join (`* on (...) group_left (labels) info`)
-copies labels such as `version` onto a metric, and fails whenever the "one" side has two series for a key,
-which is exactly what happens during a rolling deploy unless `build_info` is reduced first (for example
-`max by (instance, version)` or `topk(1, ...)` per instance).
+copies labels such as `version` onto a metric, and fails whenever the "one" side has two series for a
+matching key. In this backfilled data both versions simply overlapped for one instance. In a live server a
+target that changes version in place marks the old series stale at the same scrape, and a rolling deploy
+usually creates new instances, so the real causes are matching on labels coarser than the series (`on (job)`
+or a deployment label), explicitly timestamped or federated series, and range or subquery windows that hold
+both. Reducing the info side to one series per key, `topk by (instance) (1, build_info)`, made the join work
+again; `max by (instance, version)` would not, since it still keeps one series per version.
 
 ### A ratio with no traffic (measured)
 
 With no requests and no errors in the window, `rate(idle_errors_total[5m]) / rate(idle_requests_total[5m])`
-returned **NaN** (0/0), and `(...) > 0.0144` returned nothing, because every comparison with NaN is false. An
-error-ratio alert is therefore silent when traffic stops, which is one more reason for the `absent` and
-traffic checks in G2. `x != x` is true only for NaN, which is how to select it.
+returned **NaN** (0/0), and `(...) > 0.0144` returned nothing, because every comparison with NaN except `!=` is
+false. An error-ratio alert is therefore silent when traffic stops, which is one more reason for the
+`absent` and traffic checks in G2. `x != x` is true only for NaN, which is how to select it.
 
 ### Classic histogram quantiles (measured, exact data)
 
@@ -158,15 +169,18 @@ the fastest 90% (247.5) all come from i1, so the true p90 is 0.050 s. Buckets: 0
 | `histogram_quantile(0.9, sum by (le) (rate(lat_seconds_bucket[5m])))` | **0.099** |
 | `histogram_quantile(0.9, sum by (instance, le) (rate(lat_seconds_bucket[5m])))` | i1 0.090, i2 0.950 |
 | `avg(histogram_quantile(0.9, sum by (instance, le) (rate(lat_seconds_bucket[5m]))))` | **0.52** |
-| `histogram_quantile(0.9, sum(rate(lat_seconds_bucket[5m])))` | empty |
+| `histogram_quantile(0.9, sum(rate(lat_seconds_bucket[5m])))` | empty, with the warning "bucket label "le" is missing or has a malformed value" |
 | `sum(rate(lat_seconds_sum[5m])) / sum(rate(lat_seconds_count[5m]))` (mean) | 0.127 |
 
 Three ways to lie. Interpolation: `histogram_quantile` assumes requests are spread evenly inside a bucket, so
 every request at 50 ms became "between 0 and 100 ms" and the p90 landed at 99 ms, twice the truth.
 Averaging quantiles: the mean of the two instances' p90s, 0.52 s, describes no request at all; aggregate
 the buckets (`sum by (le)`), then take the quantile. Dropping `le`: summing without `by (le)` removes the
-label the function needs, and the query returned nothing rather than an error. The mean is a different
-statistic altogether.
+label the function needs, and the query returned an empty result with only a PromQL warning, which most
+dashboards and every alert rule ignore. The mean is a different statistic altogether. One more rule from the
+functions documentation: when the quantile falls in the `+Inf` bucket, `histogram_quantile` returns the upper
+bound of the highest finite bucket, so a p99 pinned exactly at the largest boundary means "somewhere above
+it", not that value.
 
 ### Native histograms (measured, live scrape)
 
@@ -181,15 +195,22 @@ The exporter observed 100,000 latencies from a known distribution into one histo
 | p99 | 0.4421 | 0.4900 | 0.4483 |
 | Share under 0.3 s (`histogram_fraction`) | 0.8008 | 0.8004 | 0.8041 |
 
-The native histogram's quantiles were within 1.4% of the exact values; the classic ones were off by up to
-14.5%. The fraction under 300 ms was close for both: the classic estimate interpolated across a bucket where
-the requests happened to be spread evenly (see G1), and the native one was off by 0.4%. A native histogram
-is a single series whose buckets grow exponentially (here each about 9% wider than the last), stored
-sparsely, so it gives fine resolution without one series per bucket, and its queries need no `le` (`histogram_quantile(0.9, rate(x[5m]))`). Costs and caveats from the documentation: the
-client library and the scrape must use a format that carries them (the protobuf format, negotiated when
-`scrape_native_histograms` is on), and dashboards and recording rules written for `_bucket` series need
-updating. `convert_classic_histograms_to_nhcb` can store classic histograms as native histograms with custom
-buckets, which saves series but not resolution.
+For this one seeded distribution the native histogram's quantiles were within 1.4% of the exact values,
+and the four classic buckets were off by up to 14.5%; that classic error comes from having only four
+buckets, not from classic histograms as such. The fraction under 300 ms was close for both. The classic
+estimate came out right because of how the lab's distribution was built: the (0.25, 0.5] bucket holds 25% of
+requests, unevenly, but exactly a fifth of them (5% of all) lies below 0.3, which is what linear
+interpolation assumes; the native one was off by 0.4%. A native histogram is a single series whose buckets
+grow exponentially, stored sparsely; the lab measured each populated bucket's upper bound at 1.0905
+times its lower bound (a bucket factor of 1.1 in client_golang gives schema 3, 2^(1/8)), so the error of a
+quantile is bounded by about half a bucket width, roughly ±4.5%, and the functions documentation notes that
+native histograms with standard schemas interpolate exponentially within a bucket, which fits such
+distributions better. Its queries need no `le` (`histogram_quantile(0.9, rate(x[5m]))`). Costs and caveats
+from the documentation: the client library and the scrape must use a format that carries them (the protobuf
+format, negotiated when `scrape_native_histograms` is on); each sample carries all its populated buckets (35
+here), so samples are much larger than one float; and dashboards and recording rules written for `_bucket`
+series need updating. `convert_classic_histograms_to_nhcb` can store classic histograms as native histograms
+with custom buckets, which saves series but not resolution.
 
 ### Other tools worth knowing (documentation)
 
@@ -201,6 +222,13 @@ buckets, which saves series but not resolution.
 - **`or vector(0)`** fills an empty result so a sum shows 0 instead of nothing; use deliberately, since it also
   hides missing data.
 - **`label_replace`** and **`label_join`** fix labels so that two sides can match.
+- **`predict_linear(node_filesystem_avail_bytes[6h], 4 * 3600) < 0`** is the classic "disk full in four hours"
+  alert; **`deriv`** is the slope of a gauge; **`changes`** and **`resets`** count value changes and counter
+  resets; **`topk by (label) (k, x)`** keeps the top k per group.
+- **Newer and experimental (3.x, documentation):** PromQL warnings and infos returned with results (as above);
+  `info()` for info-metric joins and `fill()` modifiers for binary operators behind feature flags; start
+  timestamps (`created-timestamp-zero-ingestion`, `use-start-timestamps`) so the first increment of a new
+  counter is not lost.
 
 ## Hands-on
 
@@ -242,11 +270,11 @@ Break-it exercises (predict first):
 |---|---|---|
 | `rate` | Stable, averages noise | Smooths spikes; extrapolated |
 | `irate` | Responsive | Depends on the step; misses or exaggerates spikes |
-| `increase` | Readable totals | Extrapolated, not integers |
+| `increase` | Readable totals | Extrapolated, not necessarily integers |
 | `anchored` / `smoothed` | Exact differences / better edge estimates | Newer; `smoothed` needs future samples (documentation) |
 | Classic histograms | Universal support, aggregatable | One series per bucket, interpolation error |
-| Native histograms | Fine resolution in one series | Protobuf scrape, tooling changes |
-| Summaries (client quantiles) | Exact per instance | Cannot be aggregated across instances |
+| Native histograms | Fine resolution in one series | Larger samples, protobuf scrape, tooling changes |
+| Summaries (client quantiles) | Accurate per instance within the configured error and window | Cannot be aggregated across instances |
 | Subqueries | Flexible | Expensive; prefer recording rules |
 
 ## Production concerns
@@ -263,11 +291,13 @@ Break-it exercises (predict first):
 
 - **"`increase()` counts events."** It returned 1.333 and 0 for a counter that only ever grows by whole
   numbers.
+- **"A p99 at exactly the top bucket boundary is the p99."** It means the quantile is in `+Inf`: somewhere
+  above.
 - **"`sum` then `rate` is the same as `rate` then `sum`."** One restart turned 1.3 per second into 9.7.
 - **"`irate` is a more precise `rate`."** It showed a spike for one evaluation, and a 60-second graph step
   missed it entirely.
 - **"A query that returns nothing means zero."** Mismatched labels, NaN comparisons and dropped `le` labels all
-  returned nothing.
+  returned nothing (the last with only a warning).
 - **"The p90 of the service is the average of the instances' p90s."** That gave 0.52 s for a true 0.050 s.
 
 ## Interview section
@@ -284,7 +314,7 @@ Break-it exercises (predict first):
 > `group_left` fix it, and an info join fails during deploys when two versions exist. Histogram quantiles
 > interpolate inside buckets, so a true 50 ms read as 99 ms, and averaging per-instance quantiles is
 > meaningless; native histograms, one series with exponential buckets, were within 1.4% of the truth where
-> classic buckets were off by 14%.
+> four classic buckets were off by 14%.
 
 ### Fundamental
 
@@ -296,7 +326,7 @@ Break-it exercises (predict first):
 
 **Strong answer.** All three handle counter resets. `rate(x[5m])` is the average per-second increase over the
 samples in the range, extrapolated towards the range edges; it is what alerts and recording rules use.
-`increase(x[5m])` is `rate` times the range, so it is extrapolated too: in a lab, a counter growing by one
+`increase(x[5m])` is `rate` times the range, so it is extrapolated too and not necessarily an integer: in a lab, a counter growing by one
 per minute gave 1.333 or 0 over one minute; Prometheus 3's `anchored` modifier gives exact differences.
 `irate(x[5m])` uses only the last two samples in the range, so it follows fast changes but is noisy and
 depends on the graph step: a 60-second step missed a spike that a 15-second step showed at 20 per second.
@@ -333,14 +363,15 @@ after `rate`.
 
 **What is being tested.** Understanding of histogram_quantile.
 
-**Strong answer.** Three ways. Interpolation: within a bucket, requests are assumed evenly spread, so in a lab
+**Strong answer.** Four ways. Interpolation: within a bucket, requests are assumed evenly spread, so in a lab
 every request at 50 ms became "somewhere up to 100 ms" and the p90 read 99 ms. Bucket layout: the answer can
-only be as good as the buckets around it; a p99 between 0.5 and 1 s is a guess in that range. Aggregation:
+only be as good as the buckets around it; a p99 between 0.5 and 1 s is a guess in that range, and a quantile
+in the `+Inf` bucket is reported as the highest finite boundary, so it hides how slow the tail is. Aggregation:
 quantiles cannot be averaged; the mean of two instances' p90s gave 0.52 s for a true 0.050 s. Correct
-aggregation sums the bucket rates `by (le)` first; forgetting `le` returned nothing. For SLOs prefer the
+aggregation sums the bucket rates `by (le)` first; forgetting `le` returned nothing but a warning. For SLOs prefer the
 fraction of requests under a threshold, with a bucket at the threshold (G1).
 
-**Follow-ups.** *Summaries?* Accurate per instance, impossible to aggregate. *How do you choose buckets?*
+**Follow-ups.** *Summaries?* Accurate per instance within their configured error, impossible to aggregate. *How do you choose buckets?*
 Around the SLO thresholds and the expected range.
 
 </details>
@@ -351,12 +382,14 @@ Around the SLO thresholds and the expected range.
 
 **What is being tested.** Current Prometheus features and their trade-offs.
 
-**Strong answer.** A native histogram is one series with sparse, exponentially growing buckets chosen by the
-client, instead of one series per fixed bucket. In a lab with 100,000 observations, its p50, p90 and p99
+**Strong answer.** A native histogram is one series with sparse, exponentially growing buckets, instead of
+one series per fixed bucket. In a lab with 100,000 observations from one distribution, its p50, p90 and p99
 were within 1.4% of the exact values, while four classic buckets were off by up to 14.5%; it stored 35
-populated buckets in one series against five series for the classic form. Queries need no `le`. Costs:
-client library support, the protobuf scrape format (`scrape_native_histograms`), and rewriting dashboards
-and rules that use `_bucket`; during migration both forms can be scraped, which doubles the cost.
+populated buckets, each about 9% wider than the last, in one series against five series for the classic
+form, so the quantile error is bounded by about half a bucket width. Queries need no `le`. Costs: client
+library support, the protobuf scrape format (`scrape_native_histograms`), larger samples (each carries all
+its buckets), and rewriting dashboards and rules that use `_bucket`; during migration both forms can be
+scraped, which adds the classic series back.
 
 **Follow-ups.** *Can old classic histograms benefit?* `convert_classic_histograms_to_nhcb` stores them as
 native histograms with custom buckets: fewer series, same resolution. *Federation and remote write?*
@@ -434,8 +467,9 @@ many-to-one match had duplicates for the match group, which PromQL refuses.
 
 <details markdown="1"><summary>5. Why was the classic p90 0.099 s when every fast request took exactly 0.050 s?</summary>
 
-`histogram_quantile` only knows the bucket counts; it placed the 247.5th of 250 requests in the 0 to 0.1 s
-bucket by linear interpolation, at 0.099 s.
+`histogram_quantile` only knows the bucket counts. The 90th percentile is the 247.5th of 275 requests, which
+falls in the 0 to 0.1 s bucket holding 250; linear interpolation put it at 247.5/250 of the way through the
+bucket, 0.099 s.
 
 </details>
 
@@ -454,3 +488,5 @@ bucket by linear interpolation, at 0.099 s.
   <https://prometheus.io/docs/practices/rules/>
 - Prometheus 3.0 migration guide (range selector change). <https://prometheus.io/docs/prometheus/latest/migration/>
 - Pint (Prometheus rule linter). <https://github.com/cloudflare/pint>
+- client_golang native histogram options (`NativeHistogramBucketFactor`).
+  <https://pkg.go.dev/github.com/prometheus/client_golang/prometheus#HistogramOpts>

@@ -69,57 +69,69 @@ See the break-it exercises in G1 and G2: a bucket at 300 ms, 4xx as errors, more
   alert does.
 - What burn-rate alerting misses (low traffic, missing data, slow burns), and how to test alert rules.
 
-## Part G3: Prometheus internals (`run-g3.sh`, runs 6 and 6 (draft))
+## Part G3: Prometheus internals (`run-g3.sh`, runs 7 and 8)
 
-**Status: tested.** `run-g3.sh` (9 checks) passed 9/9 on runs 6 and 6 (draft) on 2026-11-24 (Prometheus v3.16.0,
-Pushgateway v1.11.4, an exporter built from `exporter/main.go` with client_golang v1.25.0 and
-`golang:1.27.4-alpine`). **Time:** about 7 to 8 minutes. Prometheus on `localhost:9094`, the exporter on
-18081, the Pushgateway on 9095; a Docker network `g3-net` and a volume `g3-data`, all removed at the end
-(`KEEP=1` keeps them). The helper `promq.py` (standard-library Python) does every HTTP call.
+**Status: tested.** `run-g3.sh` (9 checks) passed 9/9 on its seventh and eighth runs on 2026-11-24
+(Prometheus v3.16.0, Pushgateway v1.11.4, an exporter built from `exporter/` with client_golang v1.25.0
+pinned in `go.mod` and `go.sum`, on `golang:1.27.4-alpine`). **Time:** about 8 minutes. Prometheus on
+`localhost:9094`, the exporter on 18081, the Pushgateway on 9095; a Docker network `g3-net` and a volume
+`g3-data`, all removed at the end (`KEEP=1` keeps them). The helper `promq.py` (standard-library Python) does
+every HTTP call. A lock file (`out/g3.lock`) stops a second run, and only the run holding it cleans up.
 
 The exporter exposes `demo_series{id="gG-i"}` gauges (how many, and which generation of label values, set
 with `/set?n=N&gen=G`), a histogram with classic and native buckets (`/observe`, with the exact values at
 `/truth`), and a flag pair for the staleness test, one of them with an explicit timestamp.
 
-| Section | What it does | Measured |
+| Section | What it does | Measured (runs 7 and 8) |
 |---|---|---|
 | 1. Series | 1,000 gauges and a histogram; which series a scrape stores | 1,007 samples per scrape plus 5 scrape series; `job` and `instance` added |
-| 2. Memory per series | 0 to 200,000 series; heap after a forced GC (`/debug/pprof/heap?gc=1`) | 1,205 bytes per head series (R² 0.999) |
-| 3. Churn | 20,000 live series, label values changed four times | head grew by 83,972 (20,993 per change) while `count()` stayed 20,000 |
-| 4. Staleness | a series removed, one with an explicit timestamp removed, the target stopped | gone within one scrape; the timestamped one present at +299 s, gone at +301 s; all series gone when `up` became 0 |
+| 2. Memory per series | 0 to 200,000 series; heap and resident memory after two forced GCs | heap 1,009 to 1,011 bytes per head series (R² 0.999), resident 1,476 to 2,068 |
+| 3. Churn | 20,000 live series, label values changed four times | head grew by 80,000 (20,000 per change) while `count()` stayed 20,000 |
+| 4. Staleness | a series removed, one with an explicit timestamp removed, the target stopped | gone within 4.1 to 4.2 s; the timestamped one present at +299 s, gone at +301 s; all series gone when `up` became 0 |
 | 5. Pushgateway | push, wait 30 s, delete | value unchanged with `up` 1 until `DELETE` |
-| 6. `sample_limit` | 1,000 limit, 20,000 exposed | `up` 0, "sample limit exceeded", nothing queryable, yet 993 series created per new set of label values |
-| 7. Restarts | SIGTERM, SIGKILL, SIGTERM with `memory-snapshot-on-shutdown`, at about 330,000 head series | WAL replay about 0.5 s; all data kept; only missed scrapes lost |
-| 8. Compaction | restart with hidden 2-minute block flags | 3 blocks; head truncated from about 330,000 to about 143,000 series; `promtool tsdb analyze` names `id` |
+| 6. Limits | config reload adds two jobs with `sample_limit` 1000 while 20,000 series are exposed, one dropping `demo_series` in `metric_relabel_configs` | limited job `up` 0, "sample limit exceeded", nothing queryable, yet 993 series created per new set of label values; relabelled job `up` 1 (20,007 samples scraped, 7 kept) |
+| 7. Restarts | SIGTERM, SIGKILL, SIGTERM with `memory-snapshot-on-shutdown`, at about 325,000 head series; samples of one series up to the stop counted before and after | WAL replay 0.45 to 0.49 s; identical counts every time |
+| 8. Compaction | restart with hidden 2-minute block flags | 3 blocks; head truncated from about 324,000 to 125,000 to 145,000 series; `promtool tsdb analyze` names `id` |
 | 9. GOMEMLIMIT | a 512 MiB container limit, with and without `--no-auto-gomemlimit` | 483,183,820 bytes (90%) by default; Go's no-limit default otherwise |
 
-What the earlier runs taught: **run 1** called Windows Python with a POSIX path to `promq.py` and was stopped;
-its shell kept running as an orphan after the stop and, at its own exit, removed run 2's containers (same
-names), so **run 2** failed and both were killed. **Runs 3 and 4** passed 8 of 8; the churn step added 20,993
-series rather than 20,000, so a breakdown by job was added, which traced the extra to the rejected scrapes of
-the limited job. **Run 5** added the GOMEMLIMIT section and a count of those series through
-`/api/v1/series`, which read 0 (series created by a rejected scrape appeared there only later), so the count
-now comes from the change in `prometheus_tsdb_head_series`; it also printed the breakdown on one line.
+What the earlier runs taught:
 
-## Part G4: PromQL mastery (`run-g4.sh`, run 2, draft)
+- **Run 1** called Windows Python with a POSIX path to `promq.py` and was stopped; its shell kept running as an
+  orphan and, at its own exit, removed run 2's containers (same names), so **run 2** failed. The lock file now
+  prevents that.
+- **Runs 3 and 4** passed 8 of 8; each churn step added 20,993 series rather than 20,000, and a breakdown by
+  job traced the extra to rejected scrapes of the limited job.
+- **Run 5** added the GOMEMLIMIT section and counted those series through `/api/v1/series`, which read 0
+  (they appeared there only later); the count now comes from the change in `prometheus_tsdb_head_series`.
+- **Run 6** passed 9 of 9. An independent review then asked for: the limited jobs to be added only in
+  section 6 (so they no longer distort the memory and churn sections); a restart check comparing counts at
+  the stop time (the old one would have passed with lost samples); resident-memory slopes; relabelling
+  under the limit; waits on the new label generation instead of fixed sleeps; checks that the flag was
+  visible before removing it; a lock and leftover volume/network checks; and pinned Go modules. Runs 7 and 8
+  are the final runs.
 
-**Status: tested.** `run-g4.sh` (7 checks) passed 7/7 on run 2 (draft) on 2026-11-24 (Prometheus v3.16.0; the G3
-exporter image, so run `run-g3.sh` first). **Time:** under a minute. Prometheus on `localhost:9096` (the
-backfilled data) and 9097 (a live scrape with native histograms), the exporter on 18082.
+## Part G4: PromQL mastery (`run-g4.sh`, runs 4 and 5)
+
+**Status: tested.** `run-g4.sh` (7 checks) passed 7/7 on its fourth and fifth runs on 2026-11-24 with identical
+output (Prometheus v3.16.0; the G3 exporter image, so run `run-g3.sh` first). **Time:** under a minute.
+Prometheus on `localhost:9096` (the backfilled data) and 9097 (a live scrape with native histograms), the
+exporter on 18082.
 
 Two hours of series with exact values (one sample every 15 s unless noted) are backfilled with promtool and
-queried at chosen times, so every result can be checked by hand; both runs gave identical results.
+queried at chosen times, so every result can be checked by hand; backfilled data has no staleness markers.
 
 | Section | Measured |
 |---|---|
 | 1. `rate`, `irate`, `increase` | 1-minute range held 4 samples (left-open); `increase` of a +1-per-minute counter 1.333, 1.333, 1.333, 0; with `anchored` 1, 1, 1, 1; `rate(x[1m])` at 60 s scrapes empty |
 | 2. Resets | `sum(rate())` 1.298 (true 1.333); `rate(sum()[5m:15s])` 9.684 |
-| 3. Spike | `irate` 20.07 at the spike, 0.067 one scrape later; maximum over a 60 s-step range query 0.067, over a 15 s step 20.07 |
-| 4. Matching | label mismatch: empty; many-to-one without `group_left`: error; info join with two versions: "found duplicate series for the match group" |
+| 3. Spike | `irate` 20.07 at the spike, 0.067 one scrape later; maximum over a 60 s-step range query 0.067, over a 15 s step 20.07; `rate(x[5m])` 1.119 at every 60 s step for five minutes after |
+| 4. Matching | label mismatch: empty; many-to-one without `group_left`: error; info join with two versions for one instance: "found duplicate series for the match group"; `topk by (instance) (1, build_info)` fixes it |
 | 5. No traffic | 0/0 NaN; `NaN > 0.0144` empty |
-| 6. Classic quantiles | true p90 0.050 s: `histogram_quantile` 0.099; average of per-instance p90s 0.52; without `le`: empty |
-| 7. Native histograms | 100,000 observations: native within 1.4% of exact p50, p90, p99, classic up to 14.5% off; 35 native buckets in one series |
+| 6. Classic quantiles | true p90 0.050 s: `histogram_quantile` 0.099; average of per-instance p90s 0.52; without `le`: empty plus a PromQL warning |
+| 7. Native histograms | 100,000 observations: native within 1.4% of exact p50, p90, p99, four classic buckets up to 14.5% off; 35 native buckets, each 1.0905 times the one below |
 
-What the earlier run taught: **run 1** failed one check on a wrong expectation in the script: across a
+What the earlier runs taught: **run 1** failed one check on a wrong expectation in the script: across a
 counter reset, `sum(rate())` read 1.298, not 1.333, because the requests between the last sample before the
-restart and the restart are never seen. The check now accepts that, and the chapter explains it.
+restart and the restart are never seen. **Runs 2 and 3** passed; the review then asked for the `rate`
+plateau, the working info-join fix, the missing-`le` warning and the native bucket width to be measured
+rather than stated, and runs 4 and 5 are the final runs.

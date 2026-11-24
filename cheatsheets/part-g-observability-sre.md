@@ -52,17 +52,17 @@ absent_over_time(http_requests_total{job="api"}[5m])
 **The 60-second version.** Series = metric name + exact label set. Scrapes append to the in-memory head
 (WAL for durability, full chunks mmapped); every 2 h the head becomes an immutable block and is truncated.
 Memory follows head series, including churned ones until truncation. Vanished series get staleness markers;
-explicit timestamps and Pushgateway values do not. `sample_limit` fails a whole scrape. Restarts replay the
-WAL.
+explicitly timestamped ones do not, and Pushgateway values never vanish because the gateway keeps exposing
+them. `sample_limit` (counted after metric relabelling) fails a whole scrape. Restarts replay the WAL.
 
 | | |
 |---|---|
 | Series math | histogram with 4 buckets = 7 series per label combination; Prometheus adds 5 series per target |
-| Memory (measured) | about 1.1 to 1.2 KB of heap per head series with a few samples; RSS about twice the heap |
-| Churn (measured) | 20,000 live, 4 label changes: head +84,000 until compaction |
+| Memory (measured) | about 1,010 bytes of heap and 1,500 to 2,100 of resident memory per head series with a few samples |
+| Churn (measured) | 20,000 live, 4 label changes: head +80,000 until compaction |
 | Staleness (measured) | gone within one scrape; explicit timestamp lingers 5 min |
-| Limits (measured) | `sample_limit` exceeded: `up` 0, nothing queryable, yet up to the limit's worth of series created |
-| Restart (measured) | SIGKILL lost only missed scrapes; replay about a second at 309,000 series |
+| Limits (measured) | `sample_limit` exceeded: `up` 0, nothing queryable, yet 993 series created per new label set; counted after metric relabelling |
+| Restart (measured) | SIGKILL kept every sample up to the kill; replay about 0.5 s at about 325,000 series |
 | Layout | `wal/` 128 MB segments, `chunks_head/`, blocks with `chunks/ index meta.json tombstones` |
 | GOMEMLIMIT (measured) | 90% of the container limit by default in 3.x |
 
@@ -75,9 +75,10 @@ topk(10, count by (__name__) ({__name__=~".+"}))      # expensive; prefer /api/v
 ## G4 PromQL mastery
 
 **The 60-second version.** Ranges are left-open. `rate` is reset-aware and extrapolated; `increase` is not
-an integer; `irate` depends on the step. Rate before sum. Binary operators need identical labels: `on`,
-`ignoring`, `group_left`. 0/0 is NaN and comparisons with NaN are false. Histogram quantiles interpolate;
-aggregate buckets `by (le)`, never average quantiles; native histograms are far more precise.
+necessarily an integer; `irate` depends on the step. Rate before sum. Binary operators need identical
+labels: `on`, `ignoring`, `group_left`. 0/0 is NaN and every comparison with NaN except `!=` is false. Histogram
+quantiles interpolate, and a quantile in `+Inf` reads as the top finite boundary; aggregate buckets `by (le)`,
+never average quantiles; native histograms are far more precise.
 
 | | |
 |---|---|
@@ -85,8 +86,8 @@ aggregate buckets `by (le)`, never average quantiles; native histograms are far 
 | Short range (measured) | `rate(x[1m])` at 60 s scrapes: empty |
 | Order (measured) | after one restart: `sum(rate())` 1.30, `rate(sum())` 9.68 (true 1.33) |
 | `irate` (measured) | spike 20.07/s at a 15 s step, invisible (0.067) at 60 s |
-| Matching (measured) | extra label: empty; many-to-one: needs `group_left`; duplicate info series: error |
-| Quantiles (measured) | true p90 0.050 read 0.099; average of p90s 0.52; native within 1.4%, classic up to 14.5% off |
+| Matching (measured) | extra label: empty; many-to-one: needs `group_left`; duplicate info series: error, fixed by `topk by (instance) (1, ...)` |
+| Quantiles (measured) | true p90 0.050 read 0.099; average of p90s 0.52; no `le`: empty plus warning; native within 1.4%, four classic buckets up to 14.5% off |
 
 ```promql
 sum by (job) (rate(http_requests_total[5m]))
