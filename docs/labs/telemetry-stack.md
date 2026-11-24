@@ -3,5 +3,7 @@
 ---
 
 Source files: `labs/18-llm-telemetry/run-g7.sh`, the traced service in `svc/` (`svc.py`, `Dockerfile`) and the
-helper `traceq.py`; the script writes its Collector configurations into its work folder. Chapter:
-[G7: OpenTelemetry and tracing](../07-observability-sre/07-opentelemetry-tracing.md).
+helper `traceq.py`; `run-g8.sh` with `logq.py` and `loki/loki.yaml`; the scripts write their Collector
+configurations into their work folders. Chapters:
+[G7: OpenTelemetry and tracing](../07-observability-sre/07-opentelemetry-tracing.md),
+[G8: Logging, Loki and ELK](../07-observability-sre/08-logging-loki-elk.md).

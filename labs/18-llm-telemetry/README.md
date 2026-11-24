@@ -1,10 +1,10 @@
-# Lab: telemetry stack (OpenTelemetry, Collector, Jaeger)
+# Lab: telemetry stack (OpenTelemetry, Collector, Jaeger, Loki, Elasticsearch)
 
 **Status: tested.** `run-g7.sh` (5 checks) passed 5/5 on its seventh and eighth runs on 2026-11-24
 (OpenTelemetry Collector Contrib 0.165.0, Jaeger 2.23.0, OpenTelemetry Python SDK 1.45.2 on
 `python:3.14.10-slim`). Runs 1 to 6 were of earlier versions; see below.
 **Time:** about 3 to 4 minutes to run, 40 minutes to read the output and try the break-it exercises.
-**Teaches:** G7. This folder is also the shared stack for the LLM telemetry chapters (H16 to H18), which will
+**Teaches:** G7; `run-g8.sh` (below) teaches G8. This folder is also the shared stack for the LLM telemetry chapters (H16 to H18), which will
 add their own scripts here.
 
 ## Prerequisites
@@ -70,3 +70,26 @@ After a `KEEP=1` run, remove the containers and network before the next run:
 - Why tail sampling needs all spans of a trace at one Collector, and how the load-balancing exporter achieves
   it.
 - Why metrics are computed from spans before sampling.
+
+## Part G8: logs in Loki and Elasticsearch, and a durable pipeline (`run-g8.sh`, runs 3 and 4 (draft))
+
+**Status: tested.** `run-g8.sh` (4 checks) passed 4/4 on runs 3 and 4 (draft) on 2026-11-24 (Loki 3.7.10, Elasticsearch
+9.5.7, OpenTelemetry Collector Contrib 0.165.0). **Time:** about 5 minutes. Loki on `127.0.0.1:13100`
+(configuration in `loki/loki.yaml`: filesystem storage, TSDB index, ingestion rate raised for the bulk load),
+Elasticsearch on `127.0.0.1:19200` (single node, security off for this local lab, 1 GB heap; the container
+needs about 1.5 GB). Volumes `g8-logs`, `g8-colstate`, `g8-lokidata`; network `g8-net`; all removed at the end
+(`KEEP=1` keeps them). `logq.py` generates the logs (fixed seed), pushes them and runs the queries.
+
+| Section | What it does | Measured (runs 3 and 4 (draft)) |
+|---|---|---|
+| 1. Storage | 200,000 JSON lines (53.2 MiB) to Loki (labels service, level) and Elasticsearch (dynamic mapping); Loki flushed, Elasticsearch force-merged | Loki 30 streams (automatic stream sharding), 10.2 MiB of chunks; Elasticsearch 48 to 52 MiB, 19 fields and sub-fields |
+| 2. Queries | checkout count, a needle order ID, a structured filter, a phrase; each twice | all exact in both; Loki read about 13 MB for one service and about 66 to 72 MB for searches across all streams; Elasticsearch 1 to 12 ms |
+| 3. Cardinality | 20,000 lines with `user_id` as a Loki label; a new stream from another team; a 1,200-field Elasticsearch document | Loki at 5,000 streams, HTTP 429, 6,355 lines stored, 13,646 discarded (`stream_limit`), the other team refused too; Elasticsearch "Limit of total fields [1000] has been exceeded" |
+| 4. Pipeline | Collector `file_log` -> `otlp_http` -> a fresh Loki; Loki down 20 s; in-memory queue, then a kill, then `file_storage` | 600 of 600; 354 to 358 of 600 after the kill; 596 to 600 of 600 with `file_storage` (a SIGKILL can still cost the last few lines) |
+
+What the earlier runs taught: **run 1** passed 2 of 4: the Loki image has no shell, so the disk size could not be
+measured inside it (now a helper container reads Loki's volume), the stream metric carries a label (so an exact
+name match read 0), and the pipeline section received nothing, because section 3 had already used up the
+tenant's 5,000-stream limit, so the writer's new stream was refused: a finding the lab now measures on purpose,
+with a fresh Loki for section 4. **Runs 2 and 3** passed 4 of 4; the label listing explained the 30 streams, and
+the receiver moved to its new name `file_log`.

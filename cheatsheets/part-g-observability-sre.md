@@ -151,3 +151,29 @@ exporters:
     protocol: {otlp: {tls: {insecure: true}}}
     resolver: {dns: {hostname: otel-gateway-headless.observability.svc.cluster.local, port: 4317}}
 ```
+
+## G8 Logging: Loki and ELK
+
+**The 60-second version.** Elasticsearch indexes every field and answers any search from the index; Loki indexes
+only labels and scans compressed chunks. Labels are low-cardinality; IDs go in the line or structured metadata.
+Both refuse unbounded keys (Loki's per-tenant stream limit, Elasticsearch's field limit). A lossless-enough
+pipeline needs saved file offsets and a queue on disk, not just retries.
+
+| | |
+|---|---|
+| Storage (measured, 53 MiB raw) | Loki about 10 MiB of chunks; Elasticsearch about 48 to 52 MiB |
+| Queries (measured) | Loki: about 13 MB read for one service, about 66 to 72 MB for a needle; Elasticsearch: milliseconds |
+| Loki limits (measured) | 5,000 streams per tenant, then 429 for everyone in the tenant; 429 pushes partly stored |
+| Elasticsearch limits (measured) | 1,000 fields per index |
+| Pipeline (measured) | outage only 600/600; kill with in-memory queue about 40% lost; file_storage queue + offsets 596 to 600 of 600 |
+
+```yaml
+extensions: {file_storage: {directory: /var/lib/otelcol/state}}
+receivers:
+  file_log: {include: [/var/log/app/*.log], storage: file_storage}
+exporters:
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+    sending_queue: {enabled: true, storage: file_storage}
+    retry_on_failure: {enabled: true, max_elapsed_time: 300s}
+```

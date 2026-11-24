@@ -148,6 +148,7 @@ nav:
       - G4 PromQL mastery: 07-observability-sre/04-promql.md
       - G6 Grafana and dashboard design: 07-observability-sre/06-grafana-dashboards.md
       - G7 OpenTelemetry and tracing: 07-observability-sre/07-opentelemetry-tracing.md
+      - G8 Logging, Loki and ELK: 07-observability-sre/08-logging-loki-elk.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -198,5 +199,5 @@ nav:
       - Terraform: labs/terraform.md
       - GitOps, release safety and migrations: labs/gitops.md
       - SLOs, Prometheus and Grafana: labs/slo-burn-rate.md
-      - Telemetry stack (OpenTelemetry): labs/telemetry-stack.md
+      - Telemetry stack (tracing and logs): labs/telemetry-stack.md
   - Glossary: glossary.md
