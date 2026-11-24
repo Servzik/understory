@@ -224,26 +224,27 @@ pool without trace-ID routing (it helps only with late spans).
 
 <details markdown="1"><summary>Answer</summary>
 
-**What is being tested.** Index-labels versus index-everything, with costs.
+**What is being tested.** Index-labels versus index-fields, with costs.
 
-**Strong spoken answer.** It depends on how the logs are queried. Elasticsearch indexes every field, so arbitrary
+**Strong spoken answer.** It depends on how the logs are queried. Elasticsearch indexes fields, so arbitrary
 searches and aggregations are fast, and the cost is paid at ingest in CPU, heap and disk, plus mapping
-management. Loki indexes only label sets and stores compressed chunks, usually on object storage, so storage
-and ingest are cheap and queries pay by scanning the selected streams. In a lab with the same 200,000 JSON
-lines, Loki stored about a fifth of the raw size and Elasticsearch about the raw size; both answered exactly,
-but Loki read tens of megabytes to find one order ID where Elasticsearch took milliseconds. Operational logs
-queried by service and time favour Loki; security analytics, audit search and heavy ad-hoc aggregation favour
-Elasticsearch or OpenSearch. Many companies run both for different classes of logs.
+management. Loki indexes only label sets and stores compressed chunks, usually on object storage, so storage and
+ingest are cheap and queries pay by scanning the selected streams. In a lab with the same 200,000 JSON lines,
+Loki's chunks were about a fifth of the raw size, a plain Elasticsearch index with dynamic mapping about the raw
+size, and Elasticsearch 9's default logs data stream, with logsdb and best_compression, about half; both
+answered exactly, but Loki read every line to find one order ID where Elasticsearch looked it up in
+milliseconds. Operational logs queried by service and time favour Loki; security analytics, audit search and
+heavy ad-hoc aggregation favour Elasticsearch or OpenSearch. Many companies run both for different classes.
 
 **Follow-up chain.**
 
 1. *What makes Loki expensive?* Broad selectors with text filters over long ranges, and high-cardinality labels.
-2. *What makes Elasticsearch expensive?* Indexing fields nobody searches, `text` plus `keyword` on every string,
-   too many small shards.
+2. *What makes Elasticsearch expensive?* Plain indices with dynamic mapping, `text` plus `keyword` on every string,
+   too many small shards; data streams with the logs template and explicit mappings help.
 
 **Weak answer and red flags.** "Loki is always cheaper." "Elasticsearch does not scale."
 
-**Chapter:** [G8](../07-observability-sre/08-logging-loki-elk.md#the-same-questions-to-both-measured).
+**Chapter:** [G8](../07-observability-sre/08-logging-loki-elk.md#the-same-questions-to-loki-and-the-plain-index-measured).
 
 </details>
 
@@ -255,19 +256,20 @@ Elasticsearch or OpenSearch. Many companies run both for different classes of lo
 
 **What is being tested.** Durability of log shipping.
 
-**Strong spoken answer.** I look at the three places logs are lost: not yet read from the file, buffered in the
-agent, and refused by the backend. The agent must save its file offsets and keep its send queue on disk; in a
-lab with an OpenTelemetry Collector, retries alone carried an in-memory queue through a 20-second Loki outage,
-but killing the Collector mid-outage lost about 40% of 600 lines, and with `file_storage` for the queue and the
-offsets 596 to 600 arrived across runs: a SIGKILL can still cost the last few lines. The node's log files must outlive the container long enough to be shipped (log
-rotation settings), and if the node itself and its disk die, only a replicated buffer off the node (Kafka or a
-gateway tier) covers the last seconds. Then alert on the agent's dropped and refused counters and size the
-disk queue for the longest outage you accept.
+**Strong spoken answer.** I look at where logs are lost: not yet read from the file (or rotated away by the
+kubelet before the agent read them), inside the agent between reading and queueing, buffered in the agent's queue,
+and refused by the backend or dropped when retries give up. In a lab with an OpenTelemetry Collector, retries alone
+carried an in-memory queue through a Loki outage of about 40 seconds; killing the Collector mid-outage lost one
+large contiguous range of lines; with `file_storage` for the queue and the file offsets only a handful were lost,
+the lines still in the receiver's in-memory batch; and with the alpha synchronous log emitter none. Retries give up
+after `max_elapsed_time`, 300 seconds by default, persistent queue or not, so I set it for the outage I accept and
+size the disk for it. If the node and its disk die, only a replicated buffer off the node (Kafka or a gateway tier)
+covers the last seconds. Then I alert on the agent's dropped and refused counters.
 
 **Follow-up chain.**
 
-1. *At-least-once means duplicates?* Yes, after a restart a batch can be sent twice; dedupe downstream if it
-   matters.
+1. *At-least-once means duplicates?* Yes, after a restart a batch can be sent twice; lines re-read get new observed
+   timestamps, so the backend will not drop them as duplicates.
 2. *Backend returning 429?* Do not retry limit errors forever; fix the cause (labels, rate limits).
 
 **Weak answer and red flags.** "Logs are best effort." "Turn on retries."
@@ -276,7 +278,7 @@ disk queue for the longest outage you accept.
 
 </details>
 
-### OBS-10 A team added `request_id` as a Loki label and now nobody's new logs are accepted. Explain and fix.
+### OBS-10 A team added `request_id` as a Loki label and now no new log streams are accepted. Explain and fix.
 
 `SRE, Platform · staff · logging`
 
@@ -285,19 +287,21 @@ disk queue for the longest outage you accept.
 **What is being tested.** Cardinality and blast radius in multi-team logging.
 
 **Strong spoken answer.** Each distinct label set is a stream, so a request ID makes a stream per request. Loki
-limits active streams per tenant (5,000 by default) and refuses new streams with HTTP 429 once it is reached; in a
-lab a `user_id` label hit that limit, and then a new stream from an unrelated team was refused too, because they
-shared the tenant. Some lines in refused requests were still stored, so the damage is partial and confusing. The
-immediate fix is to drop the label at the agent (move the value into the line or structured metadata) and let
-the extra streams expire; the lasting fixes are a tenant per team or per environment with its own limits, a
-label allow-list enforced in the pipeline, and a review of label changes. The Elasticsearch equivalent is a
-field explosion, stopped by the 1,000-field mapping limit.
+limits active streams per tenant (5,000 by default, enforced per ingester) and refuses new streams with HTTP 429
+once it is reached; in a lab a `user_id` label hit that limit, and then a new stream from an unrelated team was
+refused too, because they shared the tenant, while existing streams kept ingesting. Lines of rejected requests
+that belonged to existing streams were still stored, so the damage is partial and confusing. The immediate fix is
+to drop the label at the agent (move the value into the line or structured metadata); the extra streams leave
+memory after the chunk idle period (30 minutes by default). The lasting fixes are a tenant per team or
+environment with its own limits, a label allow-list enforced in the pipeline, and a review of label changes. The
+Elasticsearch equivalent is a field explosion: a plain index refuses documents past 1,000 fields, a logs data
+stream ignores the extra fields.
 
 **Follow-up chain.**
 
 1. *How do you see it?* `loki_ingester_memory_streams`, `loki_discarded_samples_total{reason="stream_limit"}`.
-2. *Why not just raise the limit?* Streams cost ingester memory and create tiny chunks; the limit is protecting
-   the cluster.
+2. *Why not just raise the limit?* Streams cost ingester memory and create tiny chunks; the limit is protecting the
+   cluster.
 
 **Weak answer and red flags.** "Restart Loki." "Raise the limit to a million."
 

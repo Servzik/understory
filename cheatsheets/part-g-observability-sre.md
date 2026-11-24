@@ -154,18 +154,20 @@ exporters:
 
 ## G8 Logging: Loki and ELK
 
-**The 60-second version.** Elasticsearch indexes every field and answers any search from the index; Loki indexes
-only labels and scans compressed chunks. Labels are low-cardinality; IDs go in the line or structured metadata.
-Both refuse unbounded keys (Loki's per-tenant stream limit, Elasticsearch's field limit). A lossless-enough
-pipeline needs saved file offsets and a queue on disk, not just retries.
+**The 60-second version.** Elasticsearch indexes fields and answers any search from the index; Loki indexes only
+labels and scans compressed chunks. Labels are low-cardinality; IDs go in the line or structured metadata. Both
+guard against unbounded keys: Loki refuses new streams beyond a per-tenant limit, a plain Elasticsearch index
+refuses documents beyond 1,000 fields, and a logs data stream ignores the extra fields. A pipeline needs saved
+file offsets, a queue on disk and retries sized for the outage; even then a crash can cost the last few lines.
 
 | | |
 |---|---|
-| Storage (measured, 53 MiB raw) | Loki about 10 MiB of chunks; Elasticsearch about 48 to 52 MiB |
-| Queries (measured) | Loki: about 13 MB read for one service, about 66 to 72 MB for a needle; Elasticsearch: milliseconds |
-| Loki limits (measured) | 5,000 streams per tenant, then 429 for everyone in the tenant; 429 pushes partly stored |
-| Elasticsearch limits (measured) | 1,000 fields per index |
-| Pipeline (measured) | outage only 600/600; kill with in-memory queue about 40% lost; file_storage queue + offsets 596 to 600 of 600 |
+| Storage (measured, 53 MiB raw) | Loki about 10 MiB of chunks; plain index 47 to 52 MiB; logs data stream 28 to 31 MiB (across runs) |
+| Queries (measured) | Loki: about 40,000 lines read for one service, all 200,000 for a needle; Elasticsearch: milliseconds |
+| Loki limits (measured) | 5,000 streams per tenant; then new streams refused for everyone; existing streams continue; 429 pushes partly stored |
+| Elasticsearch limits (measured) | plain index refuses beyond 1,000 fields; logs data stream ignores the rest |
+| Pipeline (measured) | outage 600/600; kill with in-memory queue: one large gap; disk queue + offsets: a handful lost; plus synchronous emitter: none |
+| Retries | `max_elapsed_time` 300 s by default, then dropped |
 
 ```yaml
 extensions: {file_storage: {directory: /var/lib/otelcol/state}}
@@ -175,5 +177,6 @@ exporters:
   otlp_http/loki:
     endpoint: http://loki:3100/otlp
     sending_queue: {enabled: true, storage: file_storage}
-    retry_on_failure: {enabled: true, max_elapsed_time: 300s}
+    retry_on_failure: {enabled: true, max_elapsed_time: 0s}   # 0: retry until the queue fills
+# and, where the last lines matter: --feature-gates=stanza.synchronousLogEmitter (alpha)
 ```

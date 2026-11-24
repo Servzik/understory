@@ -71,25 +71,35 @@ After a `KEEP=1` run, remove the containers and network before the next run:
   it.
 - Why metrics are computed from spans before sampling.
 
-## Part G8: logs in Loki and Elasticsearch, and a durable pipeline (`run-g8.sh`, runs 3 and 4 (draft))
+## Part G8: logs in Loki and Elasticsearch, and a durable pipeline (`run-g8.sh`, runs 7 and 8)
 
-**Status: tested.** `run-g8.sh` (4 checks) passed 4/4 on runs 3 and 4 (draft) on 2026-11-24 (Loki 3.7.10, Elasticsearch
-9.5.7, OpenTelemetry Collector Contrib 0.165.0). **Time:** about 5 minutes. Loki on `127.0.0.1:13100`
-(configuration in `loki/loki.yaml`: filesystem storage, TSDB index, ingestion rate raised for the bulk load),
-Elasticsearch on `127.0.0.1:19200` (single node, security off for this local lab, 1 GB heap; the container
-needs about 1.5 GB). Volumes `g8-logs`, `g8-colstate`, `g8-lokidata`; network `g8-net`; all removed at the end
-(`KEEP=1` keeps them). `logq.py` generates the logs (fixed seed), pushes them and runs the queries.
+**Status: tested.** `run-g8.sh` (4 checks) passed 4/4 on its seventh and eighth runs on 2026-11-24 (Loki 3.7.10,
+Elasticsearch 9.5.7, OpenTelemetry Collector Contrib 0.165.0). **Time:** about 5 minutes. Loki for the bulk load on
+`127.0.0.1:13100` (configuration in `loki/loki.yaml`: filesystem storage, TSDB index, ingestion rate raised for the
+bulk load), a second Loki for the pipeline on `127.0.0.1:13101`, Elasticsearch on `127.0.0.1:19200` (single node,
+security off for this local lab, 1 GB heap; the container needs about 1.5 GB). Volumes `g8-logs`, `g8-colstate`,
+`g8-lokidata`; network `g8-net`; all removed at the end (`KEEP=1` keeps them). `logq.py` generates the logs (fixed
+seed), loads them, runs the queries and reads the pipeline's lines back by sequence number.
 
-| Section | What it does | Measured (runs 3 and 4 (draft)) |
+| Section | What it does | Measured (runs 7 and 8) |
 |---|---|---|
-| 1. Storage | 200,000 JSON lines (53.2 MiB) to Loki (labels service, level) and Elasticsearch (dynamic mapping); Loki flushed, Elasticsearch force-merged | Loki 30 streams (automatic stream sharding), 10.2 MiB of chunks; Elasticsearch 48 to 52 MiB, 19 fields and sub-fields |
-| 2. Queries | checkout count, a needle order ID, a structured filter, a phrase; each twice | all exact in both; Loki read about 13 MB for one service and about 66 to 72 MB for searches across all streams; Elasticsearch 1 to 12 ms |
-| 3. Cardinality | 20,000 lines with `user_id` as a Loki label; a new stream from another team; a 1,200-field Elasticsearch document | Loki at 5,000 streams, HTTP 429, 6,355 lines stored, 13,646 discarded (`stream_limit`), the other team refused too; Elasticsearch "Limit of total fields [1000] has been exceeded" |
-| 4. Pipeline | Collector `file_log` -> `otlp_http` -> a fresh Loki; Loki down 20 s; in-memory queue, then a kill, then `file_storage` | 600 of 600; 354 to 358 of 600 after the kill; 596 to 600 of 600 with `file_storage` (a SIGKILL can still cost the last few lines) |
+| 1. Storage | 200,000 JSON lines (53.2 MiB) to Loki (labels service, level), a plain Elasticsearch index (dynamic mapping) and a `logs-*` data stream (built-in template) | Loki 30 streams (10 sharded by the bulk load), 10.1 to 10.2 MiB of chunks; plain index 47.4 MiB; data stream 28.4 MiB (logsdb, best_compression) |
+| 2. Queries | checkout count, a needle order ID, a structured filter, a phrase; Loki metric queries, Elasticsearch with the request cache off | all exact; Loki read 39,899 lines for one service and all 200,000 for the needle and the phrase; Elasticsearch milliseconds |
+| 3. Cardinality | 20,000 lines with `user_id` as a Loki label; a new stream from another team; a 1,200-field document to both Elasticsearch targets | Loki at 5,000 streams, 429; 6,355 lines stored, 13,645 discarded (`stream_limit`); the other team's new stream refused for the same reason; plain index refused the document, data stream accepted it and ignored 217 fields |
+| 4. Pipeline | Collector `file_log` -> `otlp_http` -> Loki, Loki down about 38 s, 600 numbered lines read back | in-memory queue: 600; plus a SIGKILL: 356 to 357 (one gap, seq 104 to 347); file_storage: 600 and 597 (seq 288 to 290 lost in one run); plus `stanza.synchronousLogEmitter`: 600 in both |
 
-What the earlier runs taught: **run 1** passed 2 of 4: the Loki image has no shell, so the disk size could not be
-measured inside it (now a helper container reads Loki's volume), the stream metric carries a label (so an exact
-name match read 0), and the pipeline section received nothing, because section 3 had already used up the
-tenant's 5,000-stream limit, so the writer's new stream was refused: a finding the lab now measures on purpose,
-with a fresh Loki for section 4. **Runs 2 and 3** passed 4 of 4; the label listing explained the 30 streams, and
-the receiver moved to its new name `file_log`.
+What the earlier runs taught:
+
+- **Run 1** passed 2 of 4: the Loki image has no shell, so the disk size could not be measured inside it (a helper
+  container now reads Loki's volume); the stream metric carries a label, so an exact name match read 0; and the
+  pipeline received nothing, because section 3 had used up the tenant's 5,000-stream limit and the writer's new
+  stream was refused, a finding the lab now measures on purpose, with a separate Loki for the pipeline.
+- **Runs 2 to 4** passed 4 of 4; a label listing explained the 30 streams and the receiver moved to `file_log`.
+  **Run 5** (with an earlier, stricter check) got 596 of 600 in the file_storage scenario.
+- An independent review followed. It found that the Elasticsearch claims held only for a plain index (Elasticsearch
+  9 applies logsdb, `best_compression` and an ignore-beyond-limit field policy to `logs-*` data streams); that
+  the needle query took a different path from the others and Elasticsearch's timings were cache hits; and that
+  scenario C was not checked for duplicates and its loss was explainable from the Collector's source. The lab now
+  loads a data stream too, runs metric queries only with Loki's statistics, turns the request cache off, reads
+  every pipeline line back by sequence number, adds scenario D with the synchronous emitter, and uses a separate
+  Loki for the pipeline. **Run 6** passed with those changes; runs 7 and 8 are the final runs.
