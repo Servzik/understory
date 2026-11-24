@@ -34,6 +34,9 @@ Re-check this file before an interview loop: several of these change every few m
 | Prometheus | v3.16.0 (2026-11-05), promtool from the same image; Alertmanager v0.35.0 (2026-11-09) not used yet | G1 to G4 labs | `promtool --version` |
 | Pushgateway | v1.11.4 (2026-10-08) | G3 lab | GitHub releases |
 | Grafana | v13.3.1 (2026-11-10), `grafana/grafana:13.3.1` (Open Source edition) | G6 lab | `/api/health` |
+| OpenTelemetry Collector Contrib | v0.165.0 (2026-11-07), `otel/opentelemetry-collector-contrib:0.165.0` | G7 lab | `otelcol-contrib components` |
+| Jaeger | v2.23.0 (2026-11-05), `jaegertracing/jaeger:2.23.0` | G7 lab | GitHub releases |
+| OpenTelemetry Python SDK | 1.45.2 (2026-10-29), with `opentelemetry-exporter-otlp-proto-http` 1.45.2, on `python:3.14.10-slim` | G7 lab | `pip list` in the image |
 | client_golang | v1.25.0 (2026-10-08), built with `golang:1.27.4-alpine` | G3 and G4 exporter | `go list -m` in the build |
 | PostgreSQL | 18.7 (image `postgres:18.7`); 19.0 image available (2026-11-20) | E11 lab | `select version()` |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |

@@ -125,3 +125,29 @@ providers:
     allowUiUpdates: false            # Git is the source of truth
     options: {path: /var/lib/grafana/dashboards, foldersFromFilesStructure: true}
 ```
+
+## G7 OpenTelemetry and tracing
+
+**The 60-second version.** Spans sharing a trace ID form a trace; context crosses services in `traceparent`
+(`00-trace-parent-flags`), injected by the caller and extracted by the callee, and one hop that does not
+propagate splits the trace. SDKs export OTLP to Collectors: receivers, processors (memory_limiter, batch,
+tail_sampling), exporters, connectors (span_metrics). Head sampling is cheap and blind; tail sampling keeps
+errors and slow traces but needs every span of a trace at one Collector, so route by trace ID. Metrics come
+from all spans.
+
+| | |
+|---|---|
+| `traceparent` (measured) | flags `03` = sampled + random trace ID |
+| Broken propagation (measured) | one non-propagating hop: two traces per request |
+| Head 10% (measured) | about 95 of 1,000 traces, complete; 2 to 3 of 20 error traces |
+| Tail (measured) | 20 of 20 errors, 10 of 10 slow, about 10% of the rest |
+| Split gateways (measured) | 2 of 20 error traces complete; with `load_balancing` by trace ID 20 of 20 |
+| Defaults | `decision_wait` 30 s, `num_traces` 50,000, span_metrics flush 60 s |
+
+```yaml
+exporters:
+  load_balancing:                  # agent tier in front of tail-sampling gateways
+    routing_key: traceID
+    protocol: {otlp: {tls: {insecure: true}}}
+    resolver: {dns: {hostname: otel-gateway-headless.observability.svc.cluster.local, port: 4317}}
+```
