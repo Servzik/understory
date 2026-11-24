@@ -139,10 +139,10 @@ from all spans.
 |---|---|
 | `traceparent` (measured) | flags `03` = sampled + random trace ID |
 | Broken propagation (measured) | one non-propagating hop: two traces per request |
-| Head 10% (measured) | about 95 of 1,000 traces, complete; 2 to 3 of 20 error traces |
+| Head 10% | about 100 of 1,000 traces, complete; error traces kept: 2 expected, 0 to 4 normal (computed) |
 | Tail (measured) | 20 of 20 errors, 10 of 10 slow, about 10% of the rest |
-| Split gateways (measured) | 2 of 20 error traces complete; with `load_balancing` by trace ID 20 of 20 |
-| Defaults | `decision_wait` 30 s, `num_traces` 50,000, span_metrics flush 60 s |
+| Split gateways (measured) | 1 or 2 of 20 error traces complete (the trace-ID-hashed 10% share stayed consistent); with `load_balancing` by trace ID 20 of 20 |
+| Defaults | `decision_wait` 30 s, `num_traces` 50,000 (traces), `decision_cache` off, span_metrics flush 60 s; old component names are deprecated aliases |
 
 ```yaml
 exporters:

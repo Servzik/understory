@@ -138,9 +138,10 @@ such as the one in Thanos or Mimir. `grafana_plugin_request_total` attributes th
 so I look at the hop where it breaks. I capture the request between the gateway and the first downstream
 service and check for a `traceparent` header (or B3 headers if anything uses Zipkin propagation). If it is
 missing, the gateway or its plugin does not propagate, or strips unknown headers; if it is present but
-ignored, the downstream service uses different propagators or reads headers wrongly. In a lab, Python's
-`http.server` kept the header name as `Traceparent` and extraction found nothing until the keys were
-lower-cased; and one service that did not inject the header turned one request into two traces. I would also
+ignored, the downstream service uses different propagators or reads headers wrongly. In a lab, a service
+copied the headers into a plain dictionary whose keys arrived capitalised (`Traceparent`), and the
+case-sensitive lookup found nothing; HTTP header names are case-insensitive, so the carrier must be too. And
+one service that did not inject the header turned one request into two traces. I would also
 check queues and async hand-offs, which need context in message headers or passed in-process.
 
 **Follow-up chain.**
@@ -164,17 +165,19 @@ check queues and async hand-offs, which need context in message headers or passe
 **What is being tested.** Head versus tail sampling.
 
 **Strong spoken answer.** If sampling is decided at the root (head sampling), every trace has the same chance,
-so rare errors are kept at the same low rate: in a lab at 10% it kept only a couple of twenty error traces. I
-would move the decision to the Collector with tail sampling: keep every trace with an error status, every
-trace over the latency objective, and a percentage of the rest. The same lab kept all twenty errors and all
-ten slow traces for a similar total volume. That needs the SDKs to send all spans, memory in the gateway for the
+so rare errors are kept at the same low rate: at 10%, two of twenty error traces on average, and often none.
+I would move the decision to the Collector with tail sampling: keep every trace with an error status, every
+trace over the latency objective, and a percentage of the rest. In a lab that kept all twenty errors and all
+ten slow traces, on top of the 10% share. That needs the SDKs to send all spans, memory in the gateway for the
 decision window, and every span of a trace at the same gateway, so a load-balancing tier routes by trace ID.
 Metrics stay unsampled: span metrics counted every failed call exactly.
 
 **Follow-up chain.**
 
-1. *Cost?* Memory per trace in flight times the decision window; size `num_traces` and add `memory_limiter`.
-2. *Can head and tail combine?* A generous head rate to cap volume, tail policies to keep what matters.
+1. *Cost?* Spans held for the decision window; `num_traces` caps the number of traces (not bytes), so add
+   `memory_limiter` and, if needed, `maximum_trace_size_bytes`.
+2. *Can head and tail combine?* A head rate to cap volume, tail policies to keep what matters; but errors in the
+   share dropped at the head never reach the tail sampler.
 
 **Weak answer and red flags.** "Sample 100% forever." "Errors are in the logs anyway."
 
@@ -193,8 +196,11 @@ Metrics stay unsampled: span metrics counted every failed call exactly.
 **Strong spoken answer.** Tail sampling decides per trace, so it needs every span of a trace at one Collector. A
 plain load balancer spreads spans by connection or request, so each gateway sees part of each trace and
 decides on its part: the gateway that sees the error keeps its spans, the others sample theirs at the base rate.
-In a lab with two gateways and services pinned to different ones, only two of twenty error traces arrived
-complete; most were downstream fragments without their callers. The fix is a first tier with the
+In a lab with two gateways and services pinned to different ones, only one or two of twenty error traces
+arrived complete; most were downstream fragments without their callers. The 10% probabilistic share did not
+split, because that policy hashes the trace ID and both gateways agreed. A second cause of missing roots is
+late spans: once a trace's decision has left the buffer, its late spans get a decision of their own unless a
+decision cache is configured. The fix is a first tier with the
 `load_balancing` exporter and `routing_key: traceID`, resolving the gateways by DNS or the Kubernetes API, so
 each trace goes to one gateway; in the lab all twenty error traces were then complete.
 
@@ -202,10 +208,11 @@ each trace goes to one gateway; in the lab all twenty error traces were then com
 
 1. *What happens when you scale the gateways?* The hash ring changes and traces in flight can split; scale
    gradually.
-2. *Span metrics in the gateways?* With trace-ID routing every gateway sees every service, so compute span metrics
-   in the agent tier or route metrics by service.
+2. *Span metrics in the gateways?* With trace-ID routing every gateway sees every service, so add a
+   per-Collector instance label or route the metrics pipeline by service.
 
-**Weak answer and red flags.** "Jaeger dropped them." "Increase `decision_wait`."
+**Weak answer and red flags.** "Jaeger dropped them." Raising `decision_wait` as the only fix for a gateway
+pool without trace-ID routing (it helps only with late spans).
 
 **Chapter:** [G7](../07-observability-sre/07-opentelemetry-tracing.md#agent-versus-gateway-and-why-tail-sampling-needs-trace-aware-routing-measured).
 

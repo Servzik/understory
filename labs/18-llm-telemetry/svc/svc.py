@@ -29,7 +29,6 @@ provider = TracerProvider(resource=Resource.create({"service.name": SERVICE}))  
 provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(), schedule_delay_millis=500))
 trace.set_tracer_provider(provider)
 tracer = trace.get_tracer("lab.g7")
-attempts = {}
 
 
 def call(url, run, n):
