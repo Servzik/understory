@@ -146,6 +146,7 @@ nav:
       - G2 Burn-rate alerting: 07-observability-sre/02-burn-rate-alerting.md
       - G3 Prometheus internals: 07-observability-sre/03-prometheus-internals.md
       - G4 PromQL mastery: 07-observability-sre/04-promql.md
+      - G6 Grafana and dashboard design: 07-observability-sre/06-grafana-dashboards.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -180,6 +181,7 @@ nav:
       - Database reliability: interview-bank/database-reliability.md
       - SRE and SLOs: interview-bank/sre-slo.md
       - Prometheus: interview-bank/prometheus.md
+      - Observability: interview-bank/observability.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
@@ -194,5 +196,5 @@ nav:
       - Troubleshooting: labs/troubleshooting.md
       - Terraform: labs/terraform.md
       - GitOps, release safety and migrations: labs/gitops.md
-      - SLOs, burn-rate alerts and Prometheus: labs/slo-burn-rate.md
+      - SLOs, Prometheus and Grafana: labs/slo-burn-rate.md
   - Glossary: glossary.md

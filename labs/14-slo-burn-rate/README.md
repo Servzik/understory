@@ -1,9 +1,9 @@
-# Lab: SLOs, burn-rate alerts, Prometheus internals and PromQL
+# Lab: SLOs, burn-rate alerts, Prometheus internals, PromQL and Grafana
 
 **Status: tested.** `run-g1.sh` (5 checks) passed 5/5 on its seventh and eighth runs on 2026-11-24
 (`prom/prometheus:v3.16.0`), with identical figures. Runs 1 to 6 were of earlier versions; see below.
 **Time:** about 2 minutes to run, 45 minutes to read the output and try the break-it exercises.
-**Teaches:** G1 and G2; `run-g3.sh` and `run-g4.sh` (below) teach G3 and G4.
+**Teaches:** G1 and G2; `run-g3.sh`, `run-g4.sh` and `run-g6.sh` (below) teach G3, G4 and G6.
 
 ## Prerequisites
 
@@ -135,3 +135,27 @@ counter reset, `sum(rate())` read 1.298, not 1.333, because the requests between
 restart and the restart are never seen. **Runs 2 and 3** passed; the review then asked for the `rate`
 plateau, the working info-join fix, the missing-`le` warning and the native bucket width to be measured
 rather than stated, and runs 4 and 5 are the final runs.
+
+## Part G6: Grafana dashboards as code (`run-g6.sh`, run 3 (draft))
+
+**Status: tested.** `run-g6.sh` (5 checks) passed 5/5 on run 3 (draft) on 2026-11-24 (Grafana v13.3.1 Open
+Source, Prometheus v3.16.0). **Time:** about 3 to 4 minutes. Prometheus on `localhost:9098` (scraping itself
+and Grafana, with the query log on), Grafana on 13001; a network `g6-net`; all removed at the end (`KEEP=1`
+keeps them; the generated admin password for this local lab is in the work folder, `grafana-admin.txt`).
+`grafana/gen_dash.py` generates RED dashboards for Prometheus's own HTTP API, and `grafq.py` drives Grafana's
+API; no browser is used, so the lab passes the query interval a panel would send.
+
+| Section | What it does | Measured |
+|---|---|---|
+| 1. Provisioning | a data source and four generated dashboards from files, through three providers; save one through the API | all four in folders from the file tree and two named folders; saving: HTTP 400 "Cannot save provisioned dashboard" |
+| 2. Change detection | edit a title in each provider's file; delete a file | polling (15 s) 9.6 s; watch through the bind mount: never seen in 60 s; watch on the container's filesystem 5.2 s; deletion 9.1 s |
+| 3. Query load | one dashboard load (one `/api/ds/query` per panel), twice; count the Prometheus query log | 8 queries per load, 8 again on reload (no caching) |
+| 4. Intervals | `$__interval` and `$__rate_interval` resolved for five ranges and one unrounded interval | 5-minute panel: `[200ms]` and no points, `[20s]` with data; `[1m5s]` and `[10m5s]` on long ranges; unrounded 86,400 ms gave `[1m31.4s]`, rejected by Prometheus |
+| 5. Sprawl | three copies through the API; versions; Grafana's dashboard count metric | six dashboards, all six with the original's tag; version 3 after three saves; `grafana_stat_totals_dashboard` unchanged after a minute |
+
+What the earlier runs taught: **run 1** failed two checks on the script: a wait on Grafana's health parsed a
+multi-line response wrongly (so it waited the full 120 s), a check split on `|` characters that also appear in
+the resolved queries, and it expected `grafana_stat_totals_dashboard` to change within 15 s. An unrounded
+`intervalMs` for the long ranges also produced queries Prometheus rejected, which is now a deliberate row.
+**Run 2** waited 240 s for the count metric, which still did not change, so the check now reports it instead
+of requiring it.

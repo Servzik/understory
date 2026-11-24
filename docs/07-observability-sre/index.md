@@ -1,6 +1,6 @@
 # Part G: Observability and SRE
 
-Chapters G1 to G4 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters G1 to G4 and G6 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -11,7 +11,7 @@ are in `PROGRESS.md`.
 | G3 | [Prometheus internals](03-prometheus-internals.md) | P0 | written |
 | G4 | [PromQL mastery](04-promql.md) | P0 | written |
 | G5 | Scaling Prometheus: Thanos, Mimir, VictoriaMetrics | P1 | planned |
-| G6 | Grafana and dashboard design | P0 | planned |
+| G6 | [Grafana and dashboard design](06-grafana-dashboards.md) | P0 | written |
 | G7 | OpenTelemetry and tracing | P0 | planned |
 | G8 | Logging: Loki and ELK | P0 | planned |
 | G9 | eBPF-based observability | P1 | planned |

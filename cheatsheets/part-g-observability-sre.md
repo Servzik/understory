@@ -97,3 +97,31 @@ histogram_quantile(0.9, sum by (le) (rate(req_seconds_bucket[5m])))
 histogram_quantile(0.9, sum(rate(req_seconds[5m])))      # native histogram: no le
 increase(x[5m] anchored)                                 # exact difference, no extrapolation
 ```
+
+## G6 Grafana and dashboard design
+
+**The 60-second version.** A dashboard answers a question: SLO and budget, then RED per service, then
+breakdowns by variable, saturation, and links. USE is for resources. Dashboards are code: generated, in Git,
+provisioned read-only, polled (`updateIntervalSeconds` above 10) rather than watched on mounts. Every panel
+query is a Prometheus query per viewer per refresh, uncached in OSS. Use `$__rate_interval` in every
+`rate()`. Fight sprawl with variables, owners, review and deletion.
+
+| | |
+|---|---|
+| Methods | RED (rate, errors, duration) per service; USE (utilisation, saturation, errors) per resource; golden signals = RED + saturation |
+| Provisioning (measured) | provisioned dashboard save: HTTP 400; folders from the file tree; deletion follows the file |
+| File changes (measured) | polling about 10 s; watching a bind mount: never; watching the container fs: about 5 s |
+| Load (measured) | 5 panels, 8 queries: 8 Prometheus queries per load, again on reload |
+| Intervals (measured) | 5-minute panel: `$__interval` 200 ms, empty `rate()`; `$__rate_interval` 20 s |
+| Formula | `$__rate_interval` = max(`$__interval` + scrape interval, 4 × scrape interval) |
+
+```yaml
+# provisioning/dashboards/providers.yml
+apiVersion: 1
+providers:
+  - name: dashboards
+    type: file
+    updateIntervalSeconds: 30        # > 10: poll (safe on mounts)
+    allowUiUpdates: false            # Git is the source of truth
+    options: {path: /var/lib/grafana/dashboards, foldersFromFilesStructure: true}
+```
