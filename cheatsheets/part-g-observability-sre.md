@@ -102,17 +102,17 @@ increase(x[5m] anchored)                                 # exact difference, no 
 
 **The 60-second version.** A dashboard answers a question: SLO and budget, then RED per service, then
 breakdowns by variable, saturation, and links. USE is for resources. Dashboards are code: generated, in Git,
-provisioned read-only, polled (`updateIntervalSeconds` above 10) rather than watched on mounts. Every panel
-query is a Prometheus query per viewer per refresh, uncached in OSS. Use `$__rate_interval` in every
-`rate()`. Fight sprawl with variables, owners, review and deletion.
+provisioned read-only, polled (`updateIntervalSeconds` above 10; unset means watch mode) rather than watched
+on mounts. Every panel in view is a request per viewer per refresh, forwarded by the OSS backend every time.
+Use `$__rate_interval` in every `rate()`. Fight sprawl with variables, owners, review and deletion.
 
 | | |
 |---|---|
 | Methods | RED (rate, errors, duration) per service; USE (utilisation, saturation, errors) per resource; golden signals = RED + saturation |
 | Provisioning (measured) | provisioned dashboard save: HTTP 400; folders from the file tree; deletion follows the file |
-| File changes (measured) | polling about 10 s; watching a bind mount: never; watching the container fs: about 5 s |
-| Load (measured) | 5 panels, 8 queries: 8 Prometheus queries per load, again on reload |
-| Intervals (measured) | 5-minute panel: `$__interval` 200 ms, empty `rate()`; `$__rate_interval` 20 s |
+| File changes (measured) | polling: within one interval; watch through a Docker Desktop (WSL 2) bind mount: never, reload API fixed it; watch inside the container: about 7 s (a 5 s quiet period after the last event) |
+| Load (measured) | 5 panel requests, 7 Prometheus queries plus 1 variable request per load, again on an identical reload |
+| Intervals (measured) | 5-minute panel at a 5 s scrape: `$__interval` 5 s, empty `rate()`; `$__rate_interval` 20 s |
 | Formula | `$__rate_interval` = max(`$__interval` + scrape interval, 4 × scrape interval) |
 
 ```yaml

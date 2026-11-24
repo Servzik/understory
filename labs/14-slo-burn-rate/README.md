@@ -136,26 +136,38 @@ restart and the restart are never seen. **Runs 2 and 3** passed; the review then
 plateau, the working info-join fix, the missing-`le` warning and the native bucket width to be measured
 rather than stated, and runs 4 and 5 are the final runs.
 
-## Part G6: Grafana dashboards as code (`run-g6.sh`, run 3 (draft))
+## Part G6: Grafana dashboards as code (`run-g6.sh`, runs 5 and 6)
 
-**Status: tested.** `run-g6.sh` (5 checks) passed 5/5 on run 3 (draft) on 2026-11-24 (Grafana v13.3.1 Open
-Source, Prometheus v3.16.0). **Time:** about 3 to 4 minutes. Prometheus on `localhost:9098` (scraping itself
-and Grafana, with the query log on), Grafana on 13001; a network `g6-net`; all removed at the end (`KEEP=1`
-keeps them; the generated admin password for this local lab is in the work folder, `grafana-admin.txt`).
-`grafana/gen_dash.py` generates RED dashboards for Prometheus's own HTTP API, and `grafq.py` drives Grafana's
-API; no browser is used, so the lab passes the query interval a panel would send.
+**Status: tested.** `run-g6.sh` (6 checks) passed 6/6 on its fifth and sixth runs on 2026-11-24 (Grafana
+v13.3.1 Open Source, Prometheus v3.16.0, on Docker Desktop for Windows with WSL 2). **Time:** about 6
+minutes. Prometheus on `127.0.0.1:9098` (scraping itself and Grafana, with the query log on), Grafana on
+`127.0.0.1:13001`; a network `g6-net`; all removed at the end (`KEEP=1` keeps them; the generated admin
+password for this local lab is in the work folder, `grafana-admin.txt`, and reaches the container through an
+env file). `grafana/gen_dash.py` generates RED dashboards for Prometheus's own HTTP API, and `grafq.py` drives
+Grafana's API; no browser is used, so the lab passes the query interval a 1,000-point panel would send.
 
-| Section | What it does | Measured |
+| Section | What it does | Measured (runs 5 and 6) |
 |---|---|---|
 | 1. Provisioning | a data source and four generated dashboards from files, through three providers; save one through the API | all four in folders from the file tree and two named folders; saving: HTTP 400 "Cannot save provisioned dashboard" |
-| 2. Change detection | edit a title in each provider's file; delete a file | polling (15 s) 9.6 s; watch through the bind mount: never seen in 60 s; watch on the container's filesystem 5.2 s; deletion 9.1 s |
-| 3. Query load | one dashboard load (one `/api/ds/query` per panel), twice; count the Prometheus query log | 8 queries per load, 8 again on reload (no caching) |
-| 4. Intervals | `$__interval` and `$__rate_interval` resolved for five ranges and one unrounded interval | 5-minute panel: `[200ms]` and no points, `[20s]` with data; `[1m5s]` and `[10m5s]` on long ranges; unrounded 86,400 ms gave `[1m31.4s]`, rejected by Prometheus |
-| 5. Sprawl | three copies through the API; versions; Grafana's dashboard count metric | six dashboards, all six with the original's tag; version 3 after three saves; `grafana_stat_totals_dashboard` unchanged after a minute |
+| 2. Change detection | edit a title in each provider's file; reload API; delete a file | polling (15 s) 12 to 15 s; watch through the bind mount: never seen in 60 s and no watcher error, then the reload API 2 s; watch inside the container 7 s; deletion 5 to 7 s |
+| 3. Query load | the variable request plus one `/api/ds/query` per panel, twice; Prometheus query log, Grafana's `grafana_plugin_request_total`, Prometheus label requests | 7 queries per load from 5 panel requests plus 1 variable request; 7 again on an identical reload |
+| 4. Intervals | `$__interval` and `$__rate_interval` for browser-equivalent intervals, a raw 300 ms, a query Min step, an unrounded interval | 5-minute panel: `[5s]` and no points, `[20s]` with data; 1m5s and 10m5s on long ranges; raw 300 ms `[200ms]`; unrounded 86,400 ms `[1m31.4s]`, rejected by Prometheus |
+| 5. Sprawl | three copies through the API; versions; Grafana's dashboard count metric | six dashboards with the original's tags; version 3 after three saves; the count metric stayed 4 while the real count went 3 to 6 |
+| 6. App-platform API | `/apis/dashboard.grafana.app/` and the provisioned dashboard through v1beta1 and v2 | versions v0alpha1 to v2, preferred v2; the same dashboard served by all three APIs |
 
-What the earlier runs taught: **run 1** failed two checks on the script: a wait on Grafana's health parsed a
-multi-line response wrongly (so it waited the full 120 s), a check split on `|` characters that also appear in
-the resolved queries, and it expected `grafana_stat_totals_dashboard` to change within 15 s. An unrounded
-`intervalMs` for the long ranges also produced queries Prometheus rejected, which is now a deliberate row.
-**Run 2** waited 240 s for the count metric, which still did not change, so the check now reports it instead
-of requiring it.
+What the earlier runs taught:
+
+- **Run 1** failed two checks on the script: a wait on Grafana's health parsed a multi-line response wrongly,
+  a check split on `|` characters that also appear in the resolved queries, and it expected
+  `grafana_stat_totals_dashboard` to change within 15 s. An unrounded `intervalMs` produced queries Prometheus
+  rejected, which is now a deliberate row.
+- **Run 2** waited 240 s for the count metric, which still did not change; Grafana's source shows it is
+  recomputed every 30 minutes by default.
+- **Run 3** passed 5 of 5, and an independent review followed. It found that the lab's headline interval case
+  (a raw 300 ms, giving `[200ms]`) is not what a browser sends, since the browser never goes below the data
+  source's scrape interval; that the tag result was true by construction; that the bind-mount result is
+  specific to Docker Desktop with WSL 2; and that the app-platform claim had no measurement. The lab now leads
+  with browser-equivalent intervals, counts Grafana's own plugin requests and the variable request, tries the
+  reload API, checks the log for watcher errors, queries the app-platform API, publishes ports on 127.0.0.1
+  only, and the generator adds units, thresholds, links and a real saturation signal.
+- **Run 4** passed 6 of 6 with those changes; runs 5 and 6 are the final runs.

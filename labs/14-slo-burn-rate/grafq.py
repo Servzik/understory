@@ -5,15 +5,18 @@
   grafq.py PORT dsquery FROM TO INTERVALMS EXPR [INTERVAL]
                                                    one /api/ds/query to datasource uid "prom": print the executed
                                                    query string (Grafana's), frames and data points, or the error
-  grafq.py PORT load DASH.json FROM TO INTERVALMS  one request per panel with all its targets, as the browser
-                                                   sends them ($handler set to .*); print panels, targets, seconds
+  grafq.py PORT load DASH.json FROM TO INTERVALMS  the handler variable's label-values request, then one request per
+                                                   panel with all its targets ($handler set to .*), as the browser
+                                                   does for panels in view; print panels, targets, seconds, failures
   grafq.py PORT wait UID TITLE SECS                poll until dashboard UID has TITLE (or is gone if TITLE is
                                                    __GONE__); print seconds or TIMEOUT
 """
 import base64, json, os, sys, time, urllib.error, urllib.request
 
 PORT = sys.argv[1]
-AUTH = "Basic " + base64.b64encode(("admin:" + os.environ.get("GRAF_PASS", "admin")).encode()).decode()
+if not os.environ.get("GRAF_PASS"):
+    sys.exit("set GRAF_PASS to the Grafana admin password (the lab writes it to grafana-admin.txt in its work folder)")
+AUTH = "Basic " + base64.b64encode(("admin:" + os.environ["GRAF_PASS"]).encode()).decode()
 
 
 def http(method, path, body=None):
@@ -61,6 +64,9 @@ def main():
     elif cmd == "load":
         d = json.load(open(a[0]))
         t0 = time.time(); n_t = 0; bad = 0
+        # the variable refresh the browser does on load: label values for the handler label
+        code, _ = http("GET", "/api/datasources/uid/prom/resources/api/v1/label/handler/values?match%%5B%%5D=prometheus_http_requests_total%%7Bjob%%3D%%22prometheus%%22%%7D&start=%s&end=%s" % (a[1], a[2]))
+        bad += code != 200
         for p in d["panels"]:
             code, body = ds_query(a[1], a[2], int(a[3]), p["targets"])
             n_t += len(p["targets"]); bad += code != 200
