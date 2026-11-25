@@ -209,3 +209,22 @@ route:
 inhibit_rules:
   - {source_matchers: ['severity="page"'], target_matchers: ['severity="ticket"'], equal: [service]}
 ```
+
+## G11 Incident command and postmortems
+
+**The 60-second version.** Declare early; one incident commander who decides and does not debug; operations change
+the system, communications send updates on a clock, a scribe keeps the timeline. Stop the bleeding before the root
+cause, and verify every mitigation against the SLI: in the drill a rollback of an unrelated deploy changed nothing
+until a feature flag did. Count impact from request records. Postmortems are blameless, and their action items are
+concrete, typed, owned, ticketed and tracked to done.
+
+| | |
+|---|---|
+| Declare | customer-visible, second team needed, or unsolved after an hour (SRE book) |
+| IC | holds state, assigns named time-boxed tasks, decides, explicit handoff; never fixes |
+| Priorities | stop the bleeding, restore service, preserve evidence |
+| Detection (measured) | fault to page about 25 to 35 s in the drill; long window fills after about W x T / e |
+| Verify (measured) | wrong rollback: no change in 20 s, about 200 failed requests; errors read first: about 30% fewer failures |
+| Impact (measured) | client failures = Prometheus counter difference; `increase()` extrapolates |
+| Postmortem | triggers set in advance; blameless; counted impact; timeline; contributing factors and trigger |
+| Action items | concrete; prevent / mitigate / detect; priority; owner; ticket; due date; reviewed to done |

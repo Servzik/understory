@@ -221,3 +221,33 @@ What the earlier runs taught:
   repeat is checked only at ticks and the boundary tick falls either side of it (Watchdog gaps in the same run
   were 10 and 15 s), so the check now accepts both.
 - **Runs 6 and 7** are the final runs.
+
+## Part G11: an incident drill (`run-g11.sh`, run 3)
+
+**Status: tested.** `run-g11.sh` (5 checks) passed 5/5 on run 3 on 2026-11-25
+(Prometheus v3.16.0, Alertmanager v0.35.0 with clustering off, Python 3.14.10 containers). **Time:** about 9
+minutes. The checkout service `incident/app.py` on `127.0.0.1:18091`, its client `incident/client.py` (20
+requests a second, every result recorded) on `127.0.0.1:19101`, Prometheus on `127.0.0.1:9096`, Alertmanager on
+`127.0.0.1:19094`, the G10 receiver `alerting/hook.py` on `127.0.0.1:19002`; a network `g11-net`; all removed at the
+end (`KEEP=1` keeps them). `incident/drill.py` is the scripted responder: it injects the fault, waits for the page,
+acknowledges after `ACK` seconds (20 by default, a lab parameter), follows the runbook (roll back a recent deploy,
+verify; turn off non-critical features, verify), and writes `drill-X.json`, `timeline-X.txt` and a postmortem
+draft `postmortem-X.md` for each scenario into the work folder. Verification: the 10 s error ratio below the page
+threshold on two polls, within 20 s.
+
+| Section | What it does | Measured (run 3) |
+|---|---|---|
+| 0. Steady state | 75 s of healthy traffic so the 1 m window is full | 20 requests a second, error ratio 0 |
+| 1. Scenario A | a bad deploy (one request in three fails) | page 34 s after the fault; rollback verified; 359 failed requests, the same in Prometheus's counter |
+| 2. Scenario B | a harmless deploy, then 40 s later a failing dependency (one in two fails) | page 23 s after the fault; the rollback did not help, the feature flag did; 639 failed, 203 of them between the two steps |
+| 3. Scenario C | the same fault; the responder reads the latest error message first | straight to the feature flag; 446 failed |
+| 4. Checks | A's step and stop, A's timeline order, A's impact across records, B's two steps, C against B | |
+
+What the earlier runs taught:
+
+- **Run 1** passed 4 of 4 but showed three problems: the steady-state query sent a time in scientific notation and
+  returned nothing; the error-ratio rules had no value while nothing failed (now `or vector(0)`); and scenario B's
+  45 s verification limit was arbitrary, so the cost of the wrong step was mostly the lab's own choice. The limit is
+  now 20 s, derived from the 10 s window, and scenario C compares a responder who reads the evidence first.
+- **Run 2** passed 5 of 5; scenario C's evidence count included scenario B's errors (the service's counts are
+  cumulative), so the drill now subtracts a snapshot taken before each fault.

@@ -130,3 +130,121 @@ every change to the configuration.
 **Chapter:** [G10](../07-observability-sre/10-alert-design-on-call.md#when-the-alerting-path-itself-dies-measured).
 
 </details>
+
+### IM-05 You are the incident commander for a major outage. What do you do in the first ten minutes?
+
+`SRE, Platform · senior · incident command`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Taking command without taking over the keyboard.
+
+**Strong spoken answer.** I say in the channel that I am the incident commander, so there is one point of
+coordination, and open the incident document. I get the current picture in a minute: what users see, since when,
+how bad (the SLI and the alert), and what changed recently. I set a severity, choosing the higher one when unsure,
+and assign roles: who changes the system (operations, with the subject matter experts), who sends updates and when
+the first one goes out, who keeps the timeline. Then I agree the first mitigation with operations, the fastest safe
+and reversible step that matches the evidence, give it to a named person with a time box, and ask how we will know
+it worked. I do not debug myself. Every few minutes I restate the state and the next step, and I decide when people
+disagree after asking for strong objections.
+
+**Follow-up chain.**
+
+1. *A director joins and starts asking questions in the channel.* The communications lead takes them to a
+   stakeholder channel with a scheduled update.
+2. *It drags on for hours.* The planning role arranges handoffs; I hand command over explicitly and announce it.
+
+**Weak answer and red flags.** "I would start looking at the logs." No roles, no updates, no verification.
+
+**Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#roles-who-does-what-documentation).
+
+</details>
+
+### IM-06 During an outage, do you mitigate first or find the root cause first?
+
+`SRE, Platform, DevOps · fundamental · incident response`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Priorities, and that mitigation is verified, not assumed.
+
+**Strong spoken answer.** Mitigate first: roll back, turn off a feature, shift traffic or add capacity, whatever
+restores users fastest and can be undone, and keep the evidence for later. But a mitigation is a hypothesis. In a
+lab drill, a dependency started failing 40 seconds after an unrelated deploy; the runbook rolled the deploy back,
+the 10-second error ratio did not move, and only turning off the feature that used the dependency stopped the
+errors. The wrong first step cost 203 failed requests; a responder who first read the latest error message
+went straight to the flag. So: a minute of evidence to pick the first step, then act, verify against the SLI, and
+move on quickly. Root cause comes in the postmortem, unless there is no safe mitigation or a wrong one could make
+it worse, as with data corruption.
+
+**Follow-up chain.**
+
+1. *How long do you wait to verify?* Until the SLI's window has turned over: the drill waited 20 seconds for a
+   10-second ratio.
+2. *The rollback is not possible.* Roll forward or turn off the code path; plan reversibility before deploying.
+
+**Weak answer and red flags.** "Root cause first, otherwise it will come back." "We rolled back, so it is fixed."
+
+**Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#mitigate-first-and-verify-measured).
+
+</details>
+
+### IM-07 What makes a good postmortem, and how do you make sure its action items get done?
+
+`SRE, Platform · senior · postmortems`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Blameless learning that changes the system.
+
+**Strong spoken answer.** It is blameless: it looks for the conditions in the system that let ordinary actions cause
+harm, and assumes people acted sensibly on what they knew, because otherwise people hide the facts that explain the
+outage. It states counted impact with its source, a timeline from the records (change log, alerts, chat), how the
+problem was detected and mitigated, several contributing factors and the trigger rather than one root cause, what
+went well, what went badly and where we got lucky. Its action items are specific, typed (prevent, mitigate,
+detect), prioritised, owned by one person, tracked in the normal backlog with a due date, and include prevention,
+not only faster response. Follow-through: a regular review of open items, completion tracked as a metric, and
+postmortems shared beyond the team so the same factor is fixed elsewhere.
+
+**Follow-up chain.**
+
+1. *A team keeps writing "human error" as the root cause.* Ask what made the error possible and harmful, and
+   make the action item change that.
+2. *Action items never get prioritised.* Tie them to the error-budget policy: when the budget is spent,
+   reliability work comes first.
+
+**Weak answer and red flags.** "We find who caused it." Action items like "be more careful" or "improve
+monitoring".
+
+**Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#postmortems-that-change-something-documentation-and-practice).
+
+</details>
+
+### IM-08 Tell me about a significant incident you were part of. (behavioural)
+
+`SRE, Platform, DevOps · senior · behavioural`
+
+<details markdown="1"><summary>How to prepare (a template, not an answer)</summary>
+
+**What is being tested.** Whether you have handled incidents, how you behave under pressure, and whether you
+learn without blaming.
+
+**This handbook does not supply an answer**, because an invented story fails the first follow-up question. Prepare
+one real incident, checked against its postmortem or your notes, in this shape:
+
+- **Situation:** the service, what users saw, how many and for how long (counted, with the source).
+- **Task:** your role (on-call, incident commander, subject matter expert, communications).
+- **Actions:** how it was detected; the first mitigation, how you verified it, what did not work and how you
+  noticed; how you coordinated, communicated and handed over.
+- **Result:** time to mitigate, impact, and the action items you owned and whether they were done.
+- **Reflection:** one thing you would do differently, without blaming anyone.
+
+**Follow-up chain to rehearse.** *What would you have done with half the information?* *Who disagreed with you,
+and how was it resolved?* *What did the postmortem change, and how do you know?*
+
+**Weak answer and red flags.** A hero story with no team, a story that blames a colleague, numbers you cannot back
+up. If you have not handled one, say so and describe a drill or game day, and say that it was one.
+
+**Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#behavioural-tell-me-about-an-incident-you-handled-a-template-not-an-answer).
+
+</details>

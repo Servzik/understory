@@ -41,10 +41,10 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [SRE and SLOs](sre-slo.md) | 4, plus 10 in chapters G1 and G2 | in progress |
 | [Prometheus](prometheus.md) | 6, plus 10 in chapters G3 and G4 | in progress |
 | [Observability](observability.md) | 10, plus 15 in chapters G6 to G8 | in progress |
-| [Incident management](incident-management.md) | 4, plus 5 in chapter G10 | in progress |
+| [Incident management](incident-management.md) | 8, plus 10 in chapters G10 and G11 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 
-Total so far: 470 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 479 full-format entries and 13 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

@@ -150,6 +150,7 @@ nav:
       - G7 OpenTelemetry and tracing: 07-observability-sre/07-opentelemetry-tracing.md
       - G8 Logging, Loki and ELK: 07-observability-sre/08-logging-loki-elk.md
       - G10 Alert design and on-call health: 07-observability-sre/10-alert-design-on-call.md
+      - G11 Incident command and postmortems: 07-observability-sre/11-incident-command-postmortems.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
