@@ -73,9 +73,9 @@ requires that no request failed.
   second) and failed: the pool then completed 376 a second, so the steps were below their labels. Capacity is now
   measured at saturation (130% of nominal offered for 15 s). **Runs 6 and 7** are the final runs.
 
-## Part G14: reliability patterns (`run-g14.sh`, runs 1 and 2)
+## Part G14: reliability patterns (`run-g14.sh`, runs 4 and 5)
 
-**Status: tested.** `run-g14.sh` (5 checks) passed 5/5 on runs 1 and 2 on 2026-11-25
+**Status: tested.** `run-g14.sh` (5 checks) passed 5/5 on runs 4 and 5 on 2026-11-25
 (k6 2.4.0, Go 1.27.4). **Time:** about 10 minutes.
 
 ```bash
@@ -89,13 +89,25 @@ policy set by environment variables: `TIMEOUT_MS`, `RETRIES`, `BACKOFF=exp` with
 The service can shed load (`MAXQ`) and honour cancellation (`HONOR_CANCEL=1`), and counts wasted work. k6 runs as
 `g14-k6` on the network `g14-net`. Both containers are recreated for every scenario. Lock file `out/g14.lock`.
 
-| Section | What it does | Measured (runs 1 and 2) |
+| Section | What it does | Measured (runs 4 and 5) |
 |---|---|---|
-| 0. Capacity | 130% of nominal offered to the service for 15 s; mean worker hold time | capacity 372 to 382 requests a second |
-| 1. Timeouts | half of capacity, one retry, attempt timeouts 200, 50 and 15 ms | 200 ms: 1.00 attempts per request, all succeeded; 15 ms: 1.48 to 1.84 attempts, 20 to 66% succeeded |
+| 0. Capacity | 130% of nominal offered to the service for 15 s; mean worker hold time | capacity 381 to 390 requests a second |
+| 1. Timeouts | half of capacity, one retry, attempt timeouts 200, 50 and 15 ms | 200 ms: 1.00 attempts per request, all succeeded; 15 ms: 1.99 attempts, 1% succeeded |
 | 2. Metastable failure | 70% of capacity for 60 s, a 3 s stall at 15 s, six policies | no retries, budget, breaker and shedding recovered; immediate retries and backoff with jitter stayed at goodput 0 with 4 attempts per request |
-| 3. Overload | 150% of capacity for 30 s, no retries, unbounded queue against `MAXQ` with cancellation | goodput 0.0 against 378.2 to 381.9 requests a second |
+| 3. Overload | 150% of capacity for 30 s, no retries, unbounded queue against `MAXQ` with cancellation | goodput 0.0 against 376.3 to 379.6 requests a second |
 
 ### What the earlier runs taught
 
-- **Runs 1 and 2** passed 5 of 5 on the first version of the lab.
+- **Runs 1 and 2** passed 5 of 5 on the first version. In both, one retry with a 15 ms timeout at half load gave very
+  different results (20% and 66% succeeded): run 1 collapsed within seconds and stayed collapsed, run 2 flipped in
+  and out. With one retry, half load is exactly the hidden capacity (2 x 50% = 100%), an edge the lab keeps on purpose.
+- An independent review followed. It found that the "before the stall" window was computed in whole seconds and
+  sometimes included the stall's first second; that the latency columns mixed in failed requests; that the shedding
+  scenario combined a bounded queue with cancellation, so neither could be credited; that a failed stall request would
+  have let some checks pass; that retries rejected by the breaker were still counted as retries; and that the text
+  overstated the budget's recovery and the breaker's wasted work. The gateway now returns its reset time and the
+  service its stall start in milliseconds, the windows use them, every scenario must show the stall's dip, recovery is
+  measured as the seconds until goodput is back, successful requests' latency is reported separately, the bounded queue
+  runs with and without cancellation, the service's counters are read at the end of the load, and the breaker counts
+  are fixed. **Run 3** passed 5 of 5 with those changes.
+- **Runs 4 and 5** are the final runs.

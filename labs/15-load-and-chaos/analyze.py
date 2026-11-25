@@ -22,6 +22,12 @@
       from the G14 gateway's per-second counters (/series), rates per second between T1 and T2 (seconds since the
       gateway's reset): offered user requests, goodput (successful), backend attempts, attempts per request, retries,
       breaker rejections, budget denials
+  analyze.py recovery SERIES_JSON START END
+      seconds from START until goodput is at least 90% of offered for three seconds in a row ("none" before END)
+  analyze.py collapsed SERIES_JSON T1 T2
+      seconds between T1 and T2 with goodput below 10% of offered, and the length of the window
+  analyze.py okq SUMMARY_JSON
+      median and p99 of successful requests only (k6's http_req_duration{expected_response:true})
   analyze.py timeline SERIES_JSON END [STEP]
       offered/goodput/attempts per second in STEP-second windows (default 5) up to END
 """
@@ -151,6 +157,20 @@ def main(cmd, *a):
         n = max(1, t2 - t1); req = max(1, tot[0])
         print("seconds %d offered %.1f goodput %.1f attempts %.1f per_request %.2f retries %.1f breaker_rejects %.1f budget_denied %.1f" % (
             n, tot[0] / n, tot[1] / n, tot[2] / n, tot[2] / req, tot[3] / n, tot[4] / n, tot[5] / n))
+    elif cmd == "recovery":
+        s = json.load(open(a[0])); start, end = int(a[1]), int(a[2])
+        def ok(t):
+            v = s.get(str(t), [0] * 6)
+            return v[0] > 0 and v[1] >= 0.9 * v[0]
+        rec = next((t for t in range(start, end - 2) if ok(t) and ok(t + 1) and ok(t + 2)), None)
+        print("none" if rec is None else rec - start)
+    elif cmd == "collapsed":
+        s = json.load(open(a[0])); t1, t2 = int(a[1]), int(a[2])
+        n = sum(1 for t in range(t1, t2) if s.get(str(t), [0] * 6)[0] and s[str(t)][1] < 0.1 * s[str(t)][0])
+        print(n, t2 - t1)
+    elif cmd == "okq":
+        d = json.load(open(a[0]))["metrics"].get("http_req_duration{expected_response:true}", {}).get("values", {})
+        print("%.2f %.2f" % (d.get("med", float("nan")), d.get("p(99)", float("nan"))))
     elif cmd == "timeline":
         s = json.load(open(a[0])); end = int(a[1]); step = int(a[2]) if len(a) > 2 else 5
         out = []

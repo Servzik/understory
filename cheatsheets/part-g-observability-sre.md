@@ -261,9 +261,10 @@ vulnerable system pushed by a trigger into overload that retries and wasted work
 
 | | |
 |---|---|
-| Timeout (measured) | 15 ms against a 10 ms mean: 1.5 to 1.8 attempts per request, 20 to 66% success; 50 ms: 1% retried |
-| Retry storm (measured) | 3 s stall at 70% load, 3 immediate retries: 4 attempts per request, goodput 0 forty seconds later |
+| Timeout (measured) | 15 ms against a 10 ms mean, one retry, half load: the service collapsed for whole stretches; 50 ms: 1% retried |
+| Retry storm (measured) | 3 s stall at 70% load, 3 immediate retries: 4 attempts per request, goodput 0 twenty to forty seconds later |
+| Hidden capacity | about capacity / (1 + retries): 25% with 3 retries |
 | Backoff + jitter (measured) | the same: spreads retries, does not reduce them |
-| Fixes (measured) | 10% retry budget, circuit breaker, server-side shedding with cancellation: all recovered |
+| Fixes (measured) | 10% retry budget, circuit breaker, a bounded queue at the service: all recovered |
 | Overload (measured) | 150%: unbounded queue goodput 0; bounded queue about capacity |
-| Layers | 3 layers x (1 + 3 retries) = 64 attempts at the bottom |
+| Layers | Amazon's example: 5 layers x 3 tries = 243 times the load at the bottom |

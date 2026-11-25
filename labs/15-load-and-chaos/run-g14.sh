@@ -3,10 +3,13 @@
 # A gateway (gw/) turns each user request into one or more attempts against the G12 service (svc/), a pool of 4
 # workers with a 10 ms mean service time. k6 2.4.0 sends open-model load to the gateway from inside a Docker network.
 #   0. Setup: the backend's capacity, measured at saturation as in G12.
-#   1. Timeouts from the latency distribution: one retry, attempt timeouts of 15, 50 and 200 ms at half of capacity.
-#   2. A metastable failure: 70% of capacity for 60 s, a 3 s stall at 15 s, under six policies: no retries; 3
+#   1. Timeouts from the latency distribution: one retry, attempt timeouts of 15, 50 and 200 ms at half of capacity
+#      (with one retry the worst case is 2 x 50% = 100% of capacity, an edge on purpose).
+#   2. A metastable failure: 70% of capacity for 60 s, a 3 s stall at 15 s, under seven policies: no retries; 3
 #      immediate retries; 3 retries with exponential backoff and full jitter; 3 retries within a 10% retry budget;
-#      3 retries behind a circuit breaker; 3 retries against a backend that sheds load (bounded queue, cancellation).
+#      3 retries behind a circuit breaker; 3 retries against a backend with a bounded queue; the same with
+#      cancellation honoured. The service's queue is first in, first out and, unless stated, unbounded and
+#      unaware of cancellation: the conditions under which retries can sustain an overload.
 #   3. Overload: 150% of capacity for 30 s, no retries, with an unbounded queue and with load shedding.
 # Needs Docker and Python 3 (analyze.py). Builds g12-svc:lab and g14-gw:lab. Ports on 127.0.0.1 only.
 # Removes what it creates (KEEP=1 keeps the network). Parameters: LOADF (0.7), STALL_MS (3000), MAXQ (8).
@@ -46,6 +49,7 @@ js() { "$PY" -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]
 up() { for i in $(seq 1 30); do curl -sf "http://127.0.0.1:$1/$2" >/dev/null && return 0; sleep 0.5; done; bad "port $1 not ready"; exit 1; }
 # summary fields: 1 requests 2 rate 3 avg 4 med 5 p95 6 p99 7 p99.9 8 max 9 dropped 10 vus_max 11 failed 12 duration
 sumf() { AN summary "$(winpath "$OUT/$1.json")" | awk '{print $2, $4, $6, $8, $10, $12, $14, $16, $18, $20, $22, $24}'; }
+SER() { winpath "$OUT/$1-series.json"; }
 # start the backend and the gateway: backend env (space separated) then gateway env
 start() {
   docker rm -fv g14-svc g14-gw >/dev/null 2>&1
@@ -78,7 +82,7 @@ k6run cal MODE=open RATE=520 PREVUS=400 MAXVUS=3000 URL=http://g14-svc:8080/work
 H=$(curl -sf "http://127.0.0.1:$PS/stats" | js '"%.2f" % d["hold_ms_avg"]')
 CAP=$(awk -v h="$H" 'BEGIN{printf "%.0f", 4000 / h}')
 LOAD=$(awk -v c="$CAP" -v f="$LOADF" 'BEGIN{printf "%d", c * f + 0.5}'); HALF=$(awk -v c="$CAP" 'BEGIN{printf "%d", c * 0.5 + 0.5}'); OVER=$(awk -v c="$CAP" 'BEGIN{printf "%d", c * 1.5 + 0.5}')
-echo "  backend: 4 workers held $H ms on average at saturation: capacity $CAP requests a second; the scenarios offer $LOAD (x$LOADF), $HALF (x0.5) and $OVER (x1.5)"
+echo "  backend: 4 workers held $H ms on average at saturation: capacity about $CAP requests a second; the scenarios offer $LOAD (x$LOADF), $HALF (x0.5) and $OVER (x1.5)"
 
 section "1. Timeouts from the latency distribution: one retry, $HALF requests a second"
 for to in 200 50 15; do
@@ -86,73 +90,86 @@ for to in 200 50 15; do
   curl -sf "http://127.0.0.1:$PG/reset" >/dev/null
   k6run to-$to MODE=open RATE=$HALF PREVUS=200 MAXVUS=2000 URL=http://g14-gw:8080/api DURATION=30s
   curl -sf "http://127.0.0.1:$PG/series" > "$OUT/to-$to-series.json"
-  read n rate avg med p95 p99 p999 mx drop vus failed dur <<< "$(sumf to-$to)"
-  w=$(AN window "$(winpath "$OUT/to-$to-series.json")" 0 40)
-  read _ _ _ off _ good _ att _ per _ _ _ _ _ _ <<< "$w"
+  b=$(curl -sf "http://127.0.0.1:$PS/stats")
+  read okmed okp99 <<< "$(AN okq "$(winpath "$OUT/to-$to.json")")"
+  read _ _ _ off _ good _ att _ per _ _ _ _ _ _ <<< "$(AN window "$(SER to-$to)" 0 40)"
+  read col colw <<< "$(AN collapsed "$(SER to-$to)" 5 30)"
   succ=$(awk -v g="$good" -v o="$off" 'BEGIN{printf "%.2f", 100 * g / o}')
-  echo "  attempt timeout $to ms: $per attempts per request, $succ% succeeded; user latency median $med ms, p99 $p99 ms, max $mx ms"
-  echo "$to $per $succ $med $p99 $mx" >> "$OUT/to.txt"
+  wa=$(echo "$b" | js 'd["wasted"]')
+  echo "  attempt timeout $to ms: $per attempts per request, $succ% succeeded; successful requests' median $okmed ms, p99 $okp99 ms; seconds with goodput under 10% of offered: $col of $colw; the service completed $wa attempts for callers who had gone"
+  echo "$to $per $succ $okmed $okp99 $col $wa" >> "$OUT/to.txt"
 done
-read _ per200 s200 _ p99200 _ <<< "$(grep '^200 ' "$OUT/to.txt")"; read _ per50 s50 _ p9950 _ <<< "$(grep '^50 ' "$OUT/to.txt")"; read _ per15 s15 _ p9915 _ <<< "$(grep '^15 ' "$OUT/to.txt")"
-awk -v a="$per200" -v b="$per15" -v sa="$s200" -v sb="$s15" -v c="$per50" 'BEGIN{exit !(a <= 1.01 && sa >= 99.9 && c < b && b >= 1.15 && sb < sa)}' \
-  && ok "a 200 ms timeout (well above the backend's tail) sent $per200 attempts per request and $s200% succeeded; 50 ms (near its p99) sent $per50; 15 ms (inside its normal latencies) sent $per15 and only $s15% succeeded even with a retry" \
-  || bad "timeouts: 200 ms $per200/$s200, 50 ms $per50/$s50, 15 ms $per15/$s15"
+read _ per200 s200 _ _ c200 _ <<< "$(grep '^200 ' "$OUT/to.txt")"; read _ per50 s50 _ _ c50 _ <<< "$(grep '^50 ' "$OUT/to.txt")"; read _ per15 s15 _ _ c15 w15 <<< "$(grep '^15 ' "$OUT/to.txt")"
+awk -v a="$per200" -v b="$per15" -v sa="$s200" -v sb="$s15" -v c="$per50" -v c200="$c200" 'BEGIN{exit !(a <= 1.01 && sa >= 99.9 && c200 == 0 && c < b && b >= 1.15 && sb < 90)}' \
+  && ok "a 200 ms timeout (well above the backend's tail) sent $per200 attempts per request and $s200% succeeded; 50 ms (near its p99) sent $per50; 15 ms (inside its normal latencies) sent $per15, only $s15% succeeded, and the service spent $c15 of 25 seconds with goodput under 10%, completing $w15 attempts nobody waited for" \
+  || bad "timeouts: 200 ms $per200/$s200 (collapsed $c200 s), 50 ms $per50/$s50, 15 ms $per15/$s15"
 
 section "2. A metastable failure: $LOAD requests a second for 60 s, a ${STALL_MS} ms stall at 15 s"
-printf '  %-12s | %-16s | %-16s | %-16s | %-9s %-7s %-7s | %s\n' policy "before: offered" "after: offered" "after: attempts" "breaker" "budget" "wasted" "recovered"
-printf '  %-12s | %-16s | %-16s | %-16s | %-9s %-7s %-7s | %s\n' "" "/ goodput a s" "/ goodput a s" "per request" "rejected" "denied" "work" ""
-for p in none immediate backoff budget breaker shed; do
+printf '  %-10s | %-15s | %-15s | %-15s | %-9s | %-8s %-7s | %-7s | %s\n' policy "before: offered" "during stall:" "20-40 s after:" "attempts" "breaker" "budget" "wasted" "recovered"
+printf '  %-10s | %-15s | %-15s | %-15s | %-9s | %-8s %-7s | %-7s | %s\n' "" "/ goodput a s" "goodput a s" "offered/goodput" "per req." "rejected" "denied" "work" "after (s)"
+for p in none immediate backoff budget breaker shedq shed; do
   case $p in
     none) se=""; ge="RETRIES=0";;
     immediate) se=""; ge="RETRIES=3";;
     backoff) se=""; ge="RETRIES=3 BACKOFF=exp JITTER=full";;
     budget) se=""; ge="RETRIES=3 BUDGET=0.1";;
     breaker) se=""; ge="RETRIES=3 BREAKER=on";;
+    shedq) se="MAXQ=$MAXQ"; ge="RETRIES=3";;
     shed) se="MAXQ=$MAXQ HONOR_CANCEL=1"; ge="RETRIES=3";;
   esac
   start "$se" "$ge"
-  curl -sf "http://127.0.0.1:$PG/reset" >/dev/null; r0=$(date +%s)
+  r0=$(curl -sf "http://127.0.0.1:$PG/reset")
   k6run ms-$p MODE=open RATE=$LOAD PREVUS=800 MAXVUS=4000 URL=http://g14-gw:8080/api DURATION=60s &
-  sleep 15; ts=$(date +%s); curl -sf "http://127.0.0.1:$PS/stall?ms=$STALL_MS" >/dev/null; wait
+  sleep 15; s0=$(curl -sf "http://127.0.0.1:$PS/stall?ms=$STALL_MS" | tr -d '\r\n'); wait
   curl -sf "http://127.0.0.1:$PG/series" > "$OUT/ms-$p-series.json"
-  b=$(curl -sf "http://127.0.0.1:$PS/stats")
-  T=$((ts - r0)); A1=$((T + STALL_MS / 1000 + 20))
-  read _ _ _ bo _ bg _ _ _ _ _ _ _ _ _ _ <<< "$(AN window "$(winpath "$OUT/ms-$p-series.json")" 5 $T)"
-  read _ _ _ ao _ ag _ aa _ ap _ _ _ br _ bd <<< "$(AN window "$(winpath "$OUT/ms-$p-series.json")" $A1 58)"
+  b=$(curl -sf "http://127.0.0.1:$PS/stats"); g=$(curl -sf "http://127.0.0.1:$PG/stats")
+  if ! [[ "$s0" =~ ^[0-9]+$ && "$r0" =~ ^[0-9]+$ ]]; then bad "$p: the stall or reset request failed ('$s0', '$r0')"; continue; fi
+  # seconds since the gateway's reset (both containers share the Docker VM's clock)
+  T1=$(( (s0 - r0) / 1000 )); T2=$(( (s0 + STALL_MS - r0 + 999) / 1000 )); A1=$((T2 + 20))
+  [ $A1 -lt 50 ] || { bad "$p: the after window would be empty (A1=$A1)"; continue; }
+  read _ _ _ bo _ bg _ _ _ _ _ _ _ _ _ _ <<< "$(AN window "$(SER ms-$p)" 5 $T1)"
+  read _ _ _ do_ _ dg _ _ _ _ _ _ _ _ _ _ <<< "$(AN window "$(SER ms-$p)" $T1 $T2)"
+  read _ _ _ ao _ ag _ aa _ ap _ _ _ _ _ _ <<< "$(AN window "$(SER ms-$p)" $A1 58)"
+  rec=$(AN recovery "$(SER ms-$p)" $T2 58)
+  br=$(echo "$g" | js 'd["totals"][4]'); bd=$(echo "$g" | js 'd["totals"][5]'); bo_n=$(echo "$g" | js 'd["breaker_opened"]')
   wa=$(echo "$b" | js 'd["wasted"]'); sh=$(echo "$b" | js 'd["shed"]'); ca=$(echo "$b" | js 'd["cancelled"]')
-  rec=$(awk -v o="$ao" -v g="$ag" 'BEGIN{print (g >= 0.9 * o) ? "yes" : "no"}')
-  printf '  %-12s | %-16s | %-16s | %-16s | %-9s %-7s %-7s | %s\n' $p "$bo / $bg" "$ao / $ag" "$ap" "$br" "$bd" "$wa" "$rec"
-  echo "  $(printf '%-12s' '') timeline (offered/goodput/attempts a second): $(AN timeline "$(winpath "$OUT/ms-$p-series.json")" 60 5)"
-  [ "$p" = shed ] && echo "  $(printf '%-12s' '') backend shed $sh requests with 503 and stopped waiting for $ca whose callers had gone"
-  echo "$p $bo $bg $ao $ag $ap $br $bd $wa $rec $sh $ca $T" >> "$OUT/ms.txt"
+  printf '  %-10s | %-15s | %-15s | %-15s | %-9s | %-8s %-7s | %-7s | %s\n' $p "$bo / $bg" "$dg" "$ao / $ag" "$ap" "$br" "$bd" "$wa" "$rec"
+  echo "  $(printf '%-10s' '') timeline (offered/goodput/attempts a second): $(AN timeline "$(SER ms-$p)" 60 5)"
+  [ "$p" = breaker ] && echo "  $(printf '%-10s' '') the breaker opened $bo_n time(s) and rejected $br requests in all"
+  case $p in shed*) echo "  $(printf '%-10s' '') the service refused $sh attempts with 503 and stopped waiting for $ca whose callers had gone";; esac
+  echo "$p $bo $bg $dg $ao $ag $ap $br $bd $wa $rec $sh $ca $bo_n" >> "$OUT/ms.txt"
 done
+# fields: 1 policy 2 before offered 3 before goodput 4 during goodput 5 after offered 6 after goodput 7 attempts/req 8 breaker rejected
+#         9 budget denied 10 wasted 11 recovery seconds 12 shed 13 cancelled 14 breaker opened
 g() { awk -v p="$1" -v f="$2" '$1 == p {print $f}' "$OUT/ms.txt"; }
-[ "$(g none 10)" = yes ] && [ "$(g immediate 10)" = no ] && awk -v ap="$(g immediate 6)" -v ag="$(g immediate 5)" -v ao="$(g immediate 4)" 'BEGIN{exit !(ap >= 2 && ag < 0.5 * ao)}' \
-  && ok "without retries the service recovered after the stall; with 3 immediate retries it did not: 35 s after the stall ended goodput was $(g immediate 5) of $(g immediate 4) requests a second, with $(g immediate 6) attempts per request, and the backend had done $(g immediate 9) requests' work for callers who had already given up" \
-  || bad "retry storm: none recovered $(g none 10); immediate recovered $(g immediate 10) (goodput $(g immediate 5) of $(g immediate 4), $(g immediate 6) attempts per request)"
-[ "$(g budget 10)" = yes ] && [ "$(g breaker 10)" = yes ] && awk -v b="$(g budget 6)" 'BEGIN{exit !(b <= 1.15)}' \
-  && ok "a 10% retry budget kept the same 3-retry policy at $(g budget 6) attempts per request and the service recovered; a circuit breaker in front of 3 immediate retries recovered too (it rejected $(g breaker 7) requests a second in the window after); backoff with jitter alone: recovered $(g backoff 10), $(g backoff 6) attempts per request" \
-  || bad "budget recovered $(g budget 10) ($(g budget 6) attempts per request); breaker recovered $(g breaker 10); backoff recovered $(g backoff 10)"
-[ "$(g shed 10)" = yes ] && awk -v w="$(g shed 9)" -v wi="$(g immediate 9)" 'BEGIN{exit !(w < 0.1 * wi)}' \
-  && ok "with the same 3 immediate retries, a backend that sheds load (at most $MAXQ waiting, cancellation honoured) recovered, refused $(g shed 11) requests cheaply and did $(g shed 9) requests' wasted work against $(g immediate 9) without shedding" \
-  || bad "shedding: recovered $(g shed 10), wasted $(g shed 9) against $(g immediate 9)"
+dips=$(awk '{if ($4 < 0.5 * $2) n++} END{print n + 0}' "$OUT/ms.txt"); nsc=$(wc -l < "$OUT/ms.txt" | tr -d ' ')
+[ "$dips" = 7 ] && [ "$nsc" = 7 ] && [ "$(g none 11)" != none ] && [ "$(g immediate 11)" = none ] && awk -v ap="$(g immediate 7)" -v ag="$(g immediate 6)" -v ao="$(g immediate 5)" 'BEGIN{exit !(ap >= 2 && ag < 0.5 * ao)}' \
+  && ok "the stall cut goodput in all 7 scenarios; without retries the service was back $(g none 11) s after the stall ended; with 3 immediate retries it never came back: 20 to 40 s after the stall goodput was $(g immediate 6) of $(g immediate 5) requests a second, with $(g immediate 7) attempts per request, and the service had done $(g immediate 10) attempts' work for callers who had given up" \
+  || bad "retry storm: dips $dips of $nsc; none recovered after $(g none 11) s; immediate recovered after $(g immediate 11) (goodput $(g immediate 6) of $(g immediate 5), $(g immediate 7) attempts per request)"
+[ "$(g budget 11)" != none ] && [ "$(g breaker 11)" != none ] && [ "$(g backoff 11)" = none ] && awk -v b="$(g budget 7)" 'BEGIN{exit !(b <= 1.15)}' \
+  && ok "backoff with full jitter did not help ($(g backoff 7) attempts per request, no recovery); a 10% retry budget kept the same policy at $(g budget 7) attempts per request and recovered $(g budget 11) s after the stall (no retries: $(g none 11) s); a circuit breaker recovered after $(g breaker 11) s, having opened $(g breaker 14) time(s) and rejected $(g breaker 8) requests" \
+  || bad "backoff recovered $(g backoff 11); budget $(g budget 11) ($(g budget 7) attempts per request); breaker $(g breaker 11)"
+[ "$(g shedq 11)" != none ] && [ "$(g shed 11)" != none ] && awk -v w="$(g shed 10)" -v wi="$(g immediate 10)" 'BEGIN{exit !(w < 0.1 * wi)}' \
+  && ok "with the same 3 immediate retries, a bounded queue alone (at most $MAXQ waiting) recovered $(g shedq 11) s after the stall with $(g shedq 10) attempts of wasted work; with cancellation honoured too, $(g shed 11) s and $(g shed 10), against $(g immediate 10) without shedding" \
+  || bad "shedding: bounded queue recovered $(g shedq 11) (wasted $(g shedq 10)); with cancellation $(g shed 11) (wasted $(g shed 10)); immediate wasted $(g immediate 10)"
 
 section "3. Overload: $OVER requests a second (150% of capacity) for 30 s, no retries"
 for q in unbounded shed; do
   se=""; [ $q = shed ] && se="MAXQ=$MAXQ HONOR_CANCEL=1"
   start "$se" "RETRIES=0 TIMEOUT_MS=1000"
   curl -sf "http://127.0.0.1:$PG/reset" >/dev/null
-  k6run ov-$q MODE=open RATE=$OVER PREVUS=1000 MAXVUS=5000 URL=http://g14-gw:8080/api DURATION=30s
+  k6run ov-$q MODE=open RATE=$OVER PREVUS=1000 MAXVUS=5000 URL=http://g14-gw:8080/api DURATION=30s &
+  sleep 31; b=$(curl -sf "http://127.0.0.1:$PS/stats"); wait    # the service's counters at the end of the load
   curl -sf "http://127.0.0.1:$PG/series" > "$OUT/ov-$q-series.json"
-  b=$(curl -sf "http://127.0.0.1:$PS/stats")
-  read _ _ _ oo _ og _ _ _ _ _ _ _ _ _ _ <<< "$(AN window "$(winpath "$OUT/ov-$q-series.json")" 15 30)"
+  read _ _ _ oo _ og _ _ _ _ _ _ _ _ _ _ <<< "$(AN window "$(SER ov-$q)" 15 30)"
+  read okmed okp99 <<< "$(AN okq "$(winpath "$OUT/ov-$q.json")")"
   read n rate avg med p95 p99 p999 mx drop vus failed dur <<< "$(sumf ov-$q)"
-  echo "  $q queue: in the last 15 s offered $oo, goodput $og requests a second; backend completed $(echo "$b" | js 'd["completed"]'), of which $(echo "$b" | js 'd["wasted"]') for callers who had gone, shed $(echo "$b" | js 'd["shed"]'); user median $med ms, p99 $p99 ms; k6 dropped $drop"
+  echo "  $q queue: in the last 15 s offered $oo, goodput $og requests a second; by the end of the load the service had completed $(echo "$b" | js 'd["completed"]') requests, $(echo "$b" | js 'd["wasted"]') of them for callers who had gone, and shed $(echo "$b" | js 'd["shed"]'); successful requests' median $okmed ms, p99 $okp99 ms; k6 dropped $drop"
   echo "$q $oo $og" >> "$OUT/ov.txt"
 done
 read _ _ gu <<< "$(grep '^unbounded ' "$OUT/ov.txt")"; read _ _ gs <<< "$(grep '^shed ' "$OUT/ov.txt")"
 awk -v gu="$gu" -v gs="$gs" -v c="$CAP" 'BEGIN{exit !(gu <= 0.3 * c && gs >= 0.8 * c)}' \
-  && ok "at 150% of capacity an unbounded queue let every request wait past the 1 s deadline (goodput $gu a second), while shedding beyond $MAXQ waiting kept goodput at $gs a second, near the capacity of $CAP" \
+  && ok "at 150% of capacity an unbounded queue let every request wait past the 1 s deadline (goodput $gu a second), while shedding beyond $MAXQ waiting kept goodput at $gs a second, about the capacity of $CAP" \
   || bad "overload: goodput unbounded $gu, shed $gs (capacity $CAP)"
 
 echo; echo "$pass passed, $fail failed  (work folder $OUT)"

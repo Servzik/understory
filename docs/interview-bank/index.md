@@ -43,10 +43,10 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Observability](observability.md) | 10, plus 15 in chapters G6 to G8 | in progress |
 | [Incident management](incident-management.md) | 8, plus 10 in chapters G10 and G11 | in progress |
 | [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
-| [Reliability patterns](reliability-patterns.md) | 4, plus 5 in chapter G14 | in progress |
+| [Reliability patterns](reliability-patterns.md) | 6, plus 5 in chapter G14 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 
-Total so far: 499 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 501 full-format entries and 13 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

@@ -8,14 +8,16 @@
 //	BACKOFF      none | exp: before retry n wait BASE_MS x 2^(n-1) (BASE_MS 25), capped at 1 s
 //	JITTER       none | full: wait a uniform random time between 0 and the backoff
 //	BUDGET       0 (off) or the ratio of retries to requests allowed (0.1): each request adds BUDGET tokens, each
-//	             retry spends one, at most 10 tokens are kept (the shape of Finagle's and gRPC's retry budgets)
+//	             retry spends one, at most 10 tokens are kept (Finagle-like, without Finagle's time-to-live on
+//	             deposits or its minimum retries per second; gRPC's throttling works on failures and successes instead)
 //	BREAKER      off | on: over a sliding 1 s window, at least 20 attempts with 50% or more failing opens the
 //	             breaker for 2 s; then 5 probe attempts are let through (half-open), and all 5 succeeding closes it
 //
 //	GET /api     a user request: 200 if an attempt succeeded within the deadline, 503 if none did, 504 at the deadline
 //	GET /series  per-second counters since the last /reset: user requests, successes, backend attempts, retries,
 //	             breaker rejections, budget denials
-//	GET /stats   totals and the breaker's state; GET /reset clears both
+//	GET /stats   totals, the breaker's state and how often it opened; GET /reset clears them and returns the reset
+//	             time (Unix ms)
 package main
 
 import (
@@ -185,11 +187,18 @@ func api(w http.ResponseWriter, r *http.Request) {
 			if ctx.Err() != nil {
 				break
 			}
-			count(3)
 		}
 		if breakerOn && !allow() {
 			count(4)
+			if n > 0 && budgetRatio > 0 { // the retry never went out: give its token back
+				mu.Lock()
+				tokens++
+				mu.Unlock()
+			}
 			break
+		}
+		if n > 0 {
+			count(3)
 		}
 		count(2)
 		ok := attempt(ctx)
@@ -239,7 +248,9 @@ func main() {
 	http.HandleFunc("/reset", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		series, t0 = map[int]*[6]int64{}, time.Now()
+		bopenCount = 0
 		mu.Unlock()
+		w.Write([]byte(strconv.FormatInt(t0.UnixMilli(), 10))) // the reset time, so callers can align windows
 	})
 	http.ListenAndServe(":8080", nil)
 }
