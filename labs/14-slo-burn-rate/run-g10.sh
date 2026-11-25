@@ -91,13 +91,14 @@ section "0. Setup: Prometheus $PROM (rules every 2 s), Alertmanager $AM, a webho
 command -v curl >/dev/null || { bad "curl is needed"; exit 1; }
 docker info >/dev/null 2>&1 || { bad "Docker is not reachable; start Docker and run again"; exit 1; }
 if [ -f "$LOCK" ]; then
-  op=$(cat "$LOCK"); ps -p "$op" -o args= 2>/dev/null | grep -q run-g10 && { bad "another run-g10.sh (pid $op) is running"; exit 1; }
+  op=$(cat "$LOCK"); kill -0 "$op" 2>/dev/null && { bad "another run-g10.sh (pid $op) holds $LOCK"; exit 1; }
   rm -f "$LOCK"
 fi
 ( set -C; echo $$ > "$LOCK" ) 2>/dev/null || { bad "another run-g10.sh took the lock"; exit 1; }
+# leftovers are reported, never removed: only a run that created them may remove them
+for c in $ALL; do docker ps -aq --filter name=^$c$ | grep -q . && { bad "a container named $c exists; remove it (docker rm -fv $c) and run again"; rm -f "$LOCK"; exit 1; }; done
+docker network inspect $NET >/dev/null 2>&1 && { bad "network $NET exists; remove it and run again"; rm -f "$LOCK"; exit 1; }
 trap cleanup EXIT
-for c in $ALL; do docker ps -aq --filter name=^$c$ | grep -q . && { bad "a container named $c exists; remove it (docker rm -fv $c) and run again"; exit 1; }; done
-docker network inspect $NET >/dev/null 2>&1 && { bad "network $NET exists; remove it and run again"; exit 1; }
 docker image inspect $EXPIMG >/dev/null 2>&1 || { bad "exporter image $EXPIMG missing; run run-g3.sh first"; exit 1; }
 for img in $PROM $AM $PYI; do docker image inspect $img >/dev/null 2>&1 || docker pull -q $img >/dev/null || { bad "cannot pull $img"; exit 1; }; done
 cat > "$OUT/cfg/prometheus.yml" <<EOF
@@ -142,7 +143,7 @@ runc --name g10-hook --network $NET -p 127.0.0.1:$HP:9000 -v "$(winpath "$HERE/a
 runc --name g10-am --network $NET -p 127.0.0.1:$AP:9093 -v "$(winpath "$OUT/cfg"):/cfg:ro" $AM \
   --config.file=/cfg/alertmanager.yml --cluster.listen-address=
 runc --name g10-prom --network $NET -p 127.0.0.1:$PP:9090 -v "$(winpath "$OUT/cfg"):/cfg:ro" $PROM --config.file=/cfg/prometheus.yml
-pq ready 60 >/dev/null || { bad "Prometheus not ready"; exit 1; }
+[ "$(pq ready 60)" != TIMEOUT ] || { bad "Prometheus not ready"; exit 1; }
 waitfor 30 urlok "http://127.0.0.1:$AP/-/ready" || { bad "Alertmanager not ready"; exit 1; }
 waitfor 30 urlok "http://127.0.0.1:$HP/now" || { bad "receiver not ready"; exit 1; }
 waitfor 30 urlok "http://127.0.0.1:$EXP/metrics" || { bad "exporter not ready"; exit 1; }

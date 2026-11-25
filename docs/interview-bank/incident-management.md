@@ -140,12 +140,13 @@ every change to the configuration.
 **What is being tested.** Taking command without taking over the keyboard.
 
 **Strong spoken answer.** I say in the channel that I am the incident commander, so there is one point of
-coordination, and open the incident document. I get the current picture in a minute: what users see, since when,
+coordination, and open the living incident document, which the SRE book calls the commander's most important
+responsibility. I get the current picture in a minute: what users see, since when,
 how bad (the SLI and the alert), and what changed recently. I set a severity, choosing the higher one when unsure,
 and assign roles: who changes the system (operations, with the subject matter experts), who sends updates and when
 the first one goes out, who keeps the timeline. Then I agree the first mitigation with operations, the fastest safe
 and reversible step that matches the evidence, give it to a named person with a time box, and ask how we will know
-it worked. I do not debug myself. Every few minutes I restate the state and the next step, and I decide when people
+it worked; if there are two people, one acts while the other reads the errors and the change log. I do not debug myself. Every few minutes I restate the state and the next step, and I decide when people
 disagree after asking for strong objections.
 
 **Follow-up chain.**
@@ -169,23 +170,24 @@ disagree after asking for strong objections.
 **What is being tested.** Priorities, and that mitigation is verified, not assumed.
 
 **Strong spoken answer.** Mitigate first: roll back, turn off a feature, shift traffic or add capacity, whatever
-restores users fastest and can be undone, and keep the evidence for later. But a mitigation is a hypothesis. In a
-lab drill, a dependency started failing 40 seconds after an unrelated deploy; the runbook rolled the deploy back,
-the 10-second error ratio did not move, and only turning off the feature that used the dependency stopped the
-errors. The wrong first step cost 203 failed requests; a responder who first read the latest error message
-went straight to the flag. So: a minute of evidence to pick the first step, then act, verify against the SLI, and
-move on quickly. Root cause comes in the postmortem, unless there is no safe mitigation or a wrong one could make
-it worse, as with data corruption.
+restores users fastest and can be undone, and keep the evidence for later; the Google SRE workbook puts it as
+stopping the impact first and then finding the root cause. But a mitigation is a hypothesis. In a lab drill, a
+dependency started failing 40 seconds after an unrelated deploy; the runbook rolled the deploy back, the 10-second
+error ratio did not move, and only turning off the feature that used the dependency stopped the errors. A wrong
+step costs the whole verification window at the outage's error rate, and reading the evidence first costs the
+reading time at the same rate, so reading first pays only when it is quick; with two people, one acts and one
+reads. Root cause comes first when mitigation keeps failing or the problem keeps coming back, when there is no safe
+mitigation, or when a wrong one could make things worse, as with data corruption.
 
 **Follow-up chain.**
 
-1. *How long do you wait to verify?* Until the SLI's window has turned over: the drill waited 20 seconds for a
-   10-second ratio.
+1. *How long do you wait to verify?* About as long as the SLI takes to show a working fix, plus a margin: in the
+   drill a working rollback showed in the 10-second ratio after about eight seconds, and the responder waited 20.
 2. *The rollback is not possible.* Roll forward or turn off the code path; plan reversibility before deploying.
 
 **Weak answer and red flags.** "Root cause first, otherwise it will come back." "We rolled back, so it is fixed."
 
-**Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#mitigate-first-and-verify-measured).
+**Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#mitigate-first-and-verify-measured-with-the-costs-computed).
 
 </details>
 

@@ -220,34 +220,45 @@ What the earlier runs taught:
 - **Run 5** passed 7 of 8: the repeat came 60 s after the previous notification, where run 4 had shown 70 s; the
   repeat is checked only at ticks and the boundary tick falls either side of it (Watchdog gaps in the same run
   were 10 and 15 s), so the check now accepts both.
-- **Runs 6 and 7** are the final runs.
+- **Runs 6 and 7** are the final runs. After the G11 review found a lock check that used `ps -o` (not supported by Git Bash's `ps`), the lock now uses `kill -0`, leftovers are checked before the cleanup trap is set, and the Prometheus readiness check can fail; **run 8** passed 8 of 8 with those changes.
 
-## Part G11: an incident drill (`run-g11.sh`, run 3)
+## Part G11: an incident drill (`run-g11.sh`, runs 5 and 6)
 
-**Status: tested.** `run-g11.sh` (5 checks) passed 5/5 on run 3 on 2026-11-25
-(Prometheus v3.16.0, Alertmanager v0.35.0 with clustering off, Python 3.14.10 containers). **Time:** about 9
-minutes. The checkout service `incident/app.py` on `127.0.0.1:18091`, its client `incident/client.py` (20
-requests a second, every result recorded) on `127.0.0.1:19101`, Prometheus on `127.0.0.1:9096`, Alertmanager on
-`127.0.0.1:19094`, the G10 receiver `alerting/hook.py` on `127.0.0.1:19002`; a network `g11-net`; all removed at the
-end (`KEEP=1` keeps them). `incident/drill.py` is the scripted responder: it injects the fault, waits for the page,
-acknowledges after `ACK` seconds (20 by default, a lab parameter), follows the runbook (roll back a recent deploy,
-verify; turn off non-critical features, verify), and writes `drill-X.json`, `timeline-X.txt` and a postmortem
-draft `postmortem-X.md` for each scenario into the work folder. Verification: the 10 s error ratio below the page
-threshold on two polls, within 20 s.
+**Status: tested.** `run-g11.sh` (6 checks) passed 6/6 on runs 5 and 6 on 2026-11-25
+(Prometheus v3.16.0, Alertmanager v0.35.0 with clustering off, Python 3.14.10 containers). **Time:** about 10
+minutes. The checkout service `incident/app.py` on `127.0.0.1:18091`, its client `incident/client.py` (`RATE`
+requests a second, every result recorded) on `127.0.0.1:19101`, Prometheus on `127.0.0.1:9096` (run-g4.sh uses the
+same port), Alertmanager on `127.0.0.1:19094`, the G10 receiver `alerting/hook.py` on `127.0.0.1:19002`; a network
+`g11-net`; all removed at the end (`KEEP=1` keeps them). `incident/drill.py` is the scripted responder: it waits for
+a clean start, injects the fault, waits for the page, acknowledges after `ACK` seconds, follows the runbook (roll
+back a recent deploy, verify; turn off non-critical features, verify; each verification waits up to `VERIFY`
+seconds and needs traffic flowing), and writes `drill-X.json`, `timeline-X.txt` and a postmortem draft
+`postmortem-X.md` for each scenario into the work folder. Parameters (environment): `RATE` 20, `ACK` 20, `VERIFY`
+20, `READ` 10. Prometheus times come from raw samples with their own timestamps.
 
-| Section | What it does | Measured (run 3) |
+| Section | What it does | Measured (runs 5 and 6) |
 |---|---|---|
-| 0. Steady state | 75 s of healthy traffic so the 1 m window is full | 20 requests a second, error ratio 0 |
-| 1. Scenario A | a bad deploy (one request in three fails) | page 34 s after the fault; rollback verified; 359 failed requests, the same in Prometheus's counter |
-| 2. Scenario B | a harmless deploy, then 40 s later a failing dependency (one in two fails) | page 23 s after the fault; the rollback did not help, the feature flag did; 639 failed, 203 of them between the two steps |
-| 3. Scenario C | the same fault; the responder reads the latest error message first | straight to the feature flag; 446 failed |
-| 4. Checks | A's step and stop, A's timeline order, A's impact across records, B's two steps, C against B | |
+| 0. Steady state | 75 s of healthy traffic so the 1 m window is full; a check | 20 requests a second, none failed, error ratio 0 |
+| 1. Scenario A | a bad deploy (one request in three fails) | page 31.6 to 32.0 s after the fault; the rollback (built to work) verified; 346 to 348 failed requests |
+| 2. Scenario B | a harmless deploy, then 40 s later a failing dependency (one in two fails) | page 22.8 to 23.0 s after the fault; the rollback (built not to help) failed verification, the feature flag worked; 635 failed, 203 to 204 of them during the wrong step |
+| 3. Scenario C | the same fault; the responder reads the latest error message for `READ` s first | straight to the feature flag; 526 to 531 failed |
+| 4. Checks | steady state; detection against the computed window crossing and group_wait; A's rollback and its verification latency; impact in two records for A, B and C; B's cost against the arithmetic; C's saving against `VERIFY` minus `READ` | |
 
 What the earlier runs taught:
 
 - **Run 1** passed 4 of 4 but showed three problems: the steady-state query sent a time in scientific notation and
   returned nothing; the error-ratio rules had no value while nothing failed (now `or vector(0)`); and scenario B's
-  45 s verification limit was arbitrary, so the cost of the wrong step was mostly the lab's own choice. The limit is
-  now 20 s, derived from the 10 s window, and scenario C compares a responder who reads the evidence first.
+  45 s verification limit was arbitrary. Scenario C was added to compare a responder who reads the evidence first.
 - **Run 2** passed 5 of 5; scenario C's evidence count included scenario B's errors (the service's counts are
-  cumulative), so the drill now subtracts a snapshot taken before each fault.
+  cumulative), so the drill now subtracts a snapshot taken before each fault. **Run 3** passed 5 of 5.
+- An independent review followed. It found that the lock check used `ps -o`, which Git Bash's `ps` does not
+  support, so a second run could remove the first run's lock and then its containers (G10's script had the same
+  code, now fixed too); that Prometheus times were read on a 1 s query grid, which made firing-to-page look shorter
+  than group_wait; that the failure counter's series appeared only with the first error, which made `increase()`
+  undercount scenario A; that verification counted "no data" as success; that the Prometheus readiness check could
+  not fail; and, most of all, that the costs of B's wrong step and C's saving are the lab's own parameters times the
+  error rate, presented as findings. The lab now uses `kill -0` and checks leftovers before it takes ownership,
+  reads raw samples, exports the counter from 0, needs traffic to verify, waits for a clean start before each
+  scenario, exposes `VERIFY`, `READ` and `RATE`, computes the error budget from the measured rate, and checks
+  detection and the costs against the arithmetic. **Run 4** passed 6 of 6.
+- **Runs 5 and 6** are the final runs.
