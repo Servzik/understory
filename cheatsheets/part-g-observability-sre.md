@@ -240,9 +240,11 @@ size thread pools to the limit. Plan for peak, failures (N+1, N+2) and lead time
 | | |
 |---|---|
 | Stall test (measured) | closed: p99 about 7 ms, 10 requests sent in 2 s; open: p99 about 1.7 s, 200 sent |
-| Knee (measured) | 4 workers x 10 ms: p99 about 50 ms to 80%, more than doubled at 90%, hundreds of ms at 95% |
-| Little's law | in flight = rate x time; matched within about 10% in the lab |
-| CPU limit (measured) | bursts at half a 2-CPU limit: GOMAXPROCS 32 throttled in most periods, default 2 in few |
+| Capacity (measured) | a 4 x 10 ms pool did about 375 to 390 a second, not 400: measure at saturation |
+| Knee (measured) | p99 within 35% of a D/M/4 simulation to 90%; past capacity the queue grows without limit |
+| Little's law | in flight = rate x time; client and server matched within about 6% in the lab |
+| CPU limit (measured) | bursts at half a 2-CPU limit: GOMAXPROCS 32 throttled nearly always and cost 2x CPU per request; default 2 rarely |
+| Percentiles | never average them; merge histograms; fan-out to 100 backends hits a p99 63% of the time |
 | k6 | constant-vus (closed), constant-arrival-rate (open); dropped_iterations; batchPerHost 6 by default |
 
 ```javascript

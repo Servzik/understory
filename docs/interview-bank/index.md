@@ -42,10 +42,10 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Prometheus](prometheus.md) | 6, plus 10 in chapters G3 and G4 | in progress |
 | [Observability](observability.md) | 10, plus 15 in chapters G6 to G8 | in progress |
 | [Incident management](incident-management.md) | 8, plus 10 in chapters G10 and G11 | in progress |
-| [Capacity and performance](capacity-performance.md) | 4, plus 5 in chapter G12 | in progress |
+| [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 
-Total so far: 488 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 490 full-format entries and 13 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

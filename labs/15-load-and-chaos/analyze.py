@@ -6,14 +6,20 @@
       time before it
   analyze.py summary SUMMARY_JSON
       from k6's end-of-test summary: requests, achieved rate, http_req_duration avg/med/p95/p99/p99.9/max,
-      dropped iterations, maximum VUs
+      dropped iterations, maximum VUs, failed-request rate, test duration (s)
   analyze.py mmc LAMBDA MEAN_MS C
-      M/M/c prediction: utilisation, probability of waiting (Erlang C), mean and 99th-percentile response time
-  analyze.py forecast CAPACITY TARGET_UTIL
-      a synthetic demand series (fixed seed; 26 weeks of daily peaks, growth and a weekly pattern), a log-linear fit
-      on weekly peaks, and the week the fitted peak crosses CAPACITY x TARGET_UTIL (computed, not measured)
+      M/M/c (Poisson arrivals, exponential service, c servers): utilisation, probability of waiting (Erlang C),
+      mean and 99th-percentile response time
+  analyze.py sim LAMBDA MEAN_MS C DIST [SECONDS] [SEEDS]
+      simulation of evenly spaced arrivals, as k6's constant-arrival-rate sends them, to c servers with exponential
+      (DIST=exp, the D/M/c queue) or constant (DIST=const) service times; by default 600 s of arrivals, 3 seeds;
+      prints utilisation, mean, p50 and p99 response time (ms)
+  analyze.py forecast USABLE INSTANCES SPARE
+      a synthetic fleet demand series (fixed seed; 26 weeks of daily peaks growing 3% a week, quieter weekends,
+      noise), a log-linear fit on weekly peaks, and the week the fitted peak, and its upper 95% prediction bound,
+      reach the fleet's planning limit USABLE x (INSTANCES - SPARE) (computed, not measured)
 """
-import json, math, random, sys
+import heapq, json, math, random, sys
 
 
 def pct(xs, q):
@@ -54,6 +60,23 @@ def mmc(lam, mean_ms, c):
     return rho, pw, mean, hi * 1000
 
 
+def sim(lam, mean_ms, c, dist, seconds, seeds):
+    """Evenly spaced arrivals, c servers, first come first served; returns rho, mean, p50, p99 (ms)."""
+    rts = []
+    n = int(lam * seconds)
+    for seed in range(seeds):
+        rnd = random.Random(seed)
+        free = [0.0] * c                       # min-heap of the times each server becomes free
+        for i in range(n):
+            t = i / lam
+            start = max(t, heapq.heappop(free))
+            s = (rnd.expovariate(1000.0 / mean_ms) if dist == "exp" else mean_ms / 1000.0)
+            heapq.heappush(free, start + s)
+            if i >= n // 10:                   # discard the first tenth (warm-up)
+                rts.append((start + s - t) * 1000)
+    return lam * mean_ms / 1000.0 / c, sum(rts) / len(rts), pct(rts, .5), pct(rts, .99)
+
+
 def main(cmd, *a):
     if cmd == "co":
         raw, arr, s0, sl = a[0], a[1], float(a[2]), float(a[3])
@@ -67,32 +90,52 @@ def main(cmd, *a):
         print("requests %d p50 %.1f p99 %.1f p99.9 %.1f max %.1f slow100 %d arrivals_during %d arrivals_before %d" % (
             len(lat), pct(lat, .5), pct(lat, .99), pct(lat, .999), max(lat), sum(1 for x in lat if x > 100), during, before))
     elif cmd == "summary":
-        d = json.load(open(a[0]))["metrics"]
+        j = json.load(open(a[0])); d = j["metrics"]
         t = d["http_req_duration"]["values"]
         reqs = d["http_reqs"]["values"]
         drop = d.get("dropped_iterations", {}).get("values", {}).get("count", 0)
-        vus = d.get("vus_max", {}).get("values", {}).get("max", d.get("vus_max", {}).get("values", {}).get("value", 0))
-        print("requests %d rate %.1f avg %.2f med %.2f p95 %.2f p99 %.2f p99.9 %.2f max %.1f dropped %d vus_max %d" % (
-            reqs["count"], reqs["rate"], t["avg"], t["med"], t["p(95)"], t["p(99)"], t["p(99.9)"], t["max"], drop, vus))
+        vm = d.get("vus_max", {}).get("values", {})
+        failed = d.get("http_req_failed", {}).get("values", {}).get("rate", 0)
+        dur = j.get("state", {}).get("testRunDurationMs", 0) / 1000
+        print("requests %d rate %.1f avg %.2f med %.2f p95 %.2f p99 %.2f p99.9 %.2f max %.1f dropped %d vus_max %d failed %.4f duration %.2f" % (
+            reqs["count"], reqs["rate"], t["avg"], t["med"], t["p(95)"], t["p(99)"], t["p(99.9)"], t["max"], drop,
+            vm.get("max", vm.get("value", 0)), failed, dur))
     elif cmd == "mmc":
         rho, pw, mean, p99 = mmc(float(a[0]), float(a[1]), int(a[2]))
         print("rho %.3f pwait %.3f mean %.2f p99 %.2f" % (rho, pw, mean, p99))
+    elif cmd == "sim":
+        lam, mean_ms, c, dist = float(a[0]), float(a[1]), int(a[2]), a[3]
+        seconds = float(a[4]) if len(a) > 4 else 600; seeds = int(a[5]) if len(a) > 5 else 3
+        rho, mean, p50, p99 = sim(lam, mean_ms, c, dist, seconds, seeds)
+        if rho >= 1:
+            print("rho %.3f mean unstable p50 unstable p99 unstable" % rho)
+        else:
+            print("rho %.3f mean %.2f p50 %.2f p99 %.2f" % (rho, mean, p50, p99))
     elif cmd == "forecast":
-        cap, target = float(a[0]), float(a[1])
+        usable, inst, spare = float(a[0]), int(a[1]), int(a[2])
         rnd = random.Random(12)
         daily = []
         for d in range(26 * 7):
             weekly = 0.75 if d % 7 in (5, 6) else 1.0
-            daily.append(80 * (1.03 ** (d / 7)) * weekly * (1 + rnd.gauss(0, 0.04)))
+            daily.append(220 * (1.03 ** (d / 7)) * weekly * (1 + rnd.gauss(0, 0.04)))
         weeks = [max(daily[w * 7:(w + 1) * 7]) for w in range(26)]
         xs = list(range(26)); ys = [math.log(v) for v in weeks]
         mx, my = sum(xs) / 26, sum(ys) / 26
-        b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+        sxx = sum((x - mx) ** 2 for x in xs)
+        b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
         a0 = my - b * mx
-        limit = cap * target
+        resid = [y - (a0 + b * x) for x, y in zip(xs, ys)]
+        sd = math.sqrt(sum(r * r for r in resid) / (26 - 2))
+        limit = usable * (inst - spare)
         cross = (math.log(limit) - a0) / b
-        print("weeks 26 last_week_peak %.0f fitted_growth_per_week %.2f%% true_growth 3.00%% limit %.0f crosses_week %.1f weeks_from_now %.1f" % (
-            weeks[-1], (math.exp(b) - 1) * 100, limit, cross, cross - 25))
+        upper = None
+        for w10 in range(250, 3000):           # first week (0.1 steps) where the upper 95% prediction bound crosses
+            w = w10 / 10
+            se = sd * math.sqrt(1 + 1 / 26 + (w - mx) ** 2 / sxx)
+            if a0 + b * w + 1.645 * se >= math.log(limit):
+                upper = w; break
+        print("weeks 26 last_week_peak %.0f fitted_growth_per_week %.2f%% true_growth 3.00%% limit %.0f fitted_crosses_in %.1f upper_bound_crosses_in %.1f" % (
+            weeks[-1], (math.exp(b) - 1) * 100, limit, cross - 25, (upper - 25) if upper else float("nan")))
     else:
         raise SystemExit(__doc__)
 

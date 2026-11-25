@@ -6,7 +6,8 @@
 //	                  with the service's clock when the stall began (Unix ms)
 //	GET /cpu?n=N      CPU-bound work: N rounds of a hash loop, no pool (for the CPU-limit experiment)
 //	GET /arrivals     arrival times of /work and /cpu requests (Unix milliseconds), oldest first, at most 200,000
-//	GET /stats        requests, in-flight now, time-averaged in-flight since the last /stats?reset=1,
+//	GET /stats        requests, in-flight now, time-averaged in-flight and mean worker hold time since the last
+//	                  /stats?reset=1,
 //	                  GOMAXPROCS, POOL, MEAN_MS, and the container's cgroup cpu.stat
 //
 // The pool models any bounded resource: database connections, worker threads, a licence.
@@ -41,6 +42,9 @@ var (
 	lastN            int64
 	arrMu            sync.Mutex
 	arrivals         []int64
+	holdMu           sync.Mutex
+	holdSum          float64 // milliseconds a worker was held (from taking it to giving it back), summed
+	holdN            int64
 )
 
 func env(k, d string) string {
@@ -76,6 +80,7 @@ func work(w http.ResponseWriter, r *http.Request) {
 	defer account(-1)
 	requests.Add(1)
 	sem <- struct{}{}
+	h0 := time.Now()
 	gate.RLock()
 	gate.RUnlock()
 	wait := time.Since(t0)
@@ -84,7 +89,12 @@ func work(w http.ResponseWriter, r *http.Request) {
 		svc = rand.ExpFloat64() * meanMS
 	}
 	time.Sleep(time.Duration(svc * float64(time.Millisecond)))
+	hold := time.Since(h0)
 	<-sem
+	holdMu.Lock()
+	holdSum += hold.Seconds() * 1000
+	holdN++
+	holdMu.Unlock()
 	fmt.Fprintf(w, `{"wait_ms":%.3f,"svc_ms":%.3f}`, float64(wait.Microseconds())/1000, svc)
 }
 
@@ -126,6 +136,16 @@ func stats(w http.ResponseWriter, r *http.Request) {
 		area, sinceT = 0, time.Now()
 	}
 	areaMu.Unlock()
+	holdMu.Lock()
+	hold := 0.0
+	if holdN > 0 {
+		hold = holdSum / float64(holdN)
+	}
+	hn := holdN
+	if r.URL.Query().Get("reset") == "1" {
+		holdSum, holdN = 0, 0
+	}
+	holdMu.Unlock()
 	cs := map[string]int64{}
 	if b, err := os.ReadFile("/sys/fs/cgroup/cpu.stat"); err == nil {
 		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
@@ -141,6 +161,7 @@ func stats(w http.ResponseWriter, r *http.Request) {
 		"requests": requests.Load(), "inflight": inflight.Load(), "inflight_avg": avg, "avg_window_s": el,
 		"gomaxprocs": runtime.GOMAXPROCS(0), "numcpu": runtime.NumCPU(), "pool": pool, "mean_ms": meanMS,
 		"constant": constant, "cpu_stat": cs, "cpu_max": strings.TrimSpace(string(cpuMax)),
+		"hold_ms_avg": hold, "hold_n": hn,
 	})
 }
 
