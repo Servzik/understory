@@ -16,19 +16,21 @@ spoken answer, a follow-up chain and the weak answer to avoid. Entries are added
 **Strong spoken answer.** Prometheus evaluates the rule every evaluation interval; with `for`, the alert is
 pending until the condition has held that long, then firing. Prometheus sends firing alerts to every
 Alertmanager, again at most every resend delay (one minute), each with an end time a few minutes ahead.
-Alertmanager walks its routing tree (the first matching child wins), puts the alert in a group by the route's
-`group_by` labels, checks inhibit rules and silences, and the group's timers decide when to send: group_wait for
-the first notification, group_interval for changes, repeat_interval for an unchanged group. The receiver, often
-a paging tool, handles schedules, acknowledgement and escalation. In a lab with short timers, fifty instance
-alerts became one notification after about 9 seconds when grouped by service. Each stage adds delay:
-evaluation, `for`, group_wait, and for an alert joining an open group, up to a whole group_interval.
+Alertmanager walks its routing tree (the first matching child wins) and puts the alert in a group by the
+route's `group_by` labels; the group's timers decide when to send (group_wait for the first notification,
+group_interval for changes, repeat_interval for an unchanged group), and when the group is sent, inhibit rules
+and silences remove muted alerts. The receiver, often a paging tool, handles schedules, acknowledgement and
+escalation. In a lab with short timers, fifty instance alerts became one notification exactly group_wait
+(5.0 seconds) after they started when grouped by service. Each stage adds delay: scrape and evaluation,
+`for`, group_wait, and for an alert joining an open group, up to a whole group_interval.
 
 **Follow-up chain.**
 
 1. *Where would you look if a page came ten minutes late?* `for`, the evaluation interval, group_wait and
    group_interval on that route, and the alert's `activeAt` against the notification time.
-2. *What if two Alertmanagers run?* Prometheus sends to both; they gossip the notification log and silences so
-   one notification goes out.
+2. *What if two Alertmanagers run?* Prometheus sends every alert to both (alerts are not gossiped); they share
+   the notification log and silences, the second waits a peer timeout (15 s) and checks the log, so normally one
+   notification goes out, at least once.
 
 **Weak answer and red flags.** "Prometheus sends the page." Not knowing grouping or the timers.
 
@@ -46,12 +48,14 @@ evaluation, `for`, group_wait, and for an alert joining an open group, up to a w
 
 **Strong spoken answer.** I measure before changing anything: per alert, pages, firing episodes, off-hours
 share, time to acknowledge, whether anyone acted and how many resolved on their own. The receiver's log or the
-paging tool's export is enough; in a lab, that report singled out a flapping alert whose every episode ended
-within a minute, before anyone could act. Then I cut, worst first: delete alerts nobody acts on, move cause
-alerts to tickets, damp flapping ones, group and inhibit duplicates, and replace static thresholds with SLO
-burn-rate pages. I set a target, such as the Google SRE book's two incidents per 12-hour shift, track pages per
-shift weekly at handover, and require an owner, a runbook and a review for every new paging rule. And I check
-the rotation itself: enough people, a secondary, time off after a bad night.
+paging tool's export and Prometheus's `ALERTS` series are better than memory; in a lab, a report from the
+receiver's log matched Alertmanager's own counter but saw only the flaps that were notified, so I use what fired
+as well as what paged. Then I cut, worst first: delete alerts nobody acts on, move cause alerts to tickets, damp
+flapping ones, group and inhibit duplicates, and replace static thresholds with SLO burn-rate pages. I keep
+incidents well under the Google SRE book's ceiling of two per 12-hour shift (it expects a median of zero), track
+pages and incidents per shift weekly at handover, and require an owner, a runbook, a review and an estimate of
+pager-budget use for every new paging rule. And I check the rotation itself: enough people, follow-the-sun where
+possible, a secondary with an escalation timeout, time off or compensation after a bad night.
 
 **Follow-up chain.**
 
@@ -76,10 +80,13 @@ the rotation itself: enough people, a secondary, time off after a bad night.
 **Strong spoken answer.** Three things. Page on the user-facing symptom at one level of the stack, not on every
 layer's errors; lower layers open tickets. Group so that one problem is one notification: in a lab, fifty
 instance alerts were one notification grouped by alert name and service, and fifty grouped by instance. And
-inhibit dependants: while the database's page fires, an inhibit rule with the right `equal` labels mutes the
-pages or tickets of services that depend on it; in the lab a service-level page muted all fifty instance
-tickets, which Alertmanager still listed as suppressed. The risks are wrong `equal` labels, which let one page
-mute unrelated alerts, and hiding information, so muted alerts must stay visible to the responder.
+inhibit dependants: while the database's alert fires, an inhibit rule with the right `equal` labels mutes the
+alerts of services that depend on it; in the lab a service-level page muted all fifty instance tickets, which
+Alertmanager still listed as suppressed. The sharp edges: source and target matchers must be disjoint (an alert
+that matches both sides cannot be inhibited by alerts that also match both, so use `alertname="DatabaseDown"`
+against `severity="page", alertname!="DatabaseDown"`); `equal` labels missing on both sides count as equal, so a
+missing label mutes everything; the source must be firing when the targets' group is sent; and muted alerts must
+stay visible to the responder.
 
 **Follow-up chain.**
 
@@ -104,9 +111,10 @@ mute unrelated alerts, and hiding information, so muted alerts must stay visible
 **Strong spoken answer.** A quiet pager looks the same as a broken one, so the path needs its own checks. An
 always-firing Watchdog alert goes through the whole path to an external service, outside our cluster and
 provider, that pages when the notifications stop. The delay matters: Prometheus gives each alert an end time
-four times the resend delay ahead, so in a lab, after Prometheus was stopped, Alertmanager kept sending the
-Watchdog and resolved it only 207 seconds after the stop. The external check must
-therefore alert on missing notifications after a few minutes, not wait for a "resolved". Beyond that: unit tests
+4 x max(evaluation interval, resend delay) ahead, 4 minutes by default, so in a lab, after Prometheus was
+stopped, Alertmanager kept sending the Watchdog and resolved it only 205 to 206 seconds after the stop. The
+external check learns of the failure at the last notification plus its own threshold, so the threshold is the
+detection time I choose. Beyond that: unit tests
 for rules (`promtool test rules`), route tests (`amtool config routes test`) in CI, an alert on
 `alertmanager_notifications_failed_total`, two or three Alertmanagers in a cluster, and a real test page after
 every change to the configuration.

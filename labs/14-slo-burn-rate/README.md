@@ -172,27 +172,29 @@ What the earlier runs taught:
   only, and the generator adds units, thresholds, links and a real saturation signal.
 - **Run 4** passed 6 of 6 with those changes; runs 5 and 6 are the final runs.
 
-## Part G10: alert design and on-call (`run-g10.sh`, run 4)
+## Part G10: alert design and on-call (`run-g10.sh`, runs 6 and 7)
 
-**Status: tested.** `run-g10.sh` (8 checks) passed 8/8 on run 4 on 2026-11-24
-(Prometheus v3.16.0, Alertmanager v0.35.0 with its `amtool`). **Time:** about 14 minutes. Needs the G3 exporter
+**Status: tested.** `run-g10.sh` (8 checks) passed 8/8 on runs 6 and 7 on 2026-11-25
+(Prometheus v3.16.0, Alertmanager v0.35.0 with its `amtool`, clustering off). **Time:** about 12 minutes. Needs the G3 exporter
 image (`run-g3.sh` once), whose series and flag the script switches on and off. Prometheus on `127.0.0.1:9099`
 (scrape and rule evaluation every 2 s), Alertmanager on `127.0.0.1:19093`, the webhook receiver
 `alerting/hook.py` on `127.0.0.1:19000` (it keeps every notification in memory and serves them as JSON lines at
-`/notes`), the exporter on `127.0.0.1:18083`; a network `g10-net`; all removed at the end (`KEEP=1` keeps them).
-The work folder keeps the configuration, `notifications.jsonl` and `load.txt`. Alertmanager's timers are short
+`/notes`, gives the lab its clock at `/now`, and drives the flapping stimulus from inside the network at `/flap`),
+the exporter on `127.0.0.1:18083`; a network `g10-net`; all removed at the end (`KEEP=1` keeps them, with
+Prometheus stopped by section 6). `alerting/notes.py` analyses the log. The work folder keeps the configuration,
+`notifications.jsonl` and `load.txt`. Times are measured from the alerts' `startsAt`. Alertmanager's timers are short
 so the lab finishes (group_wait 5s, group_interval 10s, repeat_interval 1m).
 
-| Section | What it does | Measured (run 4) |
+| Section | What it does | Measured (runs 6 and 7) |
 |---|---|---|
 | 0. Routing | `amtool check-config` and `amtool config routes test` for four label sets | each to one receiver; `Flappy` (severity page) to `flap`, the first matching route |
-| 1. Grouping | 50 instance alerts grouped by `[alertname, service]`, then by `[alertname, id]` | 1 notification with 50 alerts (first after 9 s), resolved as 1; per instance 50 |
-| 2. Timers | 10 alerts, 40 more 9 s later, then nothing | notifications at 8, 18 and 88 s, with 10, 50 and 50 alerts |
-| 3. Inhibition | 150 series: a service page and 50 instance tickets; inhibit page -> ticket, `equal: [service]` | 1 page, 0 tickets; 50 alerts `suppressed`, `inhibitedBy` set |
-| 4. Silence | a silence on `alertname=InstanceProblem` through the API | 0 notifications; 50 alerts `suppressed`, `silencedBy` set |
-| 5. Flapping | a condition true 6 s in every 12 s, five times, on three rules | no `for`: 5 firing, 5 resolved; `for: 10s`: 0; `keep_firing_for: 30s`: 2 firing, 1 resolved |
-| 6. Dead man's switch | an always-firing Watchdog; Prometheus stopped | 2 Watchdog notifications in 30 s; after the stop 13 more, resolved 207 s after |
-| 7. Load report | notifications, episodes and short episodes per alert from the receiver's log, against Alertmanager's counter | 171 notifications in both; `Flappy` 5 episodes, all under a minute |
+| 1. Grouping | 50 instance alerts grouped by `[alertname, service]`, then by `[alertname, id]` | 1 notification with 50 alerts, 5.0 s after they started; resolved as 1; per instance 50 |
+| 2. Timers | 10 alerts, 40 more as soon as the first notification arrives, then nothing | notifications at 5, 15 and 75 s, with 10, 50 and 50 alerts |
+| 3. Inhibition | 150 series: a service page and 50 instance tickets; inhibit page -> ticket, `equal: [service]` | 1 page, 0 tickets; 50 alerts `suppressed`, 50 inhibited, 0 silenced |
+| 4. Silence | a silence on `alertname=InstanceProblem` through the API, removed after the alerts resolved | 0 notifications, firing or resolved; 50 alerts `suppressed`, 0 inhibited, 50 silenced |
+| 5. Flapping | the flag on 6 s and off 6 s, five times, driven from the receiver container; three rules; Prometheus's `ALERTS` against the notifications | no `for`: 5 firings in Prometheus, 2 firing and 2 resolved notifications; `for: 10s`: none; `keep_firing_for: 30s`: 1 firing of 84 s, 2 firing and 1 resolved notifications |
+| 6. Dead man's switch | an always-firing Watchdog; Prometheus stopped | 2 Watchdog notifications in 30 s; after the stop 17 to 19 more; end time 201 s after the stop, resolved 205 to 206 s after |
+| 7. Load report | notifications, episodes and short episodes per alert from the receiver's log, against Alertmanager's counter | 170 to 174 notifications in both, no failures; the report saw 4 of `Flappy`'s 5 episodes |
 
 What the earlier runs taught:
 
@@ -205,3 +207,17 @@ What the earlier runs taught:
 - **Run 3** passed 5 of 6: the timers check read the receiver 75 s after the start, before the repeat came (due
   about 80 s after, on a group_interval tick); the wait is now 100 s. The routing test and the load report were
   added after it.
+- **Run 4** passed 8 of 8, and an independent review followed. Reading the receiver's log, it found that the
+  flapping stimulus was not what the lab said: each switch was a Windows process and an HTTP call, so the
+  condition was on about 8 s in every 16 to 18 s, long enough for every flap to open a new group, which made
+  five flaps look like five pages; that times were measured from the script's clock rather than the alerts' start;
+  that the inhibition and silence checks passed whatever muted the alerts; that the silence was removed before
+  the alerts resolved; and that Alertmanager ran in its default cluster mode, which delays the first
+  notifications. The stimulus now runs inside the receiver container against fixed deadlines and is checked
+  against Prometheus's `ALERTS` series; times come from the alerts' `startsAt` and the receiver's clock; the
+  checks read `inhibitedBy` and `silencedBy`; clustering is off; and the script checks that its containers
+  started and that reloads succeeded.
+- **Run 5** passed 7 of 8: the repeat came 60 s after the previous notification, where run 4 had shown 70 s; the
+  repeat is checked only at ticks and the boundary tick falls either side of it (Watchdog gaps in the same run
+  were 10 and 15 s), so the check now accepts both.
+- **Runs 6 and 7** are the final runs.
