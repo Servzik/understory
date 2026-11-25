@@ -151,6 +151,7 @@ nav:
       - G8 Logging, Loki and ELK: 07-observability-sre/08-logging-loki-elk.md
       - G10 Alert design and on-call health: 07-observability-sre/10-alert-design-on-call.md
       - G11 Incident command and postmortems: 07-observability-sre/11-incident-command-postmortems.md
+      - G12 Capacity planning and load testing: 07-observability-sre/12-capacity-load-testing.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -187,6 +188,7 @@ nav:
       - Prometheus: interview-bank/prometheus.md
       - Observability: interview-bank/observability.md
       - Incident management: interview-bank/incident-management.md
+      - Capacity and performance: interview-bank/capacity-performance.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md
@@ -203,4 +205,5 @@ nav:
       - GitOps, release safety and migrations: labs/gitops.md
       - SLOs, Prometheus and Grafana: labs/slo-burn-rate.md
       - Telemetry stack (tracing and logs): labs/telemetry-stack.md
+      - Load and chaos: labs/load-and-chaos.md
   - Glossary: glossary.md

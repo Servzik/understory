@@ -228,3 +228,24 @@ concrete, typed, owned, ticketed and tracked to done.
 | Impact (measured) | client failures = Prometheus counter difference; `increase()` extrapolates; export counters from 0 |
 | Postmortem | triggers set in advance; blameless; counted impact; timeline; contributing factors and trigger |
 | Action items | concrete; prevent / mitigate / detect; priority; owner; ticket; due date; reviewed to done |
+
+## G12 Capacity planning and load testing
+
+**The 60-second version.** Test user traffic with an open model (arrivals on a schedule); a closed-loop test hides
+stalls (coordinated omission) and an under-provisioned open-loop test drops iterations and turns closed. Latency is
+service time plus waiting, and waiting grows like rho / (1 - rho): usable capacity is the highest load that meets
+the latency objective. Little's law checks tests and sizes pools. CPU limits throttle bursts at low average use;
+size thread pools to the limit. Plan for peak, failures (N+1, N+2) and lead time against a forecast.
+
+| | |
+|---|---|
+| Stall test (measured) | closed: p99 about 7 ms, 10 requests sent in 2 s; open: p99 about 1.7 s, 200 sent |
+| Knee (measured) | 4 workers x 10 ms: p99 about 50 ms to 80%, more than doubled at 90%, hundreds of ms at 95% |
+| Little's law | in flight = rate x time; matched within about 10% in the lab |
+| CPU limit (measured) | bursts at half a 2-CPU limit: GOMAXPROCS 32 throttled in most periods, default 2 in few |
+| k6 | constant-vus (closed), constant-arrival-rate (open); dropped_iterations; batchPerHost 6 by default |
+
+```javascript
+export const options = { scenarios: { s: { executor: 'constant-arrival-rate', rate: 100, timeUnit: '1s',
+  duration: '30s', preAllocatedVUs: 400, maxVUs: 1000 } } };   // and check dropped_iterations afterwards
+```

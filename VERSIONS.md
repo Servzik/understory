@@ -38,6 +38,7 @@ Re-check this file before an interview loop: several of these change every few m
 | Jaeger | v2.23.0 (2026-11-05), `jaegertracing/jaeger:2.23.0` | G7 lab | GitHub releases |
 | Grafana Loki | v3.7.10 (2026-11-13), `grafana/loki:3.7.10` | G8 lab | GitHub releases |
 | Elasticsearch | v9.5.7 (2026-11-23), `docker.elastic.co/elasticsearch/elasticsearch:9.5.7` | G8 lab | `GET /` |
+| k6 | v2.4.0 (2026-11-12), `grafana/k6:2.4.0` (the v1 line continues as 1.8.x) | G12 lab | `k6 version` |
 | OpenTelemetry Python SDK | 1.45.2 (2026-10-29), with `opentelemetry-exporter-otlp-proto-http` 1.45.2, on `python:3.14.10-slim` | G7 lab | `pip list` in the image |
 | client_golang | v1.25.0 (2026-10-08), built with `golang:1.27.4-alpine` | G3 and G4 exporter | `go list -m` in the build |
 | PostgreSQL | 18.7 (image `postgres:18.7`); 19.0 image available (2026-11-20) | E11 lab | `select version()` |

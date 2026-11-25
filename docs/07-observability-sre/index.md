@@ -1,6 +1,6 @@
 # Part G: Observability and SRE
 
-Chapters G1 to G4, G6 to G8, G10 and G11 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters G1 to G4, G6 to G8 and G10 to G12 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -17,7 +17,7 @@ are in `PROGRESS.md`.
 | G9 | eBPF-based observability | P1 | planned |
 | G10 | [Alert design and on-call health](10-alert-design-on-call.md) | P0 | written |
 | G11 | [Incident command and postmortems](11-incident-command-postmortems.md) | P0 | written |
-| G12 | Capacity planning and load testing | P0 | planned |
+| G12 | [Capacity planning and load testing](12-capacity-load-testing.md) | P0 | written |
 | G13 | Chaos engineering | P1 | planned |
 | G14 | Reliability patterns | P0 | planned |
 | G15 | Disaster recovery: RPO, RTO, multi-region | P0 | planned |
