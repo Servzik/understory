@@ -152,6 +152,7 @@ nav:
       - G10 Alert design and on-call health: 07-observability-sre/10-alert-design-on-call.md
       - G11 Incident command and postmortems: 07-observability-sre/11-incident-command-postmortems.md
       - G12 Capacity planning and load testing: 07-observability-sre/12-capacity-load-testing.md
+      - G14 Reliability patterns: 07-observability-sre/14-reliability-patterns.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -189,6 +190,7 @@ nav:
       - Observability: interview-bank/observability.md
       - Incident management: interview-bank/incident-management.md
       - Capacity and performance: interview-bank/capacity-performance.md
+      - Reliability patterns: interview-bank/reliability-patterns.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
   - Labs:
       - labs/index.md

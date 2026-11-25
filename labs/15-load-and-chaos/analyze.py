@@ -18,6 +18,12 @@
       a synthetic fleet demand series (fixed seed; 26 weeks of daily peaks growing 3% a week, quieter weekends,
       noise), a log-linear fit on weekly peaks, and the week the fitted peak, and its upper 95% prediction bound,
       reach the fleet's planning limit USABLE x (INSTANCES - SPARE) (computed, not measured)
+  analyze.py window SERIES_JSON T1 T2
+      from the G14 gateway's per-second counters (/series), rates per second between T1 and T2 (seconds since the
+      gateway's reset): offered user requests, goodput (successful), backend attempts, attempts per request, retries,
+      breaker rejections, budget denials
+  analyze.py timeline SERIES_JSON END [STEP]
+      offered/goodput/attempts per second in STEP-second windows (default 5) up to END
 """
 import heapq, json, math, random, sys
 
@@ -136,6 +142,25 @@ def main(cmd, *a):
                 upper = w; break
         print("weeks 26 last_week_peak %.0f fitted_growth_per_week %.2f%% true_growth 3.00%% limit %.0f fitted_crosses_in %.1f upper_bound_crosses_in %.1f" % (
             weeks[-1], (math.exp(b) - 1) * 100, limit, cross - 25, (upper - 25) if upper else float("nan")))
+    elif cmd == "window":
+        s = json.load(open(a[0])); t1, t2 = int(a[1]), int(a[2])
+        tot = [0] * 6
+        for k, v in s.items():
+            if t1 <= int(k) < t2:
+                tot = [x + y for x, y in zip(tot, v)]
+        n = max(1, t2 - t1); req = max(1, tot[0])
+        print("seconds %d offered %.1f goodput %.1f attempts %.1f per_request %.2f retries %.1f breaker_rejects %.1f budget_denied %.1f" % (
+            n, tot[0] / n, tot[1] / n, tot[2] / n, tot[2] / req, tot[3] / n, tot[4] / n, tot[5] / n))
+    elif cmd == "timeline":
+        s = json.load(open(a[0])); end = int(a[1]); step = int(a[2]) if len(a) > 2 else 5
+        out = []
+        for t in range(0, end, step):
+            tot = [0] * 6
+            for k, v in s.items():
+                if t <= int(k) < t + step:
+                    tot = [x + y for x, y in zip(tot, v)]
+            out.append("%d-%ds %.0f/%.0f/%.0f" % (t, t + step, tot[0] / step, tot[1] / step, tot[2] / step))
+        print("  ".join(out))
     else:
         raise SystemExit(__doc__)
 

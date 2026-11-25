@@ -72,3 +72,30 @@ requires that no request failed.
 - A first attempt at **run 6** set the pool's capacity from the hold time measured at 25% load (10.96 ms, 365 requests a
   second) and failed: the pool then completed 376 a second, so the steps were below their labels. Capacity is now
   measured at saturation (130% of nominal offered for 15 s). **Runs 6 and 7** are the final runs.
+
+## Part G14: reliability patterns (`run-g14.sh`, runs 1 and 2)
+
+**Status: tested.** `run-g14.sh` (5 checks) passed 5/5 on runs 1 and 2 on 2026-11-25
+(k6 2.4.0, Go 1.27.4). **Time:** about 10 minutes.
+
+```bash
+bash labs/15-load-and-chaos/run-g14.sh
+LOADF=0.6 STALL_MS=5000 MAXQ=4 bash labs/15-load-and-chaos/run-g14.sh   # other load, trigger and queue limit
+```
+
+The gateway `gw/main.go` (image `g14-gw:lab`, container `g14-gw` on `127.0.0.1:18302`) turns each user request (1 s
+deadline) into attempts against the G12 service (`g14-svc` on `127.0.0.1:18301`, 4 workers, 10 ms mean) under a
+policy set by environment variables: `TIMEOUT_MS`, `RETRIES`, `BACKOFF=exp` with `JITTER=full`, `BUDGET`, `BREAKER=on`.
+The service can shed load (`MAXQ`) and honour cancellation (`HONOR_CANCEL=1`), and counts wasted work. k6 runs as
+`g14-k6` on the network `g14-net`. Both containers are recreated for every scenario. Lock file `out/g14.lock`.
+
+| Section | What it does | Measured (runs 1 and 2) |
+|---|---|---|
+| 0. Capacity | 130% of nominal offered to the service for 15 s; mean worker hold time | capacity 372 to 382 requests a second |
+| 1. Timeouts | half of capacity, one retry, attempt timeouts 200, 50 and 15 ms | 200 ms: 1.00 attempts per request, all succeeded; 15 ms: 1.48 to 1.84 attempts, 20 to 66% succeeded |
+| 2. Metastable failure | 70% of capacity for 60 s, a 3 s stall at 15 s, six policies | no retries, budget, breaker and shedding recovered; immediate retries and backoff with jitter stayed at goodput 0 with 4 attempts per request |
+| 3. Overload | 150% of capacity for 30 s, no retries, unbounded queue against `MAXQ` with cancellation | goodput 0.0 against 378.2 to 381.9 requests a second |
+
+### What the earlier runs taught
+
+- **Runs 1 and 2** passed 5 of 5 on the first version of the lab.

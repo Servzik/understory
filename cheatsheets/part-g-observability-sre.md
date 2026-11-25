@@ -251,3 +251,19 @@ size thread pools to the limit. Plan for peak, failures (N+1, N+2) and lead time
 export const options = { scenarios: { s: { executor: 'constant-arrival-rate', rate: 100, timeUnit: '1s',
   duration: '30s', preAllocatedVUs: 400, maxVUs: 1000 } } };   // and check dropped_iterations afterwards
 ```
+
+## G14 Reliability patterns
+
+**The 60-second version.** Timeouts above the dependency's normal tail and inside the deadline; deadlines propagated.
+Retries only for transient, idempotent failures, at one layer, with backoff and jitter and within a budget.
+Circuit breakers fail fast; servers shed load with bounded queues and cancellation. A metastable failure is a
+vulnerable system pushed by a trigger into overload that retries and wasted work keep alive: reduce load to escape.
+
+| | |
+|---|---|
+| Timeout (measured) | 15 ms against a 10 ms mean: 1.5 to 1.8 attempts per request, 20 to 66% success; 50 ms: 1% retried |
+| Retry storm (measured) | 3 s stall at 70% load, 3 immediate retries: 4 attempts per request, goodput 0 forty seconds later |
+| Backoff + jitter (measured) | the same: spreads retries, does not reduce them |
+| Fixes (measured) | 10% retry budget, circuit breaker, server-side shedding with cancellation: all recovered |
+| Overload (measured) | 150%: unbounded queue goodput 0; bounded queue about capacity |
+| Layers | 3 layers x (1 + 3 retries) = 64 attempts at the bottom |

@@ -8,7 +8,12 @@
 //	GET /arrivals     arrival times of /work and /cpu requests (Unix milliseconds), oldest first, at most 200,000
 //	GET /stats        requests, in-flight now, time-averaged in-flight and mean worker hold time since the last
 //	                  /stats?reset=1,
-//	                  GOMAXPROCS, POOL, MEAN_MS, and the container's cgroup cpu.stat
+//	                  GOMAXPROCS, POOL, MEAN_MS, and the container's cgroup cpu.stat; for G14 also requests waiting
+//	                  for a worker, shed (503 because MAXQ were already waiting), cancelled (the caller went away
+//	                  while waiting, with HONOR_CANCEL=1), completed, and wasted (completed after the caller left)
+//
+// G14 options: MAXQ=N refuses a request with 503 when N requests are already waiting (load shedding);
+// HONOR_CANCEL=1 makes a waiting request give up when its caller disconnects.
 //
 // The pool models any bounded resource: database connections, worker threads, a licence.
 package main
@@ -45,6 +50,12 @@ var (
 	holdMu           sync.Mutex
 	holdSum          float64 // milliseconds a worker was held (from taking it to giving it back), summed
 	holdN            int64
+	maxq             int  // MAXQ: requests allowed to wait for a worker (0: unlimited)
+	honor            bool // HONOR_CANCEL=1: stop waiting when the caller goes away
+	waiting, shed    atomic.Int64
+	cancelled        atomic.Int64
+	completed        atomic.Int64
+	wasted           atomic.Int64 // completed although the caller had already gone
 )
 
 func env(k, d string) string {
@@ -79,7 +90,24 @@ func work(w http.ResponseWriter, r *http.Request) {
 	account(1)
 	defer account(-1)
 	requests.Add(1)
-	sem <- struct{}{}
+	if q := waiting.Add(1); maxq > 0 && q > int64(maxq) { // load shedding: the queue is full, refuse at once
+		waiting.Add(-1)
+		shed.Add(1)
+		w.WriteHeader(503)
+		return
+	}
+	if honor { // cancellation-aware: a request whose caller has gone stops waiting
+		select {
+		case sem <- struct{}{}:
+		case <-r.Context().Done():
+			waiting.Add(-1)
+			cancelled.Add(1)
+			return
+		}
+	} else {
+		sem <- struct{}{}
+	}
+	waiting.Add(-1)
 	h0 := time.Now()
 	gate.RLock()
 	gate.RUnlock()
@@ -95,6 +123,10 @@ func work(w http.ResponseWriter, r *http.Request) {
 	holdSum += hold.Seconds() * 1000
 	holdN++
 	holdMu.Unlock()
+	completed.Add(1)
+	if r.Context().Err() != nil { // the caller gave up while this request was being served: wasted work
+		wasted.Add(1)
+	}
 	fmt.Fprintf(w, `{"wait_ms":%.3f,"svc_ms":%.3f}`, float64(wait.Microseconds())/1000, svc)
 }
 
@@ -162,6 +194,8 @@ func stats(w http.ResponseWriter, r *http.Request) {
 		"gomaxprocs": runtime.GOMAXPROCS(0), "numcpu": runtime.NumCPU(), "pool": pool, "mean_ms": meanMS,
 		"constant": constant, "cpu_stat": cs, "cpu_max": strings.TrimSpace(string(cpuMax)),
 		"hold_ms_avg": hold, "hold_n": hn,
+		"waiting": waiting.Load(), "shed": shed.Load(), "cancelled": cancelled.Load(), "completed": completed.Load(),
+		"wasted": wasted.Load(), "maxq": maxq, "honor_cancel": honor,
 	})
 }
 
@@ -169,6 +203,8 @@ func main() {
 	pool, _ = strconv.Atoi(env("POOL", "4"))
 	meanMS, _ = strconv.ParseFloat(env("MEAN_MS", "10"), 64)
 	constant = env("DIST", "exp") == "const"
+	maxq, _ = strconv.Atoi(env("MAXQ", "0"))
+	honor = env("HONOR_CANCEL", "0") == "1"
 	sem = make(chan struct{}, pool)
 	lastT, sinceT = time.Now(), time.Now()
 	http.HandleFunc("/work", work)
