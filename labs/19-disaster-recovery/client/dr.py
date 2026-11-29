@@ -84,7 +84,10 @@ def lag(primary, seconds):
         for name, by, rl in c.execute(
                 "SELECT application_name, pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn), "
                 "extract(epoch FROM replay_lag) * 1000 FROM pg_stat_replication").fetchall():
-            b.append(float(by or 0)); l.append(float(rl) if rl is not None else 0.0)
+            if by is not None:
+                b.append(float(by))
+            if rl is not None:   # NULL once a standby has nothing to report: skip it, do not count it as 0
+                l.append(float(rl))
         time.sleep(1)
     print(json.dumps({"samples": len(b), "bytes_median": statistics.median(b) if b else None, "bytes_max": max(b) if b else None,
                       "replay_lag_ms_median": statistics.median(l) if l else None, "replay_lag_ms_max": max(l) if l else None}))

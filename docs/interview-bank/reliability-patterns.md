@@ -200,7 +200,7 @@ audit trail, and make sure nothing will drop it again. Replicas do not help, sin
 milliseconds. I restore the last base backup taken before the drop to a separate instance, with `recovery.signal`, a
 `restore_command` reading the WAL archive, `recovery_target_time` just before the drop, `recovery_target_inclusive =
 false` and `recovery_target_action = 'promote'`. In a lab that brought back the dropped table's 2,000,000 rows and
-every write acknowledged before the drop, and nothing after it, in about 1.4 to 2.5 s for a small database. I would not
+every write acknowledged before the drop, and nothing after it, in about 2.8 to 4.6 s for a small database. I would not
 restore the whole production cluster to that point, because that throws away an hour of good writes. I copy the
 table back from the side instance (dump and load, or a foreign data wrapper), check row counts and references
 against the rest of the data, and only then reopen what uses it. Afterwards: why could one statement do this
@@ -258,12 +258,13 @@ overwrite an existing file, which the documentation recommends testing.
 **What is being tested.** The latency and availability costs of RPO zero, and the usual compromises.
 
 **Strong spoken answer.** Synchronous replication makes each commit wait for the standby, so a write survives the
-loss of the primary: in a lab, killing the primary under load lost none of 1628 to 1649 acknowledged writes, against
-about two thousand lost with asynchronous replication after a ten-second disconnect. But every commit pays a round
-trip to the standby: about 1.92 to 2.00 ms against 0.88 to 1.12 ms even on one machine, and at least 70 ms if the regions are
-70 ms apart, so a session committing one transaction at a time manages at most about 14 a second (computed). And
-with a single synchronous standby, losing it or the link stops writes: in the lab a 5 s cut stopped commits for
-6.7 to 6.8 s. So usually not across regions for everything. Common designs: synchronous to a standby in another zone of
+loss of the primary: in a lab, cutting the standby off and then killing the primary under load lost none of
+983 to 1081 acknowledged writes, where the same failure with asynchronous replication (a ten-second cut) lost 2252 to 2288
+writes. But every commit pays a round
+trip to the standby: about 5.30 to 5.36 ms against 2.57 to 2.61 ms even on one machine, and at least 70 ms if the round trip between
+the regions is 70 ms, so a session committing one transaction at a time manages at most about 14 a second (computed). And
+with a single synchronous standby, losing it or the link stops writes: in the lab a cut of 6.4 to 6.6 s stopped commits
+for 6.2 to 6.8 s. So usually not across regions for everything. Common designs: synchronous to a standby in another zone of
 the same region, with a quorum (`ANY 1 (a, b)`) so one standby cannot stop writes, and asynchronous to the other
 region, accepting the cross-region lag as the RPO for a regional disaster; per-transaction `synchronous_commit` for
 the writes that truly need it; or, if the business really needs RPO zero across regions, a database built for it,
@@ -295,9 +296,9 @@ manager, a proxy or pooler that follows the leader (HAProxy checking each node's
 for a managed database), or a client given every host with `target_session_attrs=read-write` so libpq picks the
 writable one. What goes wrong: DNS TTLs and clients or runtimes that cache resolved addresses for longer; connection
 pools that keep connections to the old primary, which may be read-only now or may be an old primary that came back
-unfenced and still accepts writes; and reconnect storms when every client reconnects at once (G14). In a lab a
-client pointed at the old primary's name reconnected within about a second and its writes were accepted by the
-promoted replica, only because Docker had given the replica the dead primary's address: the client follows whatever
+unfenced and still accepts writes; and reconnect storms when every client reconnects at once (G14). In one lab
+run a client pointed at the old primary's name reconnected within about a second and its writes were accepted by
+the promoted replica, probably because Docker had given the replica the dead primary's address: the client follows whatever
 answers at the address it has. So: short TTLs and a client that re-resolves, pools that validate the server's role
 and drop connections on errors, jittered reconnects, and a failover drill with real clients attached that measures
 time to the first successful write.
@@ -328,7 +329,7 @@ strategy that meets them. For hours, backup and restore: base backups and the WA
 region and another account, infrastructure as code for everything else, and container images there too. For tens
 of minutes, a pilot light: an asynchronous database replica running in the second region, the rest defined but
 switched off. For minutes, a warm standby, a scaled-down copy of everything that already serves health checks. RPO
-is the replica's lag at the moment of disaster, or the last archived WAL for a restore (in a lab, 2.4 to 9.1 s of writes
+is the replica's lag at the moment of disaster, or the last archived WAL for a restore (in a lab, 1.5 to 9.0 s of writes
 with `archive_timeout` 10 s). Whatever the strategy, backups stay, because replication copies a bad delete. Failover
 uses mechanisms that already exist (pre-created DNS records with health checks) rather than creating resources
 during the event, which is AWS's point about relying on data planes. The runbook has concrete commands, and the
@@ -370,7 +371,8 @@ or they are lost.
 **Follow-up chain.**
 
 1. *What if the consensus store is partitioned too?* The minority side cannot renew its lease and stops being
-   primary; the majority side can promote.
+   primary; the majority side can promote. Patroni's optional failsafe mode lets a primary keep running through an
+   outage of the store itself if every known member acknowledges it (documentation).
 2. *Why is a timeout not enough?* A paused process (garbage collection, a VM stall) can resume after its lease
    expired, believing it is still leader; fencing tokens or a watchdog close that gap.
 

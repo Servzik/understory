@@ -53,40 +53,46 @@ The lab script ([lab page](../labs/disaster-recovery.md), `run-g15.sh` in `labs/
 PostgreSQL 18.7 containers on a Docker network. Data checksums are on, as `initdb` now enables them by default
 (PostgreSQL 18 release notes), and `pg_rewind` needs either them or `wal_log_hints`. A primary archives WAL to a
 volume (`archive_command` copying each completed segment, `archive_timeout` 10 s) and holds a `pgbench` database of
-2,000,000 accounts (307 MB, loaded in 1602 to 2263 ms). Replicas are cloned with `pg_basebackup -R -X stream` and stream
+2,000,000 accounts (307 MB, loaded in 3169 to 3188 ms). Replicas are cloned with `pg_basebackup -R -X stream` and stream
 through physical replication slots. A Python client (`client/dr.py`, psycopg 3.3.9) inserts numbered rows at a fixed
 rate, each in its own transaction, and logs every acknowledged commit with its time; after a failure it counts which
 acknowledged rows the surviving copy has. Data loss is therefore measured against what the database said it had
-committed, not inferred from settings. Figures are from runs 4 and 5 (6 checks, all passed in each); runs 1 to 3 were of earlier
-versions (the lab page lists what they taught).
+committed, not inferred from settings. Figures are from runs 11 and 12 (6 checks, all passed in each); runs 1 to 10 were of earlier
+versions, with an independent review after run 5 (the lab page lists what they taught).
 
 ### Replication lag, and the RPO it really gives (measured)
 
-Under 200 writes a second, the asynchronous replica's `replay_lag` in `pg_stat_replication` had a median of 0.50 to 0.73
-ms (at most 0.73 to 1.84 ms), and the primary's commits took 0.88 to 1.12 ms at the median and 2.31 to 2.62 ms at p99. On one machine
+Under 200 writes a second, the asynchronous replica's `replay_lag` in `pg_stat_replication` had a median of 0.27 to 2.08
+ms (at most 3.00 to 3.15 ms), and the primary's commits took 2.57 to 2.61 ms at the median and 5.85 to 7.45 ms at p99. On one machine
 there is no network distance, so this is a floor, not a forecast.
 
-Then the lab cut the replica off the network for about 10 s, killed the primary with `SIGKILL`, reconnected the
-replica and promoted it (`pg_promote()`; it accepted writes 676 to 1392 ms later). The primary had acknowledged 2093 to 2130
-writes that the promoted replica did not have: one contiguous range, covering 10.5 to 10.6 s of acknowledgements, which is
-the time the replica was cut off. Nothing in the primary's behaviour warned the client: an asynchronous primary
+Then the lab cut the replica off the network, killed the primary with `SIGKILL` 12.3 to 12.6 s later (in the containers'
+clock; the script waits 10 s, the rest is the time Docker's commands take), reconnected the replica and promoted it (`pg_promote()`; it accepted writes 1062 to 1293 ms later,
+including two `docker exec` round trips). The primary had acknowledged 2252 to 2288 writes that the promoted replica did
+not have: one contiguous range, covering 11.3 to 11.4 s of acknowledgements, the time from the cut to the kill. Nothing in the primary's behaviour warned the client: an asynchronous primary
 keeps committing whether or not a standby is connected.
 
 So the RPO of asynchronous replication is the lag at the moment of failure, not the usual lag. The usual lag was
-under a millisecond, and the loss was ten seconds of writes. A standby that falls behind, during a network problem, a
+a few milliseconds at most (median 0.27 to 2.08 ms), and the loss was 11.3 to 11.4 s of writes. A standby that falls behind, during a network problem, a
 burst of writes, a long replay conflict or a slow disk, can stay behind for as long as nobody notices. Alert on it:
-on `replay_lag` and the byte distance from `pg_current_wal_lsn()`, and on a standby missing from
-`pg_stat_replication` altogether, which a lag graph does not show. If the RPO matters, decide in advance whether a
+on `replay_lag` and the byte distance from `pg_current_wal_lsn()`; on the age of `reply_time`, since the
+documentation says the lag columns keep showing their last measurement for a while (so a standby cut off for a short
+time can still look current, inferred); and on a standby missing from `pg_stat_replication` altogether, which a lag
+graph does not show. If the RPO matters, decide in advance whether a
 lagging standby should still be promoted, or whether you wait for the old primary's disk (practice).
 
 **An observation, not a check.** The client kept the old primary's name, `g15-p`, throughout. In run 4 it logged
-one error after the kill, and about a second later its writes were being acknowledged again, 2,861 of them, by the
-promoted replica. The lab now prints the addresses: Docker gives the replica, when it rejoins the network, the IP
-address the dead primary had used (in run 5), and in a separate test on this host the dead container's name still
-resolved to that address for about a second after `docker kill`. Whether the client's reconnection fell inside that
-window varied: writes acknowledged after the kill were not recorded in run 4 and 0 in run 5. When it did, the client reached the new primary
-by accident. In production the same mechanics work the other way
-round: a client with a cached address, a long DNS TTL or a pooled connection keeps talking to whatever answers at
+one error after the kill and, after a 1.08 s gap between acknowledgements, its writes were acknowledged again: 2,861
+of them, all present on the promoted replica (computed from the acknowledgement log). Docker gives the
+replica, when it rejoins the network, the address the dead primary had used (the lab prints both addresses; reused
+in runs 11 and 12), and a probe resolving the old name every 0.1 s found that it last resolved 611 ms before in run 11 and 643 ms before in run 12, relative to
+`docker kill` returning. The likely sequence in run 4 (inferred): the client resolved the name just before it
+disappeared, its connection attempt to the old address found nothing there, and the retry of that attempt about a
+second later (Linux's initial retransmission timeout) reached the replica, which had taken the address meanwhile.
+Writes acknowledged under the old name after the kill were 0 in run 11 and 0 in run 12; runs 1 to 3 and 5 to 10 had none. In section
+4 the synchronous primary's client did reach the promoted standby under the old name in some runs and kept writing to
+it: 0 in run 11 and 2199 in run 12 (the check there counts only writes acknowledged before the kill). When it happens, the client reaches the new primary by accident.
+In production the same mechanics work the other way round: a client with a cached address, a long DNS TTL or a pooled connection keeps talking to whatever answers at
 the old address, possibly an old primary that came back (practice; see the next section).
 
 ### Split brain, fencing and fail-back (measured)
@@ -103,11 +109,11 @@ do with etcd, Consul or ZooKeeper). Where the platform does the failover (a mana
 and the question is how it behaves during a partition (practice and documentation).
 
 Fail-back, from that state, used `pg_rewind`: stop the old primary, rewind it against the new one, start it as a
-replica. `pg_rewind` found where the timelines diverged, copied the blocks changed since then, and wrote the
-replication settings (`-R`). It took 773 to 1349 ms; a full re-clone of the same database with `pg_basebackup` took 1230 to 1345
-ms (both include starting a container). On 307 MB on one machine the two are close, and in run 5 they tied. `pg_rewind` copies only changed blocks of existing relation
-files (the documentation), so its cost grows with what changed since the divergence, while a re-clone grows with
-the database: 2 TB over a 1 Gbit/s link is about 4.4 hours (computed, ignoring compression).
+replica. `pg_rewind` found where the timelines diverged, copied the blocks of existing relation files changed since
+then and every other file whole (new relation files, WAL, configuration; the documentation), and wrote the
+replication settings (`-R`). It took 1523 to 1759 ms; a full re-clone of the same database with `pg_basebackup` took 2069 to 2297
+ms (both include starting a container). On 307 MB on one machine the two are close, and in run 5 they tied. The rewind's cost grows with what changed since
+the divergence plus the files it copies whole, while a re-clone grows with the whole database: 2 TB over a 1 Gbit/s link is about 4.4 hours (computed, ignoring compression).
 
 Two things the drill showed that a runbook might not:
 
@@ -119,28 +125,31 @@ Two things the drill showed that a runbook might not:
   files whole from the source, so the recovery settings may need correcting. Here the new primary's
   `postgresql.auto.conf` still held its own `primary_slot_name = 'r1'` from when it was a replica, and the rewound
   old primary got it too. In run 1 the old primary then never streamed: it asked the new primary for a slot that
-  existed only on the old one. The lab now counts that stale line (1 in each run), creates a slot for the old
+  existed only on the old one. The lab now prints that stale line's count (1 in each run), creates a slot for the old
   primary on the new one and rewrites `primary_conninfo` and `primary_slot_name`.
 
 ### Synchronous replication: the cost and the guarantee (measured)
 
-A second primary, with `synchronous_standby_names` set to its one standby (written `'"g15-s2"'`: in run 2 the
-unquoted hyphenated name never matched, and the standby stayed asynchronous) and `synchronous_commit = on`, makes
+A second primary, with `synchronous_standby_names` set to its one standby (written `'"g15-s2"'`: unquoted,
+a hyphenated name is a syntax error and `ALTER SYSTEM` rejects it; in run 2 the script threw the error away and the
+standby stayed asynchronous) and `synchronous_commit = on`, makes
 every commit wait until the standby has flushed the commit record (the documentation's table of levels:
 `remote_write` waits for the standby's write, `on` for its flush, `remote_apply` until the change is visible to
 queries there).
 
 | Measured | Asynchronous | Synchronous (one standby) |
 |---|---|---|
-| Commit latency, p50 / p99 | 0.88 to 1.12 / 2.31 to 2.62 ms | 1.92 to 2.00 / 2.91 to 3.87 ms |
-| Standby cut off for 5 s | commits continue (section 2) | no commit acknowledged for 6.7 to 6.8 s; the slowest took 6729 to 6753 ms |
-| Primary killed under load, standby promoted | 2093 to 2130 acknowledged writes lost | 0 of 1628 to 1649 lost (promoted in 697 to 1368 ms) |
+| Commit latency, p50 / p99 | 2.57 to 2.61 / 5.85 to 7.45 ms | 5.30 to 5.36 / 8.47 to 9.39 ms |
+| Standby cut off (6.4 to 6.6 s, from before the disconnect to after the reconnect) | commits continue (section 2) | no commit acknowledged for 6.2 to 6.8 s; the slowest took 6219 to 6790 ms |
+| Standby cut off, then the primary killed under load and the standby promoted | 2252 to 2288 acknowledged writes lost (killed 12.3 to 12.6 s into the cut) | 0 of 983 to 1081 acknowledged before the kill lost (killed 3.5 to 3.7 s after the cut began; promoted in 1129 to 1196 ms) |
 
-The guarantee held: every acknowledged write survived the failover. Both costs are real. Latency rose even with no
+The guarantee held: every acknowledged write survived the failure that cost the asynchronous primary 11.3 to 11.4 s of
+writes. (66 to 70 writes were acknowledged after the timestamp taken just before the disconnect; all of them were on
+the standby, so the disconnect had not yet taken effect.) Both costs are real. Latency rose even with no
 network between the containers, and across regions each commit waits for at least one round trip: about 70 ms if
-the regions are 70 ms apart, which caps a single session at about 14 commits a second (computed). And availability
-fell: with one synchronous standby, losing that standby stops writes, as the cut shows (the time beyond 5 s is, by
-inference, the standby reconnecting and catching up). The usual answers are two or more candidates with `ANY 1 (a, b)` (a quorum) or
+the round trip between the regions is 70 ms, which caps a single session at about 14 commits a second (computed). And availability
+fell: with one synchronous standby, losing that standby stops writes, as the cut shows (writes stopped for 6.2 to 6.8 s;
+the cut, timed from before the disconnect command to after the reconnect, lasted 6.4 to 6.6 s). The usual answers are two or more candidates with `ANY 1 (a, b)` (a quorum) or
 `FIRST 1 (a, b)` (priority), synchronous within a region and asynchronous to the other region, and per-transaction
 `synchronous_commit` so only the writes that need it pay (documentation and practice).
 
@@ -151,15 +160,17 @@ the write happened; the answer is the same as for timeouts in G14, idempotency k
 ### Point-in-time recovery, and the RPO of a restore (measured)
 
 Replication copies mistakes as faithfully as good writes, so the lab dropped a table on purpose. A third primary
-with its own WAL archive took a base backup (`pg_basebackup`, 945 to 1558 ms) and received 100 writes a second. Fifteen
+with its own WAL archive took a base backup (`pg_basebackup`, 2298 to 2413 ms) and received 100 writes a second. Fifteen
 seconds later the lab read the server's clock and ran `DROP TABLE pgbench_accounts`. The restore copied the base
 backup into a new volume, added `recovery.signal`, `restore_command` (copy from the archive),
 `recovery_target_time` (the time read just before the drop), `recovery_target_inclusive = false` and
-`recovery_target_action = 'promote'`, and started PostgreSQL.
+`recovery_target_action = 'promote'`, and started PostgreSQL. `recovery_target_inclusive` only decides whether a
+transaction whose commit time equals the target exactly is replayed (the documentation); with a target read before
+the drop, `true` would have given the same result.
 
-- Copy 746 to 1194 ms, replay to the target and promotion 660 to 1260 ms: an RTO of 1406 to 2454 ms for 307 MB (measured: recovery
+- Copy 1587 to 1882 ms, replay to the target and promotion 1242 to 2747 ms: an RTO of 2829 to 4629 ms for 307 MB (measured: recovery
   only, on one machine, with a backup a few seconds old).
-- `pgbench_accounts` was back with 2,000,000 rows; all 1516 to 1541 writes acknowledged before the target were present,
+- `pgbench_accounts` was back with 2,000,000 rows; all 1531 to 1603 writes acknowledged before the target were present,
   and none written after it.
 
 Two lessons hide in that success. First, the writes after the target are gone from the restored copy: a whole-cluster
@@ -169,10 +180,10 @@ lab did not have: detecting the problem, deciding to restore, provisioning a mac
 storage (2 TB at 500 MB/s is about 67 minutes, computed), replaying all the WAL since the base backup (so take base
 backups often enough to bound it), redirecting clients and checking the result.
 
-Then the lab killed that primary under load and treated its disk as lost, restoring from the base backup and the
-archive alone. 242 to 910 acknowledged writes were missing, all from the last 2.4 to 9.1 s before the kill: they were in a WAL
-segment that had not been completed and archived. The window depends on where in the 10 s cycle the failure falls:
-across runs 3 to 5 it was 1.5, 9.1 and 2.4 s. `archive_command` only sees completed segments, and
+Then the lab killed that primary under load (20 s into 100 writes a second) and treated its disk as lost, restoring
+from the base backup and the archive alone. 83 to 833 acknowledged writes were missing: every write acknowledged in the
+last 1.5 to 9.0 s before the kill. They were in a WAL segment that had not been completed and archived. The window depends
+on where in the 10 s cycle the failure falls. `archive_command` only sees completed segments, and
 `archive_timeout` (10 s here) forces a switch at least that often, so it bounds this RPO. The documentation calls
 a very short value unwise, since a forced switch still writes a full-size segment, and suggests a minute or so is
 usually reasonable. To go lower, stream WAL off the machine continuously (`pg_receivewal`, or a backup tool that
@@ -186,9 +197,9 @@ complex; Google Cloud's planning guide calls the same spectrum cold, warm and ho
 | Strategy | What runs in the recovery region | Recovery | Typical fit |
 |---|---|---|---|
 | Backup and restore | backups (and infrastructure as code to rebuild everything else) | provision, restore, redirect | data loss and corruption; a lost data centre for an otherwise highly available workload |
-| Pilot light | data replicated live; core infrastructure provisioned but switched off | switch on, scale out, promote, redirect | lower RPO, recovery in tens of minutes or less (practice) |
+| Pilot light | databases and storage replicated and always on; application servers defined but switched off (AWS's best practice: not deployed until needed) | switch on, scale out, promote, redirect | lower RPO, recovery in tens of minutes or less (practice) |
 | Warm standby | a scaled-down but fully working copy, taking no traffic | scale up, promote, redirect | lower RTO; easier to test continuously |
-| Multi-site active/active (or hot standby) | the full workload, serving traffic in every region | route traffic away from the failed region | near-zero RTO; the most cost and complexity |
+| Multi-site active/active, or hot standby (its active/passive form) | the full workload in each region; active/active serves traffic in all of them, hot standby in one only | route traffic away from the failed region | near-zero RTO; the most cost and complexity |
 
 Points from those documents worth repeating in an interview:
 
@@ -228,7 +239,7 @@ here, and the RPO they imply is still the lag at the moment of failure (document
 ## Hands-on
 
 ```bash
-bash labs/19-disaster-recovery/run-g15.sh                # about 4 to 5 minutes; needs Docker only
+bash labs/19-disaster-recovery/run-g15.sh                # about 4 to 5 minutes; needs Docker, bash, Python 3
 KEEP=1 bash labs/19-disaster-recovery/run-g15.sh         # keep the containers and volumes to explore
 ```
 
@@ -247,12 +258,15 @@ client    dr.py write | check | lag | sql (psycopg 3.3.9): acknowledged writes l
 
 Break-it exercises (predict first):
 
-1. In section 2, cut the replica off for 30 s instead of 10. Predict the number of lost writes, then measure it.
+1. In section 2, cut the replica off for 30 s instead of 10 (and raise the writer's 30 s to 45 s, or it ends before
+   the kill). Predict the number of lost writes, then measure it.
 2. Fail back without fixing `primary_slot_name` (delete the `sed` line after `pg_rewind`). What does the old
    primary's log say, and what does `pg_stat_replication` on the new primary show?
-3. Set `synchronous_standby_names` to `g15-s2` without the double quotes. What does `sync_state` show?
+3. With `KEEP=1`, run `ALTER SYSTEM SET synchronous_standby_names = 'g15-s2'` (no double quotes) in `psql` on `g15-s`.
+   What does PostgreSQL say, and what would a script that discards errors leave behind?
 4. Set `archive_timeout=60` and repeat the archive-only restore. What happens to the loss window?
-5. Change the PITR target to `recovery_target_inclusive = true`. Is the table still there? Why?
+5. Change the PITR target to `recovery_target_inclusive = true`. Does anything change? What does the setting decide for
+   a time target?
 
 ## How it breaks and how to debug it
 
@@ -261,7 +275,7 @@ Break-it exercises (predict first):
 | Failover lost far more than "usual lag" | The standby was behind or disconnected at the moment of failure | Missing range of acknowledged writes; standby absent from `pg_stat_replication` before | Alert on lag and on missing standbys; synchronous replication for data that must not be lost |
 | Two primaries after a failover | Old primary restarted without fencing | `pg_is_in_recovery()` false on both; different timelines | Fence before promoting (STONITH, leases); clients must follow the leader, not a fixed address |
 | Rewound old primary never streams | `pg_rewind` copied the source's configuration (stale `primary_slot_name`, `primary_conninfo`) | Standby log; no row in `pg_stat_replication` | Rewrite the replication settings; create its slot on the new primary |
-| `pg_rewind` refuses to run | Neither data checksums nor `wal_log_hints`; or WAL since the divergence is gone | Its error message | Enable one of them in advance; re-clone instead |
+| `pg_rewind` refuses to run | Neither data checksums nor `wal_log_hints`; `full_page_writes` off; the target not shut down cleanly; or WAL since the divergence is gone | Its error message | Enable one of them in advance; re-clone instead |
 | Writes stop when one standby fails | One synchronous standby and no alternative | Sessions waiting on `SyncRep` in `pg_stat_activity` | `ANY 1 (a, b)`; sync within a region; a runbook to relax it |
 | Restore loses minutes of writes | Last WAL segment not archived; `archive_timeout` long or unset | `pg_stat_archiver.last_archived_time`; missing tail | Lower `archive_timeout` within reason; stream WAL off the host |
 | Restore fails or replays the wrong history | Archive shared between clusters, gaps or wrong timeline | Recovery log; WAL file names | One archive per cluster; check continuity; test restores |
@@ -280,13 +294,13 @@ Break-it exercises (predict first):
 | Pilot light / warm standby | Lower RTO than restore | Running cost; drift unless tested |
 | Active/active | Near-zero RTO | Conflict handling, cost, complexity; still needs backups |
 | Automatic failover | Faster RTO | False failovers, split brain without fencing |
-| `pg_rewind` for fail-back | Copies only what changed | Discards divergent writes; needs checksums or `wal_log_hints`; config fix-up |
+| `pg_rewind` for fail-back | Copies changed relation blocks, plus the other files whole | Discards divergent writes; needs checksums or `wal_log_hints`; config fix-up |
 
 ## Production concerns
 
 - **Set RPO and RTO per data set.** Business impact first (Google's planning guide starts there): payments and user
   data may need RPO near zero; logs and analytics can take hours.
-- **Count what you would lose.** Express RPO in transactions or money, not only seconds: 2093 to 2130 writes in 10 s at 200
+- **Count what you would lose.** Express RPO in transactions or money, not only seconds: 2252 to 2288 writes in about 10 s at up to 200
   a second in the lab.
 - **Fencing is part of failover.** No promotion without a guarantee that the old primary cannot accept writes, and
   clients that find the primary through the failover manager or a service name it controls (G16).
@@ -302,12 +316,12 @@ Break-it exercises (predict first):
 
 | Misconception | Reality |
 |---|---|
-| "Our replica lag is milliseconds, so our RPO is milliseconds." | The RPO is the lag at the moment of failure; in the lab a replica cut off for 10 s lost 2093 to 2130 acknowledged writes. |
+| "Our replica lag is milliseconds, so our RPO is milliseconds." | The RPO is the lag at the moment of failure; in the lab a replica cut off for 10 s lost 2252 to 2288 acknowledged writes. |
 | "Replication is our backup." | It replicates a `DROP TABLE` too; only point-in-time recovery brought the table back. |
-| "Synchronous replication is free if the standby is close." | It added latency even on one machine, and a single synchronous standby stopped all writes for 6.7 to 6.8 s when cut off. |
+| "Synchronous replication is free if the standby is close." | It added latency even on one machine, and a single synchronous standby stopped all writes for 6.2 to 6.8 s when cut off. |
 | "After failover, the old primary will sort itself out." | Restarted unfenced, it accepted 250 writes on its own timeline; fail-back discarded them. |
 | "pg_rewind makes the old primary a working standby." | It copies the source's configuration too; in the lab the stale slot name stopped it streaming. |
-| "Backups ran every night, so we can restore." | Only a restore drill shows it; the archive-only restore still lost the last 2.4 to 9.1 s. |
+| "Backups ran every night, so we can restore." | Only a restore drill shows it; the archive-only restore still lost the last 1.5 to 9.0 s. |
 
 ## Interview section
 
@@ -315,7 +329,7 @@ Break-it exercises (predict first):
 
 > RPO is how much data we can lose, RTO how long we can be down, and they should come from the business, per data
 > set. Asynchronous replication gives an RPO equal to the lag at the moment of failure, not the usual lag: in a lab,
-> a replica with sub-millisecond lag was cut off for ten seconds before the primary died, and promoting it lost
+> a replica lagging by a millisecond or two was cut off for ten seconds before the primary died, and promoting it lost
 > about ten seconds of acknowledged writes. Synchronous replication lost nothing in the same failover, but every
 > commit waits for the standby, and with a single synchronous standby, losing it stops writes; so I'd use a quorum,
 > sync within a region and async across. Failover needs fencing, or the old primary comes back and accepts writes:
@@ -341,8 +355,8 @@ RTO by active/active. Each step costs more and is more complex. And RPO near zer
 somewhere, which costs commit latency.
 
 **Follow-ups.** *Which is harder to meet?* Usually RTO: it includes detection, decision and redirecting clients,
-not just the restore. *Can RPO be zero with async replication?* No: in a lab, promotion after a 10 s disconnect lost
-10 s of writes.
+not just the restore. *Can RPO be zero with async replication?* No: in a lab, promotion after a cut of about 10 s lost
+every write acknowledged during it.
 
 </details>
 
@@ -375,8 +389,8 @@ fits the RTO.
 
 **Strong answer.** With asynchronous replication, the RPO is whatever the lag is when the primary dies, and failures
 are correlated with the conditions that make lag grow: network trouble, write bursts, a slow disk. In a lab the
-usual lag was under a millisecond; I cut the replica off for ten seconds, killed the primary, and the promoted
-replica was missing one contiguous block of about ten seconds of acknowledged writes, about 2,000 at 200 a second.
+usual lag was a millisecond or two; I cut the replica off for ten seconds, killed the primary, and the promoted
+replica was missing one contiguous block of acknowledged writes covering the whole cut, 2252 to 2288 of them.
 The primary gave no sign: it kept committing. So I monitor lag and, separately, alert when a standby disappears from
 `pg_stat_replication`; I decide in advance whether to promote a lagging standby or wait for the old primary's disk;
 and where the RPO must be zero I use synchronous replication, with a quorum so one standby cannot stop writes. For
@@ -398,8 +412,9 @@ provider claims of "under a second"?* Typical lag, not the lag during the incide
 lab an unfenced old primary came back on its old timeline and acknowledged 250 writes while the new one took 250.
 Then decide what to do with any writes the old primary has that the new one does not, from before the failover or
 from a split: extract them for reconciliation, because rejoining discards them. Then rejoin it as a replica: with
-`pg_rewind`, which copies only blocks changed since the divergence (it needs data checksums or `wal_log_hints`), or
-by re-cloning, which costs a full copy. In the lab the rewind took under a second; it also copied the new
+`pg_rewind`, which copies the relation blocks changed since the divergence and the other files whole (it needs data
+checksums or `wal_log_hints`), or by re-cloning, which costs a full copy. In the lab the rewind took 1523 to 1759 ms, about
+the same as re-cloning 307 MB; it also copied the new
 primary's configuration, including a stale `primary_slot_name`, so the replica did not stream until I fixed it and
 created its slot. Once it is a healthy replica, a planned switchover moves the primary back, if that matters at
 all.
@@ -425,7 +440,7 @@ people: who decides, who has access and credentials in the recovery region, DNS 
 Between drills I watch the things that drift: lag and missing standbys, last archived WAL, last base backup,
 capacity and quotas in the recovery region, infrastructure code for it. The DR document carries the last measured
 numbers next to the targets. Building a lab drill turned up three faults that a written plan would not have shown: a stale slot
-after `pg_rewind`, a synchronous standby name that silently did not match, and two clusters writing into one WAL
+after `pg_rewind`, a synchronous standby setting whose error the script threw away, and two clusters writing into one WAL
 archive.
 
 **Follow-ups.** *How often?* Often enough that the system has not changed much since: per quarter at least for
@@ -439,12 +454,12 @@ find out in a drill.
 | | |
 |---|---|
 | RPO / RTO | data loss as time / time to restore service; per data set, from business impact |
-| Async RPO (measured) | lag at failure: usual lag 0.50 to 0.73 ms, but a 10 s disconnect lost 2093 to 2130 writes in one range |
-| Sync (measured) | p50 1.92 to 2.00 ms against 0.88 to 1.12 async; no loss on failover; one standby cut, writes stopped 6.7 to 6.8 s |
+| Async RPO (measured) | lag at failure: usual lag 0.27 to 2.08 ms, but a 10 s disconnect lost 2252 to 2288 writes in one range |
+| Sync (measured) | p50 5.30 to 5.36 ms against 2.57 to 2.61 async; no loss on failover; one standby cut, writes stopped 6.2 to 6.8 s |
 | Split brain (measured) | unfenced old primary took 250 writes; fail-back with pg_rewind discarded them |
 | pg_rewind | needs checksums or `wal_log_hints`; copies the source's config: fix `primary_slot_name`, `primary_conninfo` |
 | PITR (measured) | base backup + WAL archive; `recovery_target_time`, `_inclusive = false`, `_action = 'promote'` |
-| Archive RPO (measured) | last unarchived WAL: 2.4 to 9.1 s lost with `archive_timeout` 10 s |
+| Archive RPO (measured) | last unarchived WAL: 1.5 to 9.0 s lost with `archive_timeout` 10 s |
 | Strategies | backup and restore, pilot light, warm standby, active/active (documentation) |
 | Proof | drills that measure missing acknowledged writes and time to verified service |
 
@@ -452,7 +467,7 @@ find out in a drill.
 
 1. A primary takes 500 writes a second and its async standby was disconnected for 3 minutes when the primary's
    disk died. What do you lose if you promote the standby, and what are the alternatives?
-2. Your regions are 40 ms apart. What does synchronous replication across them do to a single session doing one
+2. The round trip between your regions is 40 ms. What does synchronous replication across them do to a single session doing one
    commit per transaction?
 3. Why did the old primary, after `pg_rewind`, not stream from the new primary until the lab changed its
    configuration?
@@ -472,7 +487,7 @@ find out in a drill.
    taken before then. Everything written after the target is lost from that copy; restore to a side instance and
    copy the table back to keep it.
 5. Up to about 60 s of writes, plus whatever was in a segment the archiver had not finished copying (computed; the
-   lab lost 2.4 to 9.1 s with 10 s).
+   lab lost 1.5 to 9.0 s with 10 s).
 
 </details>
 
@@ -497,4 +512,4 @@ find out in a drill.
   configuration store, and PostgreSQL is stopped when the update fails; a watchdog as a further safeguard) and "DCS
   Failsafe Mode". <https://patroni.readthedocs.io/en/latest/watchdog.html>,
   <https://patroni.readthedocs.io/en/latest/dcs_failsafe_mode.html>
-- Lab: `labs/19-disaster-recovery/run-g15.sh`, `client/dr.py`, `pg/10-replication.sh`, runs 4 and 5.
+- Lab: `labs/19-disaster-recovery/run-g15.sh`, `client/dr.py`, `pg/10-replication.sh`, runs 11 and 12.
