@@ -1,6 +1,6 @@
 # Part G: Observability and SRE
 
-Chapters G1 to G4, G6 to G8, G10 to G12 and G14 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters G1 to G4, G6 to G8, G10 to G12, G14 and G15 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -20,5 +20,5 @@ are in `PROGRESS.md`.
 | G12 | [Capacity planning and load testing](12-capacity-load-testing.md) | P0 | written |
 | G13 | Chaos engineering | P1 | planned |
 | G14 | [Reliability patterns](14-reliability-patterns.md) | P0 | written |
-| G15 | Disaster recovery: RPO, RTO, multi-region | P0 | planned |
+| G15 | [Disaster recovery: RPO, RTO, multi-region](15-disaster-recovery.md) | P0 | written |
 | G16 | Database reliability | P0 | planned |

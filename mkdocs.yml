@@ -153,6 +153,7 @@ nav:
       - G11 Incident command and postmortems: 07-observability-sre/11-incident-command-postmortems.md
       - G12 Capacity planning and load testing: 07-observability-sre/12-capacity-load-testing.md
       - G14 Reliability patterns: 07-observability-sre/14-reliability-patterns.md
+      - G15 Disaster recovery: 07-observability-sre/15-disaster-recovery.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:
@@ -208,4 +209,5 @@ nav:
       - SLOs, Prometheus and Grafana: labs/slo-burn-rate.md
       - Telemetry stack (tracing and logs): labs/telemetry-stack.md
       - Load and chaos: labs/load-and-chaos.md
+      - Disaster recovery: labs/disaster-recovery.md
   - Glossary: glossary.md

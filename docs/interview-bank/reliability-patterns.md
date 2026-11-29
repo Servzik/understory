@@ -1,7 +1,7 @@
 # Reliability patterns
 
-Questions on timeouts, retries, backoff, retry budgets, circuit breakers, bulkheads, load shedding, idempotency and
-metastable failures. Each entry has a spoken answer, a follow-up chain and the weak answer to avoid. Entries are
+Questions on timeouts, retries, backoff, retry budgets, circuit breakers, bulkheads, load shedding, idempotency,
+metastable failures and disaster recovery (RPO, RTO, replication, backups, fail-back). Each entry has a spoken answer, a follow-up chain and the weak answer to avoid. Entries are
 added with chapters G13 to G15.
 
 ---
@@ -184,5 +184,198 @@ retry budgets in the callers; and graceful degradation (serve stale data or a re
 **Weak answer and red flags.** "Make the database bigger." "Restart it again."
 
 **Chapter:** [G14](../07-observability-sre/14-reliability-patterns.md#a-metastable-failure-measured).
+
+</details>
+
+### RP-07 Someone dropped a production table an hour ago. Walk me through the recovery.
+
+`SRE, DBA, Platform · senior · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Point-in-time recovery, and not losing the good writes made since.
+
+**Strong spoken answer.** First stop the bleeding and pin the time: find the statement and its time in the logs or
+audit trail, and make sure nothing will drop it again. Replicas do not help, since they dropped it too within
+milliseconds. I restore the last base backup taken before the drop to a separate instance, with `recovery.signal`, a
+`restore_command` reading the WAL archive, `recovery_target_time` just before the drop, `recovery_target_inclusive =
+false` and `recovery_target_action = 'promote'`. In a lab that brought back the dropped table's 2,000,000 rows and
+every write acknowledged before the drop, and nothing after it, in about 1.4 to 2.5 s for a small database. I would not
+restore the whole production cluster to that point, because that throws away an hour of good writes. I copy the
+table back from the side instance (dump and load, or a foreign data wrapper), check row counts and references
+against the rest of the data, and only then reopen what uses it. Afterwards: why could one statement do this
+(privileges, review, protection), and was the RTO what the plan said?
+
+**Follow-up chain.**
+
+1. *What if writes after the drop referenced the table?* They failed or went elsewhere; reconcile from application
+   logs or the side instance.
+2. *What bounds the time?* Copying the base backup and replaying WAL since it; frequent base backups keep replay short.
+
+**Weak answer and red flags.** "Fail over to the replica." "Restore last night's backup over production."
+
+**Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#point-in-time-recovery-and-the-rpo-of-a-restore-measured).
+
+</details>
+
+### RP-08 Our backups have reported success every night for a year. The first real restore failed. How?
+
+`SRE, DBA, Platform · senior · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that only a restore proves a backup.
+
+**Strong spoken answer.** A backup job's success means a process exited zero, not that a restore works. Common
+causes: the WAL archive has gaps (an `archive_command` that failed quietly, or retention that deleted WAL still
+needed by the oldest base backup); two clusters archived into the same place and overwrote or mixed WAL files (it
+happened while building a lab: restores failed until each primary had its own archive); the backup misses things
+the database needs to run, such as configuration files, which WAL archiving does not restore according to the
+PostgreSQL documentation, or keys and certificates; the encryption key for the backups is lost or in the region
+that failed; the tooling version cannot read old backups; or the restore works but takes ten times longer than the
+RTO. The fix is restore drills on a schedule into a scratch environment with data checks and timing, an alert when
+a drill has not run or the last archived WAL is old (`pg_stat_archiver`), and an archive command that refuses to
+overwrite an existing file, which the documentation recommends testing.
+
+**Follow-up chain.**
+
+1. *How often do you drill?* Automatically, often (weekly or on every new base backup), and a human-run drill at
+   least quarterly.
+2. *What do you check after the restore?* Row counts, checksums, an application smoke test, and the elapsed time.
+
+**Weak answer and red flags.** "The backup job is green in monitoring."
+
+**Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#proving-dr-works-practice).
+
+</details>
+
+### RP-09 Should we replicate synchronously to our second region?
+
+`SRE, DBA, Architect · staff · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The latency and availability costs of RPO zero, and the usual compromises.
+
+**Strong spoken answer.** Synchronous replication makes each commit wait for the standby, so a write survives the
+loss of the primary: in a lab, killing the primary under load lost none of 1628 to 1649 acknowledged writes, against
+about two thousand lost with asynchronous replication after a ten-second disconnect. But every commit pays a round
+trip to the standby: about 1.92 to 2.00 ms against 0.88 to 1.12 ms even on one machine, and at least 70 ms if the regions are
+70 ms apart, so a session committing one transaction at a time manages at most about 14 a second (computed). And
+with a single synchronous standby, losing it or the link stops writes: in the lab a 5 s cut stopped commits for
+6.7 to 6.8 s. So usually not across regions for everything. Common designs: synchronous to a standby in another zone of
+the same region, with a quorum (`ANY 1 (a, b)`) so one standby cannot stop writes, and asynchronous to the other
+region, accepting the cross-region lag as the RPO for a regional disaster; per-transaction `synchronous_commit` for
+the writes that truly need it; or, if the business really needs RPO zero across regions, a database built for it,
+with consensus across three or more regions and the latency that implies.
+
+**Follow-up chain.**
+
+1. *What is `remote_apply` for?* Read-your-writes on the standby: commits wait until the change is visible there.
+2. *What happens to commits waiting when the primary dies?* The client sees an error, but the documentation says
+   such transactions count as committed if that primary recovers; use idempotency keys.
+
+**Weak answer and red flags.** "Yes, then RPO is zero, no downside." "No, synchronous replication is too slow" with
+no numbers.
+
+**Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#synchronous-replication-the-cost-and-the-guarantee-measured).
+
+</details>
+
+### RP-10 After a database failover, how do clients find the new primary, and what can go wrong?
+
+`SRE, Platform, Backend · senior · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The client side of failover, which decides the real RTO.
+
+**Strong spoken answer.** Through something the failover moves: a DNS name or a virtual IP updated by the failover
+manager, a proxy or pooler that follows the leader (HAProxy checking each node's role, or the provider's endpoint
+for a managed database), or a client given every host with `target_session_attrs=read-write` so libpq picks the
+writable one. What goes wrong: DNS TTLs and clients or runtimes that cache resolved addresses for longer; connection
+pools that keep connections to the old primary, which may be read-only now or may be an old primary that came back
+unfenced and still accepts writes; and reconnect storms when every client reconnects at once (G14). In a lab a
+client pointed at the old primary's name reconnected within about a second and its writes were accepted by the
+promoted replica, only because Docker had given the replica the dead primary's address: the client follows whatever
+answers at the address it has. So: short TTLs and a client that re-resolves, pools that validate the server's role
+and drop connections on errors, jittered reconnects, and a failover drill with real clients attached that measures
+time to the first successful write.
+
+**Follow-up chain.**
+
+1. *How do you check a connection is to the primary?* `SELECT pg_is_in_recovery()` returns false, or the pooler's
+   health check.
+2. *Why is DNS-based failover slower than expected?* Caches beyond the TTL, in resolvers, runtimes and pools.
+
+**Weak answer and red flags.** "We update DNS." with nothing about caching, pools or the old primary.
+
+**Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#replication-lag-and-the-rpo-it-really-gives-measured).
+
+</details>
+
+### RP-11 Design DR for a service on a budget: one region today, a second for disasters.
+
+`SRE, Platform, Architect · staff · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Matching strategy to RPO, RTO and cost, and covering data disasters as well as regional
+ones.
+
+**Strong spoken answer.** I start from RPO and RTO per data set, agreed with the business. Then I pick the cheapest
+strategy that meets them. For hours, backup and restore: base backups and the WAL archive copied to the second
+region and another account, infrastructure as code for everything else, and container images there too. For tens
+of minutes, a pilot light: an asynchronous database replica running in the second region, the rest defined but
+switched off. For minutes, a warm standby, a scaled-down copy of everything that already serves health checks. RPO
+is the replica's lag at the moment of disaster, or the last archived WAL for a restore (in a lab, 2.4 to 9.1 s of writes
+with `archive_timeout` 10 s). Whatever the strategy, backups stay, because replication copies a bad delete. Failover
+uses mechanisms that already exist (pre-created DNS records with health checks) rather than creating resources
+during the event, which is AWS's point about relying on data planes. The runbook has concrete commands, and the
+first drill happens before anyone claims the RTO.
+
+**Follow-up chain.**
+
+1. *Why not active/active?* Cost, and the write path: conflict handling or routing writes to one region; justified
+   when RTO near zero is worth it.
+2. *What quietly breaks a pilot light?* Drift: images, quotas, secrets and capacity in the second region; only drills
+   catch it.
+
+**Weak answer and red flags.** "Multi-region active/active for everything." "We have backups" without RPO, RTO or a
+restore test.
+
+**Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#strategies-and-multi-region-documentation-and-practice).
+
+</details>
+
+### RP-12 A network partition isolated the primary; the failover manager promoted a replica. What protects you from two primaries?
+
+`SRE, DBA, Platform · staff · disaster recovery`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Fencing and leases, and what split brain costs.
+
+**Strong spoken answer.** Fencing: the old primary must be unable to accept writes before the new one does. The
+PostgreSQL documentation calls the mechanism STONITH and says PostgreSQL does not provide the failure detection
+itself. Options: power the old node off through a management interface; revoke its storage or network access; or
+leases, as Patroni does, where a node may run as primary only while it can update its leader lock in a
+consensus-backed store (etcd, Consul, ZooKeeper), demotes itself when it cannot, and can use a watchdog to reset the
+machine if Patroni itself hangs. The promotion waits until the old lease has expired. Clients must also follow the
+leader rather than a fixed address. Without it, both sides take writes: in a lab an unfenced old primary came back
+on its old timeline and acknowledged 250 writes while the new primary took 250, and the fail-back with
+`pg_rewind` discarded every write the old primary had taken. Those writes must be extracted and reconciled by hand,
+or they are lost.
+
+**Follow-up chain.**
+
+1. *What if the consensus store is partitioned too?* The minority side cannot renew its lease and stops being
+   primary; the majority side can promote.
+2. *Why is a timeout not enough?* A paused process (garbage collection, a VM stall) can resume after its lease
+   expired, believing it is still leader; fencing tokens or a watchdog close that gap.
+
+**Weak answer and red flags.** "The old primary will notice and step down." "We'll fix it if it happens."
+
+**Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#split-brain-fencing-and-fail-back-measured).
 
 </details>

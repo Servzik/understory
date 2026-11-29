@@ -268,3 +268,22 @@ vulnerable system pushed by a trigger into overload that retries and wasted work
 | Fixes (measured) | 10% retry budget, circuit breaker, a bounded queue at the service: all recovered |
 | Overload (measured) | 150%: unbounded queue goodput 0; bounded queue about capacity |
 | Layers | Amazon's example: 5 layers x 3 tries = 243 times the load at the bottom |
+
+## G15 Disaster recovery: RPO, RTO, multi-region
+
+**The 60-second version.** RPO and RTO per data set, from business impact; the strategy follows (backup and restore,
+pilot light, warm standby, active/active). Async replication's RPO is the lag at failure; sync costs a round trip per
+commit and stops writes with one standby. Fence before promoting; fail-back with pg_rewind discards the old primary's
+divergent writes. Backups and a WAL archive for bad writes; the archive's RPO is bounded by archive_timeout. Drills
+measure the real numbers.
+
+| | |
+|---|---|
+| Async RPO (measured) | usual lag 0.50 to 0.73 ms; a 10 s disconnect, then failover: 2093 to 2130 acknowledged writes lost |
+| Sync (measured) | p50 1.92 to 2.00 ms against 0.88 to 1.12 ms; 0 of 1628 to 1649 lost on failover; one standby cut 5 s: no commits for 6.7 to 6.8 s |
+| Across regions | at least one round trip per commit: 70 ms apart is about 14 commits a second per session (computed) |
+| Split brain (measured) | an unfenced old primary took 250 writes; fail-back discarded them |
+| pg_rewind | needs checksums or `wal_log_hints`; copies the source's config: fix `primary_slot_name` and `primary_conninfo` |
+| PITR (measured) | `recovery_target_time`, `recovery_target_inclusive = false`, `recovery_target_action = 'promote'`: 1406 to 2454 ms for 307 MB |
+| Archive RPO (measured) | `archive_timeout` 10 s: the last 2.4 to 9.1 s lost |
+| Proof | drills: missing acknowledged writes (RPO), alert to verified service (RTO) |
