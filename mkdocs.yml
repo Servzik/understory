@@ -127,6 +127,7 @@ nav:
   - D. Cloud:
       - 04-cloud/index.md
       - D1 VPC design: 04-cloud/01-vpc-design.md
+      - D2 Connectivity: 04-cloud/02-connectivity.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
       - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md

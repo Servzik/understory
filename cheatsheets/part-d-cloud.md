@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1.
+Sections are added as each Part D chapter is written. Written so far: D1, D2.
 
 ## D1 VPC design
 
@@ -17,3 +17,20 @@ gateways (one per AZ) charge per hour and per GB and run out per destination. Pl
 | NAT | zonal (or regional); 55,000 per destination per address; 5 to 100 Gbps; analogue: 100 of 130 with 100 ports |
 | NACL | stateless; inbound 1024-65535 for replies (this kernel: 32768-60999) |
 | EKS | max pods = ENIs x (IPs per ENI - 1) + 2; prefix mode needs whole /28s |
+
+## D2 Connectivity
+
+**The 60-second version.** Peering is one-to-one, not transitive, no edge-to-edge, no overlap; a full mesh tops out at
+126 VPCs. A transit gateway is the hub: associate each attachment with one route table, propagate into others, and
+remember replies use the other side's table. PrivateLink exposes one service one way across overlapping CIDRs; the
+service sees the load balancer. Gateway endpoints (S3, DynamoDB) are free routes; interface endpoints cost per AZ-hour.
+
+| | |
+|---|---|
+| Peering | 50 per VPC (up to 125); same-AZ data free; MTU 9001 in Region, 8500 across |
+| Mesh (computed) | n(n-1)/2; 200 VPCs: 19,900 peerings, 199 per VPC |
+| Plans (measured) | mesh of 10: 145 resources, 90 routes; hub: 74 resources, 1 route per VPC; overlap planned with exit 2 |
+| TGW | 5,000 attachments, 20 tables, 10,000 routes; subnet per AZ; appliance mode; example $0.05/h, $0.02/GB |
+| PrivateLink | NLB + endpoint service; consumer-side addresses; proxy protocol v2 for client IP |
+| Endpoints | gateway: route, free, this VPC; interface: ENI per AZ, private DNS, 50 per VPC |
+| Hybrid | VPN 2 tunnels x 1.25 Gbps (5 large); Direct Connect 1/10/100/400 Gbps; private, public, transit VIFs |

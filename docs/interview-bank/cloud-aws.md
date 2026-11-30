@@ -176,3 +176,196 @@ and forbidden changes such as replacing a VPC; then a non-production apply, whic
 **Chapter:** [D1](../04-cloud/01-vpc-design.md#what-makes-a-subnet-public-documentation-planned-in-the-lab).
 
 </details>
+
+### CA-07 VPC A is peered with B and with C. Can B reach C? Can B use A's NAT gateway?
+
+`SRE, Platform, Cloud · fundamental · VPC peering`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Non-transitive peering and edge-to-edge routing.
+
+**Strong spoken answer.** No to both. A peering is a one-to-one link: AWS documents that B cannot route to C through A,
+and that B cannot use A's internet gateway, NAT device, VPN, Direct Connect connection or S3 gateway endpoint. In
+routing terms B's route for C can only name the B-A peering, and A's VPC router delivers to A and forwards nothing on.
+In a Linux analogue with three namespaces in a line, A reached B and B reached C, but A never reached C through B, even
+with a route; only a forwarder in the middle plus a route back from C made it work, which is what a transit gateway
+is. So B and C get their own peering, or everyone attaches to a transit gateway.
+
+**Follow-up chain.**
+
+1. *What if the VPCs overlap?* Peering is refused for any overlapping block, even one you do not intend to use.
+2. *What else does peering not do?* Query the peer's Amazon DNS server; more than one peering per pair.
+
+**Weak answer and red flags.** "Peer everything to a hub VPC." "Add a route through A."
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#peering-is-one-to-one-and-not-transitive-documentation-measured-analogue).
+
+</details>
+
+### CA-08 We have 40 VPCs today and expect 200. How do we connect them?
+
+`SRE, Platform, Cloud · senior · Transit Gateway`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Mesh arithmetic against quotas, hub design and cost.
+
+**Strong spoken answer.** A full mesh needs n(n-1)/2 peerings and n-1 per VPC: 40 VPCs is 780 peerings at 39 per VPC,
+within the default 50, but 200 is 19,900 at 199 per VPC, over the maximum of 125; the largest possible mesh is 126
+VPCs (computed from AWS's quotas). So a transit gateway per Region, shared from a network account: one attachment per
+VPC (5,000 allowed), one summary route in each VPC route table, a subnet per AZ for each attachment. A lab plan for 10
+VPCs showed the difference: 45 peerings and 90 routes (145 resources) against 10 attachments, 2 route tables, 10
+associations, 11 propagations and 10 routes (74 resources). It costs per attachment-hour and per GB: AWS's Ohio
+example uses $0.05 and $0.02. Very heavy pairs can keep a direct peering, for which AWS's whitepaper lists only data
+transfer charges.
+
+**Follow-up chain.**
+
+1. *How do you keep development away from production?* Route tables per segment, default association and propagation
+   off.
+2. *Several Regions?* One transit gateway per Region, peered, with static routes.
+
+**Weak answer and red flags.** "Peering scales fine." "One flat route table for everything."
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#mesh-or-hub-how-many-vpcs-computed-planned).
+
+</details>
+
+### CA-09 Through our transit gateway, a new VPC's requests reach the shared VPC but the replies never come back. Why?
+
+`SRE, Cloud · senior · Transit Gateway troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Association against propagation; which table the reply uses.
+
+**Strong spoken answer.** Each attachment is associated with one transit gateway route table, where its packets are
+looked up, and propagates its CIDRs into one or more tables. The request from the new VPC is looked up in the new VPC's
+table, which has the shared VPC's route; the reply is looked up in the shared VPC's table, which probably lacks the
+new VPC's CIDR because the new attachment was not propagated there. I check both attachments' associations and
+propagations, then each VPC's subnet route tables, then that the attachment has a subnet in the client's AZ, then
+security groups and NACLs. In a Linux analogue with policy routing as association, propagating one side only let
+requests in, and the hub counted the replies as having no route; propagating both sides fixed it.
+
+**Follow-up chain.**
+
+1. *And a stateful firewall in the path dropping half the flows?* Appliance mode on its attachment, so both directions
+   use the same AZ.
+2. *Static or propagated?* For the same prefix, the static route wins.
+
+**Weak answer and red flags.** "The transit gateway routes everything by default" (only with the default table).
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#transit-gateway-route-tables-association-and-propagation-documentation-planned-measured-analogue).
+
+</details>
+
+### CA-10 An acquired company's VPC uses 10.0.0.0/16, like ours. Their billing API must call our ledger service. Options?
+
+`SRE, Platform, Cloud · senior · PrivateLink`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Why overlap blocks routing and how PrivateLink and private NAT avoid it.
+
+**Strong spoken answer.** Routing is out: peering refuses overlapping blocks, and on either side 10.0.x.x already means
+something local. PrivateLink fits: we put the ledger service behind a Network Load Balancer and an endpoint service,
+allow their account, and they create an interface endpoint, whose network interfaces take addresses from their own
+subnets. It is one-way, which suits a service, and the service sees the load balancer's addresses unless we enable
+proxy protocol v2. A Linux analogue with both sides on 10.0.1.0/24 showed it: asking for our address answered from
+their own host, the endpoint reached ours, and our server logged the load balancer as the client. If many services
+must talk both ways, private NAT gateways with an extra routable CIDR per VPC and a transit gateway; long term,
+renumber.
+
+**Follow-up chain.**
+
+1. *How do they find the service?* A DNS name for the endpoint, private in their VPC.
+2. *Can we reach their systems back?* Not through that endpoint; they would expose their own service.
+
+**Weak answer and red flags.** "NAT it somehow" without a design. "Peer and fix routes later."
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#overlapping-cidrs-privatelink-and-private-nat-documentation-planned-measured-analogue).
+
+</details>
+
+### CA-11 Private EKS nodes pull from ECR and S3 and call STS through the NAT gateway. How do you change that?
+
+`SRE, Platform, Cloud · senior · VPC endpoints`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Gateway against interface endpoints, DNS and cost.
+
+**Strong spoken answer.** For S3, a gateway endpoint on the private route tables: a prefix-list route that wins over
+the default route by longest prefix match, at no charge (ECR stores image layers in S3, practice). For ECR's API and
+registry, STS and other APIs, interface endpoints with private DNS: the service's usual name resolves to network
+interfaces in our subnets, so SDKs need no change; that needs DNS hostnames and DNS resolution on the VPC. Each
+interface endpoint is billed per AZ-hour plus per GB, so I count them: in a lab plan, 5 interface endpoints over 2
+subnets were 10 network interfaces, while the gateway endpoint had none. Security groups on the endpoints allow 443
+from the VPC.
+
+**Follow-up chain.**
+
+1. *On-premises needs S3 privately?* Gateway endpoints do not work from there; an interface endpoint for S3 does,
+   with Route 53 Resolver endpoints for DNS.
+2. *Limit what goes through?* Endpoint policies.
+
+**Weak answer and red flags.** "Endpoints are free." "Gateway endpoints work from anywhere."
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#endpoints-gateway-and-interface-documentation-planned).
+
+</details>
+
+### CA-12 PrivateLink or a transit gateway to share a service with other teams?
+
+`Platform, Cloud · senior · Connectivity choice`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Service-level against network-level connectivity.
+
+**Strong spoken answer.** It depends on what is shared. A transit gateway or peering joins networks at layer 3: every
+address can reach every other the route tables and security groups allow, both ways, and CIDRs must not overlap.
+PrivateLink exposes one service behind a load balancer: consumers can only start connections to it, nothing else in
+our VPC is reachable, overlap does not matter, and we approve each consumer. AWS's multi-VPC whitepaper draws the same
+line: PrivateLink for client-server access to a specific service, peering and transit gateways for IP connectivity.
+For a platform API used by many teams or customers I would use PrivateLink; for teams that need broad access to each
+other, the transit gateway.
+
+**Follow-up chain.**
+
+1. *Cost?* PrivateLink is per endpoint AZ-hour and per GB; a transit gateway per attachment-hour and per GB.
+2. *Client addresses?* PrivateLink hides them behind the load balancer; proxy protocol v2 recovers them.
+
+**Weak answer and red flags.** "They are interchangeable."
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#overlapping-cidrs-privatelink-and-private-nat-documentation-planned-measured-analogue).
+
+</details>
+
+### CA-13 How do you connect a data centre to AWS, and how do you make it resilient?
+
+`SRE, Cloud, Network · senior · Hybrid connectivity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** VPN against Direct Connect, and where they attach.
+
+**Strong spoken answer.** Site-to-Site VPN is quick: each connection has two IPsec tunnels in different AZs, up to
+1.25 Gbps each by default (5 Gbps with large bandwidth tunnels on a transit gateway), over the internet; configure both
+tunnels. Direct Connect is a dedicated port at a Direct Connect location, 1, 10, 100 or 400 Gbps, or a hosted
+connection through a partner, billed per port-hour and data out; private virtual interfaces reach a VPC or many through
+a Direct Connect gateway, transit virtual interfaces reach transit gateways. For resilience: Direct Connect with a
+second connection or a VPN as backup, both into the transit gateway, so on-premises reaches every VPC in one place;
+with peering only, every VPC would need its own connection.
+
+**Follow-up chain.**
+
+1. *What makes up the Direct Connect bill?* Port-hours, set by capacity and connection type, plus data transfer out.
+2. *Can a peered VPC use our VPN?* No, no edge-to-edge routing over peering.
+
+**Weak answer and red flags.** "One VPN tunnel is enough." "Direct Connect is quick to set up."
+
+**Chapter:** [D2](../04-cloud/02-connectivity.md#hybrid-site-to-site-vpn-and-direct-connect-documentation).
+
+</details>
