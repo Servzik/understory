@@ -41,8 +41,11 @@ Re-check this file before an interview loop: several of these change every few m
 | k6 | v2.4.0 (2026-11-12), `grafana/k6:2.4.0` (the v1 line continues as 1.8.x) | G12 lab | `k6 version` |
 | OpenTelemetry Python SDK | 1.45.2 (2026-10-29), with `opentelemetry-exporter-otlp-proto-http` 1.45.2, on `python:3.14.10-slim` | G7 lab | `pip list` in the image |
 | client_golang | v1.25.0 (2026-10-08), built with `golang:1.27.4-alpine` | G3 and G4 exporter | `go list -m` in the build |
-| PostgreSQL | 18.7 (image `postgres:18.7`); 19.0 image available (2026-11-20) | E11 and G15 labs | `select version()` |
-| psycopg | 3.3.9 (`psycopg[binary]`), on `python:3.14.10-slim` | G15 lab client | `pip install` pin in `client/Dockerfile` |
+| PostgreSQL | 18.7 (image `postgres:18.7`); 19.0 image available (2026-11-20) | E11, G15 and G16 labs | `select version()` |
+| psycopg | 3.3.9 (`psycopg[binary]`), on `python:3.14.10-slim` | G15 and G16 lab client | `pip install` pin in `client/Dockerfile` |
+| PgBouncer | 1.26.1 (2026-10-14), PGDG package `1.26.1-1.pgdg13+1` | G16 lab (`ha/Dockerfile`) | `pgbouncer --version` |
+| Patroni | 4.1.5 (2026-08-12), PGDG package `4.1.5-3.pgdg13+1`, with `python3-etcd` 0.4.5-6 | G16 lab (`ha/Dockerfile`) | `patroni --version` |
+| etcd | v3.7.4 (2026-11-19), `gcr.io/etcd-development/etcd:v3.7.4` | G16 lab (Patroni's store) | `etcd --version` |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |

@@ -287,3 +287,21 @@ measure the real numbers.
 | PITR (measured) | `recovery_target_time`, `recovery_target_inclusive = false`, `recovery_target_action = 'promote'`: 2829 to 4629 ms for 307 MB |
 | Archive RPO (measured) | `archive_timeout` 10 s: the last 1.5 to 9.0 s lost |
 | Proof | drills: missing acknowledged writes (RPO), alert to verified service (RTO) |
+
+## G16 Database reliability
+
+**The 60-second version.** A connection is a process: pool them, queue in a pooler, size the pool by test from about
+twice the cores; transaction pooling breaks session state, and one PgBouncer is one core. Patroni fences with a leased
+leader lock in etcd: never two primaries, but an isolated primary acknowledges writes until it demotes, which async
+replication loses and `synchronous_mode` does not. Failover: about a second planned, about the lease after a crash.
+
+| | |
+|---|---|
+| Connection cost (measured) | 94489 -> 1503 a second with a new connection per transaction; 1.21 MiB idle |
+| Connection limit (measured) | ordinary roles refused near `max_connections`; PgBouncer: 400 clients on 20 connections |
+| Pool size (measured) | 200 clients, 4 CPUs, TPC-B-like: pool 4 3831, best 6453, 128 5764, direct 1844 |
+| Transaction pooling | breaks `SET`, `LISTEN`, SQL `PREPARE`, session advisory locks; use `SET LOCAL` |
+| Patroni | lease `ttl` 30, `loop_wait` 10, `retry_timeout` 10; primary demotes without the store |
+| Fencing (measured) | never two primaries; isolated primary demoted 23.4 to 17.7 s after the cut |
+| Partition (measured) | async: 858 acknowledged writes lost; `synchronous_mode`: 0 |
+| Failover (measured) | switchover 1434 ms without a primary; crash 31.3 s |

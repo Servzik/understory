@@ -154,6 +154,7 @@ nav:
       - G12 Capacity planning and load testing: 07-observability-sre/12-capacity-load-testing.md
       - G14 Reliability patterns: 07-observability-sre/14-reliability-patterns.md
       - G15 Disaster recovery: 07-observability-sre/15-disaster-recovery.md
+      - G16 Database reliability: 07-observability-sre/16-database-reliability.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
   - I. Network Engineering:

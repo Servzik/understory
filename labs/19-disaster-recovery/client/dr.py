@@ -1,4 +1,4 @@
-"""The G15 lab's client (psycopg 3).
+"""The G15 and G16 labs' client (psycopg 3). HOST is a host name or a libpq connection string (contains "=").
 
   dr.py write HOST SECONDS RATE START OUTFILE TAG
       insert rows into t (id, tag, payload) at RATE a second against fixed deadlines for SECONDS, ids from START,
@@ -13,12 +13,21 @@
       position and the standby's replayed position, and replay_lag; prints the median and the maximum
   dr.py sql HOST SQL
       run one statement and print the first column of each row
+  dr.py hold HOST N SECONDS [DBNAME]
+      open N connections, run SELECT 1 on each, and keep them open and idle for SECONDS
+  dr.py roles HOST,HOST,... SECONDS OUTFILE
+      every 0.1 s, ask each host whether it accepts writes (not in recovery, not read-only by default); append
+      "unix_ms host primary|replica|down" to OUTFILE: two "primary" hosts at once is a split brain
 """
 import json, statistics, sys, time
 import psycopg
 
 
 def conn(host, dbname="postgres", timeout=3):
+    # HOST is a host name, or a full libpq connection string (it contains "="), for example
+    # "host=a,b,c target_session_attrs=read-write" to follow whichever server accepts writes
+    if "=" in host:
+        return psycopg.connect(host + " user=postgres dbname=%s connect_timeout=%d" % (dbname, timeout), autocommit=True)
     return psycopg.connect(host=host, user="postgres", dbname=dbname, connect_timeout=timeout, autocommit=True)
 
 
@@ -93,6 +102,37 @@ def lag(primary, seconds):
                       "replay_lag_ms_median": statistics.median(l) if l else None, "replay_lag_ms_max": max(l) if l else None}))
 
 
+def hold(host, n, seconds, dbname="postgres"):
+    """open N connections, run SELECT 1 on each, keep them idle for SECONDS"""
+    cs = []
+    for _ in range(int(n)):
+        c = conn(host, dbname); c.execute("SELECT 1"); cs.append(c)
+    print("holding %d" % len(cs), flush=True)
+    time.sleep(float(seconds))
+
+
+def roles(hosts, seconds, out):
+    """every 0.1 s, ask each host whether it accepts writes; append "unix_ms host primary|replica|down" to OUT"""
+    hosts = hosts.split(","); cs = {h: None for h in hosts}; end = time.time() + float(seconds)
+    with open(out, "w") as f:
+        while time.time() < end:
+            for h in hosts:
+                try:
+                    if cs[h] is None:
+                        cs[h] = conn(h, timeout=1)
+                    r = cs[h].execute("SELECT pg_is_in_recovery() OR current_setting('default_transaction_read_only') = 'on'").fetchone()[0]
+                    st = "replica" if r else "primary"
+                except Exception:
+                    st = "down"
+                    try:
+                        cs[h] and cs[h].close()
+                    except Exception:
+                        pass
+                    cs[h] = None
+                f.write("%d %s %s\n" % (int(time.time() * 1000), h, st)); f.flush()
+            time.sleep(0.1)
+
+
 def sql(host, q):
     c = conn(host)
     cur = c.execute(q)
@@ -103,4 +143,4 @@ def sql(host, q):
 
 if __name__ == "__main__":
     cmd, a = sys.argv[1], sys.argv[2:]
-    {"write": write, "check": check, "lag": lag, "sql": sql}[cmd](*a)
+    {"write": write, "check": check, "lag": lag, "sql": sql, "hold": hold, "roles": roles}[cmd](*a)
