@@ -3,7 +3,11 @@
 # here is ever applied (apply would need a real account and would fail).
 #   nat_per_az = true:  one NAT gateway (and Elastic IP, and private route table) per AZ
 #   nat_per_az = false: one NAT gateway shared by all AZs
-#   bad = true:         two extra subnets: one overlapping a private subnet, one outside the VPC's CIDR
+#   bad = true:         three extra subnets: one overlapping a private subnet, one outside the VPC's CIDR, one /29
+#                       (smaller than AWS's /28 minimum)
+#   malformed = CIDR:   one more subnet with that CIDR (the lab passes 10.20.40.5/24, host bits set), which the
+#                       provider's validation rejects at plan time. It comes from a variable because a literal
+#                       invalid CIDR fails validation even in a resource with count = 0 (seen in run 3).
 
 terraform {
   required_providers {
@@ -32,6 +36,11 @@ variable "nat_per_az" {
 variable "bad" {
   type    = bool
   default = false
+}
+
+variable "malformed" {
+  type    = string
+  default = ""
 }
 
 locals {
@@ -142,10 +151,19 @@ resource "aws_route_table_association" "data" {
   route_table_id = aws_route_table.data.id
 }
 
-# a broken design that plan accepts: 10.20.40.0/24 lies inside the second private /19, 10.99.0.0/24 outside the VPC
+# a broken design that plan accepts: 10.20.40.0/24 lies inside the second private /19, 10.99.0.0/24 outside the VPC,
+# 10.20.104.0/29 is below the /28 minimum
 resource "aws_subnet" "bad" {
-  count             = var.bad ? 2 : 0
+  count             = var.bad ? 3 : 0
   vpc_id            = aws_vpc.main.id
-  cidr_block        = ["10.20.40.0/24", "10.99.0.0/24"][count.index]
+  cidr_block        = ["10.20.40.0/24", "10.99.0.0/24", "10.20.104.0/29"][count.index]
+  availability_zone = local.azs[0]
+}
+
+# a malformed block, which the provider's own validation rejects at plan time
+resource "aws_subnet" "malformed" {
+  count             = var.malformed == "" ? 0 : 1
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = var.malformed
   availability_zone = local.azs[0]
 }

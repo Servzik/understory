@@ -30,7 +30,8 @@ def check(cidrs, vpc):
         if int(n.network_address) > cur:
             gaps.append("%s-%s" % (ipaddress.ip_address(cur), ipaddress.ip_address(int(n.network_address) - 1)))
         cur = max(cur, int(n.broadcast_address) + 1)
-    return {"subnets": [str(n) for n in nets], "outside": outside, "overlaps": overlaps,
+    bad_size = [str(n) for n in nets if not 16 <= n.prefixlen <= 28]  # AWS allows /16 to /28
+    return {"subnets": [str(n) for n in nets], "outside": outside, "overlaps": overlaps, "bad_size": bad_size,
             "usable": {str(n): n.num_addresses - RESERVED for n in nets},
             "skipped_for_alignment": skipped, "gaps": gaps,
             "free_after_last": int(vpc.broadcast_address) - span_end}
@@ -53,7 +54,7 @@ def cmd_plan(path, vpc):
              if rc["type"] == "aws_subnet" and rc["change"]["after"].get("cidr_block")]
     c = check(cidrs, vpc)
     print(json.dumps({"creates": dict(sorted(creates.items())), "total": sum(creates.values()),
-                      "subnets": len(cidrs), "outside": c["outside"], "overlaps": c["overlaps"]}))
+                      "subnets": len(cidrs), "outside": c["outside"], "overlaps": c["overlaps"], "bad_size": c["bad_size"]}))
 
 
 # documentation: EC2 general purpose instance types, "Max. network interfaces" and "IP addresses per interface",
@@ -72,15 +73,16 @@ def cmd_eks():
     per = {t: e * i for t, (e, i, _) in TYPES.items()}
     res["secondary_ip_mode"] = {"subnet": str(sub), "usable": usable,
                                 "addresses_per_node_max": per, "nodes_at_max": {t: usable // a for t, a in per.items()}}
-    # prefix mode: 110 pods (the cap for instances under 30 vCPUs) need ceil(110 / 16) /28 prefixes, plus the node's
-    # own primary address; prefixes must be aligned, contiguous /28 blocks
+    # prefix mode: 110 pods (the cap for instances under 30 vCPUs) need ceil(110 / 16) /28 prefixes; prefixes must be
+    # aligned, contiguous /28 blocks. An upper bound: it ignores the nodes' own primary addresses and warm prefixes.
     pre = math.ceil(110 / 16)
     blocks = sub.num_addresses // 16
     # the reserved first four and last address fall in the first and last /28, so those two cannot be prefixes
     free_blocks = blocks - 2
     res["prefix_mode"] = {"prefixes_per_node_for_110_pods": pre, "aligned_28s_in_subnet": blocks,
                           "usable_28s": free_blocks, "nodes": free_blocks // pre}
-    # fragmentation: scatter secondary IPs randomly over the subnet (seeded) and count the /28s left whole
+    # fragmentation, simulated: scatter secondary IPs uniformly at random over the subnet (seeded; EC2's real allocation
+    # order is not documented) and count the /28s left whole, against the expected usable_28s x (1 - share) ^ 16
     rnd = random.Random(16)
     addrs = list(range(4, sub.num_addresses - 1))
     out = {}
@@ -88,6 +90,7 @@ def cmd_eks():
         used = set(rnd.sample(addrs, int(used_share * len(addrs))))
         whole = sum(1 for b in range(1, blocks - 1) if not any((b * 16 + k) in used for k in range(16)))
         out["%d%%" % (used_share * 100)] = {"free_addresses": len(addrs) - len(used), "whole_28s": whole,
+                                           "expected_whole_28s": round(free_blocks * (1 - used_share) ** 16, 1),
                                            "nodes_by_prefix": whole // pre}
     res["fragmented"] = out
     print(json.dumps(res))

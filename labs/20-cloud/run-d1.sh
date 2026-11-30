@@ -3,14 +3,15 @@
 #   1. A CIDR plan computed by Terraform's cidrsubnets() and cidrsubnet(), checked with Python's ipaddress:
 #      overlaps, AWS's reserved addresses, and the space that argument order wastes on alignment; IPv6 /64s.
 #   2. A three-AZ VPC planned with the AWS provider (hashicorp/aws 6.74.0) and dummy credentials: what one NAT
-#      gateway per AZ adds against one shared; and a broken design (overlapping and out-of-range subnets) that
-#      terraform plan accepts.
+#      gateway per AZ adds against one shared; a broken design (an overlapping, an out-of-range and a too-small
+#      subnet) that terraform plan accepts; and a malformed CIDR that the provider rejects at plan time.
 #   3. EKS pod addressing computed from documented limits: max pods per instance type, nodes per /19 with secondary
 #      IPs and with /28 prefixes, and a simulated fragmented subnet.
 #   4. and 5. Linux analogues in network namespaces: stateless against stateful filtering (network ACLs against
 #      security groups), and source NAT running out of ports per destination (net/d1-net.sh).
 # Needs Docker, bash and Python 3. Images: hashicorp/terraform:1.17.1, nicolaka/netshoot:v0.9. The AWS provider
-# (about 700 MB unpacked) is cached in the Docker volume d1-tfcache, which is kept between runs. No host ports.
+# (about 700 MB unpacked) is cached in the Docker volume d1-tfcache, which is kept between runs; the cache is only
+# used because tf/vpc has a lock file (.terraform.lock.hcl). No host ports.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"; mkdir -p out
@@ -71,36 +72,39 @@ echo "$sk $sl $ov" > "$OUT/cidr.txt"
 
 section "2. A three-AZ VPC planned with the AWS provider, no account"
 tf vpc init -input=false -no-color > "$OUT/vpc-init.log" || { bad "terraform init failed"; tail -5 "$OUT/vpc-init.log"; exit 1; }
-grep -o "Installed hashicorp/aws v[0-9.]*\|Using hashicorp/aws v[0-9.]*\|hashicorp/aws v[0-9.]* from the shared cache directory" "$OUT/vpc-init.log" | head -1 | sed 's/^/  /'
-for v in "per-az nat_per_az=true" "single nat_per_az=false" "bad bad=true"; do
+echo "  provider: $(grep -o 'Installed hashicorp/aws v[0-9.]*.*\|Using hashicorp/aws v[0-9.]* from the shared cache directory' "$OUT/vpc-init.log" | head -1)"
+for v in "per-az nat_per_az=true" "single nat_per_az=false" "bad bad=true" "malformed malformed=10.20.40.5/24"; do
   set -- $v
   tf vpc plan -input=false -no-color -detailed-exitcode -var "$2" -out=$1.tfplan > "$OUT/plan-$1.log"; echo $? > "$OUT/plan-$1.rc"
-  tf vpc show -json $1.tfplan > "$OUT/plan-$1.json"
+  [ "$1" = malformed ] || tf vpc show -json $1.tfplan > "$OUT/plan-$1.json"
 done
 pa=$(py plan "$(winpath "$OUT/plan-per-az.json")" 10.20.0.0/16); pb=$(py plan "$(winpath "$OUT/plan-single.json")" 10.20.0.0/16); pc=$(py plan "$(winpath "$OUT/plan-bad.json")" 10.20.0.0/16)
 echo "  one NAT gateway per AZ: $(grep -o 'Plan: .*' "$OUT/plan-per-az.log"); $pa"
 echo "  one shared NAT gateway: $(grep -o 'Plan: .*' "$OUT/plan-single.log"); $pb"
 echo "  broken design: exit code $(cat "$OUT/plan-bad.rc") ($(grep -o 'Plan: .*' "$OUT/plan-bad.log")); $pc"
+mrc=$(cat "$OUT/plan-malformed.rc"); mmsg=$(grep -o '"10.20.40.5/24" is not a valid IPv4 CIDR block[^"]*' "$OUT/plan-malformed.log" | head -1)
+echo "  malformed CIDR (10.20.40.5/24): exit code $mrc: $mmsg"
 na=$(echo "$pa" | js 'd["creates"].get("aws_nat_gateway", 0)'); nb=$(echo "$pb" | js 'd["creates"].get("aws_nat_gateway", 0)')
 ea=$(echo "$pa" | js 'd["creates"].get("aws_eip", 0)'); ra=$(echo "$pa" | js 'd["creates"].get("aws_route_table", 0)'); rb=$(echo "$pb" | js 'd["creates"].get("aws_route_table", 0)')
-rc=$(cat "$OUT/plan-bad.rc"); bo=$(echo "$pc" | js 'len(d["overlaps"])'); bx=$(echo "$pc" | js 'len(d["outside"])')
+rc=$(cat "$OUT/plan-bad.rc"); bo=$(echo "$pc" | js 'len(d["overlaps"])'); bx=$(echo "$pc" | js 'len(d["outside"])'); bs=$(echo "$pc" | js 'len(d["bad_size"])')
 echo "$na $nb $ea $ra $rb $(echo "$pa" | js 'd["total"]') $(echo "$pb" | js 'd["total"]') $rc $bo $bx" > "$OUT/plan.txt"
 [ "$(cat "$OUT/plan-per-az.rc")" = 2 ] && [ "$na" = 3 ] && [ "$nb" = 1 ] && [ "$ea" = 3 ] && [ "$ra" = 5 ] && [ "$rb" = 3 ] \
   && ok "the AWS provider planned the VPC with no account: one NAT gateway per AZ meant 3 NAT gateways, 3 Elastic IPs and 5 route tables against 1, 1 and 3 when shared" \
   || bad "VPC plan: NAT $na/$nb, EIP $ea, route tables $ra/$rb, exit $(cat "$OUT/plan-per-az.rc")"
-[ "$rc" = 2 ] && [ "$bo" -ge 1 ] && [ "$bx" -ge 1 ] \
-  && ok "terraform plan accepted a subnet overlapping another and one outside the VPC (exit code 2, changes planned); the overlap and the range are only checked by the EC2 API at apply time, or by a check of your own like this one" \
-  || bad "broken design: exit $rc, overlaps $bo, outside $bx"
+[ "$rc" = 2 ] && [ "$bo" -ge 1 ] && [ "$bx" -ge 1 ] && [ "$bs" -ge 1 ] && [ "$mrc" = 1 ] && [ -n "$mmsg" ] \
+  && ok "terraform plan rejected a malformed CIDR (exit code 1) but accepted a subnet overlapping another, one outside the VPC and a /29 (exit code 2, changes planned): it checks CIDR syntax, not size, overlap or containment, which the EC2 API checks at apply time, or a check of your own like this one" \
+  || bad "broken design: exit $rc, overlaps $bo, outside $bx, too small $bs; malformed exit $mrc"
 
 section "3. EKS pod addresses (computed from documented limits)"
 e=$(py eks); echo "$e" > "$OUT/eks.json"
 echo "  max pods = ENIs x (IPs per ENI - 1) + 2: $(echo "$e" | js '"; ".join("%s %d x (%d - 1) + 2 = %d, published %d" % (t, v["enis"], v["ips_per_eni"], v["computed"], v["published"]) for t, v in d["formula"].items())')"
 echo "  a /19 ($(echo "$e" | js 'd["secondary_ip_mode"]["usable"]') usable): secondary-IP mode, nodes if each fills every slot: $(echo "$e" | js '", ".join("%s %d" % kv for kv in d["secondary_ip_mode"]["nodes_at_max"].items())')"
 echo "  prefix mode: 110 pods need $(echo "$e" | js 'd["prefix_mode"]["prefixes_per_node_for_110_pods"]') /28 prefixes; $(echo "$e" | js 'd["prefix_mode"]["usable_28s"]') usable /28s in the /19, so at most $(echo "$e" | js 'd["prefix_mode"]["nodes"]') such nodes"
-echo "  fragmented /19 (seeded random secondary IPs): $(echo "$e" | js '"; ".join("%s used: %d addresses free, %d whole /28s, %d nodes by prefix" % (k, v["free_addresses"], v["whole_28s"], v["nodes_by_prefix"]) for k, v in d["fragmented"].items())')"
-fm=$(echo "$e" | js 'all(v["match"] for v in d["formula"].values())'); fr=$(echo "$e" | js 'd["fragmented"]["25%"]["whole_28s"] < d["fragmented"]["25%"]["free_addresses"] / 16 / 4')
+echo "  fragmented /19 (simulated, seeded uniform scatter): $(echo "$e" | js '"; ".join("%s used: %d addresses free, %d whole /28s (expected %.1f), %d nodes by prefix" % (k, v["free_addresses"], v["whole_28s"], v["expected_whole_28s"], v["nodes_by_prefix"]) for k, v in d["fragmented"].items())')"
+# the simulation is checked against its own expectation: with uniform scatter, a /28 stays whole with probability (1 - share) ^ 16
+fm=$(echo "$e" | js 'all(v["match"] for v in d["formula"].values())'); fr=$(echo "$e" | js '0.5 <= d["fragmented"]["10%"]["whole_28s"] / d["fragmented"]["10%"]["expected_whole_28s"] <= 2 and d["fragmented"]["25%"]["whole_28s"] <= 3 * d["fragmented"]["25%"]["expected_whole_28s"] + 5')
 [ "$fm" = True ] && [ "$fr" = True ] \
-  && ok "the documented formula reproduced every published max-pods value checked, and a subnet with a quarter of its addresses scattered in use kept less than a quarter of the /28 blocks its free addresses could fill" \
+  && ok "the documented formula reproduced every published max-pods value checked; in the simulation (uniform scatter) whole /28s matched their expectation, almost none left at a quarter of the addresses in use" \
   || bad "EKS: formula matches $fm, fragmentation $fr"
 
 section "4 and 5. Linux analogues: stateless and stateful filtering, source NAT ports"

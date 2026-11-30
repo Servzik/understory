@@ -114,3 +114,10 @@ runs from the pinned `hashicorp/terraform` image with the Docker socket mounted,
 binary's provider downloads were reset over IPv6 on the authoring machine. AWS-specific behaviour is
 explained from documentation and labelled as such.
 
+## D-016 Cloud labs plan with the real AWS provider and dummy credentials
+D-015 kept the Terraform labs to providers that need no cloud account. Part D needs AWS resource types, so its labs
+(`labs/20-cloud`, from D1 on, 2026-11-30) use `hashicorp/aws` with dummy credentials and the provider's `skip_*`
+settings for `terraform plan` only: plans are counted and checked from `terraform show -json`, nothing is ever
+applied, and no request reaches AWS. Behaviour that only the AWS API or service shows (apply-time validation,
+limits, prices) is taken from AWS's documentation and labelled; network behaviour is measured on Linux as a
+labelled analogue.

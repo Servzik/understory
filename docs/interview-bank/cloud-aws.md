@@ -16,19 +16,21 @@ published limits, or Linux analogues, and say so. Entries are added with chapter
 **What is being tested.** Tiers defined by route tables, address planning, and zonal egress.
 
 **Strong spoken answer.** A /16 from the organisation's address registry, so it overlaps nothing we route to. Per AZ
-three subnets: public (route table with 0.0.0.0/0 to the internet gateway) for load balancers and NAT gateways;
-private (0.0.0.0/0 to that AZ's NAT gateway, ::/0 to an egress-only internet gateway) for compute, sized large if EKS
-runs there because pods take VPC addresses; and isolated data subnets with no default route. I allocate the largest
+three subnets: public (a route to the internet gateway) for load balancers and NAT gateways; private (no route to
+the internet gateway; 0.0.0.0/0 to that AZ's NAT gateway, ::/0 to an egress-only internet gateway) for compute, sized
+large if EKS runs there because pods take VPC addresses; and isolated data subnets with only the local route. I allocate the largest
 blocks first: in a lab, asking Terraform's `cidrsubnets` for /24s before /19s skipped 7424 addresses for alignment,
-largest first skipped none. AWS keeps five addresses per subnet. One NAT gateway per AZ, because AWS's documentation
-says an AZ failure takes out egress for every AZ sharing its gateway: in a plan of that design it meant three NAT
+largest first skipped none. AWS keeps five addresses per subnet. One zonal NAT gateway per AZ, because AWS's
+documentation says an AZ failure takes out egress for every AZ sharing its gateway (AWS also offers a regional mode,
+billed per AZ): in a plan of that design it meant three NAT
 gateways, three Elastic IPs and five route tables against one, one and three. Security groups by role, flow logs on.
 
 **Follow-up chain.**
 
 1. *What is a public subnet, exactly?* One whose route table points at an internet gateway; instances also need a
    public IPv4 or IPv6 address.
-2. *Why isolate data subnets?* No route out means a compromised database cannot reach the internet directly.
+2. *Why isolate data subnets?* With only the local route, resources reach nothing outside the VPC: a compromised
+   database cannot reach the internet directly.
 
 **Weak answer and red flags.** "Public subnets have public IP ranges." "One NAT gateway is enough."
 
@@ -46,16 +48,17 @@ gateways, three Elastic IPs and five route tables against one, one and three. Se
 
 **Strong spoken answer.** With the VPC CNI every pod takes an address from the node's subnet, so the subnet or the
 node has run out. Per node, the default max pods is `ENIs x (IPs per ENI - 1) + 2` from the EKS documentation (29 on an
-m5.large, which I checked against the published table), and a node can hold up to ENIs x IPs per ENI addresses
-including warm spares. Subnet-wide, a /19 has 8187 usable addresses. In prefix mode each allocation is a whole aligned
+m5.large; the lab checked the formula against the published `eni-max-pods.txt`), and a node can hold up to ENIs x IPs per ENI addresses
+including the warm pool of spares the CNI keeps. Subnet-wide, a /19 has 8187 usable addresses. In prefix mode each allocation is a whole aligned
 /28, and AWS documents `InsufficientCidrBlocks` when a subnet is fragmented even with free addresses: in a simulation of
-a /19 with a quarter of its addresses scattered in use, almost no /28 was left whole. I'd check the CNI logs and the
+a /19 with a quarter of its addresses scattered uniformly in use, almost no /28 was left whole. I'd check the CNI logs and the
 subnet's free addresses, then add capacity: a secondary CIDR block with new subnets for pods, prefix mode on fresh
 subnets or with CIDR reservations, or IPv6.
 
 **Follow-up chain.**
 
-1. *Quick relief?* Lower warm address targets so nodes hold fewer spares (practice), and spread nodes over more subnets.
+1. *Quick relief?* A smaller warm pool (the CNI's environment variables control it, documentation), and nodes spread
+   over more subnets.
 2. *Prevention?* Size node subnets for pods, not nodes.
 
 **Weak answer and red flags.** "Restart the CNI." "Use bigger instances" (more addresses per node, same subnet).
@@ -78,7 +81,7 @@ and replies are dropped. AWS's documentation lists the ranges: many Linux kernel
 later 49152-65535, NAT gateways, load balancers and Lambda 1024-65535, and suggests allowing 1024-65535. In a Linux
 analogue, a stateless boundary allowing only port 22 inbound dropped the reply; allowing the kernel's measured range
 (32768-60999) fixed it until the client switched to 1024-1100; 1024-65535 covered both. Security groups never have this
-problem because they are stateful. I'd confirm with VPC Flow Logs showing REJECTs on high ports.
+problem because they are stateful. I'd confirm with VPC Flow Logs showing REJECTs on high ports (practice).
 
 **Follow-up chain.**
 
@@ -103,8 +106,8 @@ problem because they are stateful. I'd confirm with VPC Flow Logs showing REJECT
 for each, about $33 a month per gateway before data, computed), and cross-AZ data transfer applies when an AZ uses
 another AZ's gateway. So I find what flows through them: often S3, ECR image pulls, CloudWatch and other AWS APIs, or
 updates. Gateway endpoints for S3 and DynamoDB take that traffic off the NAT gateway, interface endpoints do the same
-for other AWS services (D2), image caches cut repeated pulls, and same-AZ routing removes cross-AZ charges. I would not
-remove the per-AZ gateways to save the hourly cost without accepting that an AZ failure then cuts egress for the
+for other AWS services (practice here; D2 covers endpoints from AWS's documentation), image caches cut repeated pulls, and same-AZ routing removes cross-AZ charges. I would not
+remove the per-AZ zonal gateways to save the hourly cost without accepting that an AZ failure then cuts egress for the
 others.
 
 **Follow-up chain.**
@@ -127,16 +130,16 @@ others.
 **What is being tested.** Source NAT port exhaustion per destination.
 
 **Strong spoken answer.** Source NAT needs a free source port for each connection to a given destination, so the limit
-is per destination: AWS documents 55,000 simultaneous connections per unique destination per NAT gateway address, and
-the `ErrorPortAllocation` metric when it is exceeded. Other destinations are unaffected because the same ports can be
+is per destination: AWS documents 55,000 simultaneous connections per unique destination (IP address, port and protocol) per
+NAT gateway address, and the `ErrorPortAllocation` metric counts failures to allocate a source port. Other destinations are unaffected because the same ports can be
 reused for them. In a Linux analogue with 100 NAT source ports, exactly 100 connections to one server port succeeded
-and the rest timed out, while another 100 to a second port succeeded. Fixes: connection reuse and pooling to the
-partner, more addresses on the NAT gateway, several destination addresses if the partner offers them, or a direct path
-(PrivateLink, D2).
+and the rest timed out, while another 100 to a second port succeeded. Fixes AWS's troubleshooting page lists: more
+addresses on the NAT gateway, more NAT gateways with clients split across subnets, closing idle connections; and,
+from practice, connection reuse to the partner or a direct path (PrivateLink, D2).
 
 **Follow-up chain.**
 
-1. *How would you confirm?* `ErrorPortAllocation` and active connection counts on the gateway.
+1. *How would you confirm?* `ErrorPortAllocation` and `ActiveConnectionCount` on the gateway (CloudWatch).
 2. *Why only at peak?* More simultaneous connections to that one destination; connections opened and closed quickly
    instead of reused add to it (practice).
 
@@ -154,10 +157,11 @@ partner, more addresses on the NAT gateway, several destination addresses if the
 
 **What is being tested.** Knowing what `plan` checks and what it does not.
 
-**Strong spoken answer.** `plan` checks syntax, types and the provider's schema; it does not check that subnets fit the
-VPC or do not overlap, which only the EC2 API does at apply time. In a lab I planned a VPC with the real AWS provider and
-dummy credentials, added a subnet overlapping another and one outside the VPC, and plan exited with code 2, changes
-planned, no error; a few lines of Python over `terraform show -json` found both problems at once. So in CI: `fmt`,
+**Strong spoken answer.** `plan` checks syntax, types and the provider's schema, including CIDR syntax; it does not
+check that subnets fit the VPC, have an allowed size or do not overlap, which only the EC2 API does at apply time. In a lab I planned a VPC with the real AWS provider and
+dummy credentials, added a subnet overlapping another, one outside the VPC and a /29, and plan exited with code 2, changes
+planned, no error, while a malformed CIDR failed at once; a few lines of Python over `terraform show -json` found all
+three problems. So in CI: `fmt`,
 `validate`, plan with the JSON output checked by policy (OPA, Sentinel, or tests) for overlaps, ranges, required tags
 and forbidden changes such as replacing a VPC; then a non-production apply, which does reach the API.
 
