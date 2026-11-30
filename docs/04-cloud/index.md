@@ -2,13 +2,13 @@
 
 # Part D: Cloud
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapter D1 is written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| D1 | VPC design: subnets, routing, NAT, IPv6 | P0 | planned |
+| D1 | [VPC design: subnets, routing, NAT, IPv6](01-vpc-design.md) | P0 | written |
 | D2 | Connectivity: peering, Transit Gateway, PrivateLink, endpoints | P0 | planned |
 | D3 | IAM: policy evaluation, roles, STS, federation | P0 | planned |
 | D4 | Multi-account strategy | P0 | planned |

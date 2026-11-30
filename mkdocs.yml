@@ -126,6 +126,7 @@ nav:
       - C27 Troubleshooting playbook: 03-kubernetes/27-troubleshooting.md
   - D. Cloud:
       - 04-cloud/index.md
+      - D1 VPC design: 04-cloud/01-vpc-design.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
       - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md
@@ -187,6 +188,7 @@ nav:
       - GitOps: interview-bank/gitops.md
       - Release engineering: interview-bank/release-engineering.md
       - Database reliability: interview-bank/database-reliability.md
+      - Cloud (AWS): interview-bank/cloud-aws.md
       - SRE and SLOs: interview-bank/sre-slo.md
       - Prometheus: interview-bank/prometheus.md
       - Observability: interview-bank/observability.md
@@ -210,5 +212,6 @@ nav:
       - SLOs, Prometheus and Grafana: labs/slo-burn-rate.md
       - Telemetry stack (tracing and logs): labs/telemetry-stack.md
       - Load and chaos: labs/load-and-chaos.md
+      - Cloud without an account: labs/cloud.md
       - Disaster recovery: labs/disaster-recovery.md
   - Glossary: glossary.md

@@ -48,6 +48,7 @@ Re-check this file before an interview loop: several of these change every few m
 | etcd | v3.7.4 (2026-11-19), `gcr.io/etcd-development/etcd:v3.7.4` | G16 lab (Patroni's store) | `etcd --version` |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
+| Terraform AWS provider (D1 lab) | `hashicorp/aws` 6.74.0 (2026-11-23), planned with dummy credentials, never applied | D1 lab | `terraform init` output |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |
 | LocalStack | 2026.10.8 (image of 2026-11-18) | Refuses to start without `LOCALSTACK_AUTH_TOKEN` (an account); not used | `docker run localstack/localstack` |
 | crane (go-containerregistry) | v0.22.1 | Installed (built with `go install`) | `crane version` |
