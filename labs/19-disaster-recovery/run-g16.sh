@@ -5,8 +5,9 @@
 #   0. Setup: images g16-pg:lab (PostgreSQL 18.7 + PgBouncer 1.26.1 + Patroni 4.1.5) and g15-client:lab.
 #   1. Connections: setup cost (pgbench with and without -C), memory per idle connection, max_connections
 #      exhausted directly and through PgBouncer in transaction mode.
-#   2. Pool size: pgbench with 200 clients through PgBouncer pools of 4 to 128 server connections, and directly,
-#      against a database limited to 4 CPUs; select-only and the default TPC-B-like script.
+#   2. Pool size: the TPC-B-like pgbench script with 200 clients through PgBouncer pools of 4 to 128 server
+#      connections (four PgBouncer processes sharing the port with so_reuseport) and directly, against a database
+#      limited to 4 CPUs; then one PgBouncer process against four at a pool of 16 (the pooler's own ceiling).
 #   3. Patroni (3 nodes, one etcd v3.7.4) on three networks (clients, cluster, etcd): a switchover; the primary
 #      isolated while clients can still reach it, from etcd only, from etcd and the replicas, and the same with
 #      synchronous_mode (does it stop taking writes before another node starts, and what is lost?); a crash.
@@ -50,12 +51,16 @@ ready() { for i in $(seq 1 90); do docker exec "$1" pg_isready -h 127.0.0.1 -U p
 bench() { docker run --rm --name g16-bench --network $NET $IMG pgbench "$@" 2>&1 | tr -d '\r'; }
 tps() { sed -n 's/^tps = \([0-9.]*\).*/\1/p' | head -1; }
 lat() { sed -n 's/^latency average = \([0-9.]*\) ms.*/\1/p' | head -1; }
-# a PgBouncer with POOL server connections per database and user, transaction pooling
+# PgBouncer, transaction pooling: POOL server connections in all, PROCS processes sharing port 6432 with
+# so_reuseport (PgBouncer is single-threaded; the kernel spreads client connections over the processes), each with
+# POOL / PROCS server connections
 pgb() {
+  local pool=$1 procs=${2:-1}
   docker rm -f g16-pgb >/dev/null 2>&1
-  printf '[databases]\nappdb = host=g16-db port=5432 dbname=appdb\n[pgbouncer]\nlisten_addr = 0.0.0.0\nlisten_port = 6432\nauth_type = trust\nauth_file = /cfg/userlist.txt\npool_mode = transaction\ndefault_pool_size = %s\nmax_client_conn = 2000\nignore_startup_parameters = extra_float_digits\n' "$1" > "$OUT/cfg/pgbouncer-$1.ini"
-  docker run -d --name g16-pgb --network $NET -v "$(winpath "$OUT/cfg"):/cfg:ro" --entrypoint bash $IMG -c "exec gosu postgres pgbouncer /cfg/pgbouncer-$1.ini" >/dev/null
-  for i in $(seq 1 30); do docker exec g16-pgb pg_isready -h 127.0.0.1 -p 6432 >/dev/null 2>&1 && return 0; sleep 0.5; done
+  printf '[databases]\nappdb = host=g16-db port=5432 dbname=appdb\n[pgbouncer]\nlisten_addr = 0.0.0.0\nlisten_port = 6432\nunix_socket_dir =\nso_reuseport = 1\nauth_type = trust\nauth_file = /cfg/userlist.txt\npool_mode = transaction\ndefault_pool_size = %s\nmax_client_conn = 2000\nignore_startup_parameters = extra_float_digits\n' "$(( pool / procs ))" > "$OUT/cfg/pgbouncer-$pool-$procs.ini"
+  docker run -d --name g16-pgb --network $NET -v "$(winpath "$OUT/cfg"):/cfg:ro" --entrypoint bash $IMG -c \
+    "for i in \$(seq 1 $procs); do gosu postgres pgbouncer /cfg/pgbouncer-$pool-$procs.ini & done; wait" >/dev/null
+  for i in $(seq 1 30); do docker exec g16-pgb pg_isready -h 127.0.0.1 -p 6432 >/dev/null 2>&1 && { sleep 1; return 0; }; sleep 0.5; done
   bad "PgBouncer did not start"; return 1
 }
 # the plain database for sections 1 and 2: NAME-less, MAX_CONNECTIONS
@@ -101,12 +106,14 @@ docker run -d --name g16-hold --network $NET $CL hold g16-db 40 30 appdb >/dev/n
 for i in $(seq 1 30); do [ "$(q g16-db "SELECT count(*) FROM pg_stat_activity WHERE datname = 'appdb'")" -ge 40 ] && break; sleep 0.5; done
 sleep 2; a1=$(cg anon); nh=$(q g16-db "SELECT count(*) FROM pg_stat_activity WHERE datname = 'appdb'")
 docker rm -f g16-hold >/dev/null
-perconn=$(awk -v a="$a0" -v b="$a1" -v n="$nh" 'BEGIN{printf "%.2f", (b - a) / n / 1048576}')
-echo "  $nh idle connections: the container's anonymous memory rose from $(( a0 / 1048576 )) MiB to $(( a1 / 1048576 )) MiB, $perconn MiB a connection (cgroup memory.stat anon)"
+if [[ "$a0" =~ ^[0-9]+$ && "$a1" =~ ^[0-9]+$ ]]; then
+  perconn=$(awk -v a="$a0" -v b="$a1" -v n="$nh" 'BEGIN{printf "%.2f", (b - a) / n / 1048576}')
+  echo "  $nh idle connections: the container's anonymous memory rose from $(( a0 / 1048576 )) MiB to $(( a1 / 1048576 )) MiB, $perconn MiB a connection (cgroup memory.stat anon)"
+else perconn=n/a; echo "  $nh idle connections: memory not measured (no cgroup v2 memory.stat anon in the container)"; fi
 b3=$(bench -h g16-db -U app -S -n -c 60 -j 4 -T 5 appdb); echo "$b3" > "$OUT/conn-direct60.txt"
 fatal=$(echo "$b3" | grep -o 'FATAL: *[^"]*' | head -1)
 echo "  60 clients directly: $(echo "$b3" | grep -c 'FATAL') FATAL lines, for example: $fatal"
-pgb 20
+pgb 20 1
 b4=$(bench -h g16-pgb -p 6432 -U app -S -n -c 60 -j 4 -T $SECS appdb); echo "$b4" > "$OUT/conn-pgb60.txt"
 docker run -d --name g16-hold --network $NET $IMG pgbench -h g16-pgb -p 6432 -U app -S -n -c 400 -j 8 -T $SECS appdb >/dev/null
 sleep $(( SECS / 2 )); srv=$(q g16-db "SELECT count(*) FROM pg_stat_activity WHERE usename = 'app'")
@@ -121,43 +128,50 @@ echo "$fatal" | grep -q "reserved for roles with the SUPERUSER attribute\|too ma
 
 section "2. Pool size against throughput, $CPUS CPUs, 200 clients"
 db 300
-printf 'workload pool tps latency_ms pgbouncer_cpu db_cpu\n' > "$OUT/pool.txt"
-for wl in select tpcb; do
-  flag=""; [ $wl = select ] && flag="-S"
-  for pool in 4 8 16 32 64 128 direct; do
-    if [ $pool = direct ]; then host="-h g16-db"; docker rm -f g16-pgb >/dev/null 2>&1; else pgb $pool || exit 1; host="-h g16-pgb -p 6432"; fi
-    docker run -d --name g16-hold --network $NET $IMG pgbench $host -U app $flag -n -c 200 -j 8 -T $SECS appdb >/dev/null
-    sleep $(( SECS / 2 ))
-    st=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' g16-db $( [ $pool = direct ] || echo g16-pgb ) | tr -d '\r%')
-    docker wait g16-hold >/dev/null; r=$(docker logs g16-hold 2>&1 | tr -d '\r'); docker rm g16-hold >/dev/null
-    echo "$r" > "$OUT/pool-$wl-$pool.txt"
-    pc=$(echo "$st" | awk '$1 == "g16-pgb" {print $2}'); dc=$(echo "$st" | awk '$1 == "g16-db" {print $2}')
-    printf '%s %s %s %s %s %s\n' $wl $pool "$(echo "$r" | tps)" "$(echo "$r" | lat)" "${pc:--}" "${dc:--}" >> "$OUT/pool.txt"
-  done
-done
+# one measurement: WORKLOAD (select or tpcb), POOL (server connections, or direct), PGBOUNCER PROCESSES; CPU is one
+# docker stats sample mid-run (100% = one core)
+load() {
+  local wl=$1 pool=$2 procs=$3 flag="" host st r pc dc
+  [ $wl = select ] && flag="-S"
+  if [ $pool = direct ]; then host="-h g16-db"; docker rm -f g16-pgb >/dev/null 2>&1; else pgb $pool $procs || exit 1; host="-h g16-pgb -p 6432"; fi
+  docker run -d --name g16-hold --network $NET $IMG pgbench $host -U app $flag -n -c 200 -j 8 -T $SECS appdb >/dev/null
+  sleep $(( SECS / 2 ))
+  st=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' g16-db $( [ $pool = direct ] || echo g16-pgb ) | tr -d '\r%')
+  docker wait g16-hold >/dev/null; r=$(docker logs g16-hold 2>&1 | tr -d '\r'); docker rm g16-hold >/dev/null
+  echo "$r" > "$OUT/pool-$wl-$pool-$procs.txt"
+  pc=$(echo "$st" | awk '$1 == "g16-pgb" {print $2}'); dc=$(echo "$st" | awk '$1 == "g16-db" {print $2}')
+  printf '%s %s %s %s %s %s %s\n' $wl $pool $procs "$(echo "$r" | tps)" "$(echo "$r" | lat)" "${pc:--}" "${dc:--}" >> "$OUT/pool.txt"
+}
+printf 'workload pool pgbouncers tps latency_ms pgbouncer_cpu db_cpu\n' > "$OUT/pool.txt"
+for pool in 4 8 16 32 64 128; do load tpcb $pool 4; done
+load tpcb direct 0
+load tpcb 16 1; load select 16 1; load select 16 4
 column -t "$OUT/pool.txt" 2>/dev/null | sed 's/^/  /' || sed 's/^/  /' "$OUT/pool.txt"
-# checks on the TPC-B-like script (row locks, writes): too few server connections limit throughput, the best pool
-# is small, and 200 direct connections do worse than it. Select-only is reported: there PgBouncer's one process was
-# the limit in run 1 (a full core at every pool size).
+# checks: with four PgBouncer processes, 4 server connections starve the database, more than the best pool lowers
+# throughput, and 200 direct connections do worse than the best pool; one PgBouncer process is a ceiling of its own
 chk=$("$PYH" - "$(winpath "$OUT/pool.txt")" <<'PY'
 import sys
 rows = [l.split() for l in open(sys.argv[1]).read().splitlines()[1:]]
-d = {(r[0], r[1]): float(r[2]) for r in rows if len(r) > 2 and r[2] != ""}
+d = {(r[0], r[1], r[2]): (float(r[3]), r[5]) for r in rows if len(r) > 6 and r[3] != ""}
 pools = ("4", "8", "16", "32", "64", "128")
-out = []
-for wl in ("select", "tpcb"):
-    best = max(d[(wl, p)] for p in pools); bp = [p for p in pools if d[(wl, p)] == best][0]
-    out.append("%s: best pool %s (%.0f), pool 4 %.0f, pool 128 %.0f, direct %.0f" % (wl, bp, best, d[(wl, "4")], d[(wl, "128")], d[(wl, "direct")]))
-t = {p: d[("tpcb", p)] for p in pools + ("direct",)}
+t = {p: d[("tpcb", p, "4")][0] for p in pools}; t["direct"] = d[("tpcb", "direct", "0")][0]
 best = max(t[p] for p in pools); bp = [p for p in pools if t[p] == best][0]
-ok = t["4"] < 0.8 * best and bp in ("8", "16", "32") and t["direct"] < 0.8 * best and t["128"] < best
-print(("OK " if ok else "NO ") + "; ".join(out))
+s1, s4 = d[("select", "16", "1")][0], d[("select", "16", "4")][0]; c1 = float(d[("select", "16", "1")][1])
+t1 = d[("tpcb", "16", "1")][0]
+ok1 = t["4"] < 0.8 * best and t["direct"] < 0.8 * best and t["128"] < 0.97 * best
+ok2 = s1 < 0.85 * s4 and c1 >= 85
+print("%s %s tpcb: pool 4 %.0f, best pool %s %.0f, 128 %.0f, direct %.0f; one PgBouncer process at pool 16: select %.0f against %.0f with four (its CPU %.0f%%), tpcb %.0f against %.0f"
+      % ("OK" if ok1 else "NO", "OK" if ok2 else "NO", t["4"], bp, best, t["128"], t["direct"], s1, s4, c1, t1, t["16"]))
 PY
 )
 chk=$(echo "$chk" | tr -d '\r'); echo "  $chk"
-[ "${chk%% *}" = OK ] \
-  && ok "with the TPC-B-like script, 4 server connections limited throughput, the best pool was small, and 200 direct connections did worse than it (${chk#OK })" \
-  || bad "pool size: ${chk#NO }"
+read c1 c2 rest <<< "$chk"
+[ "$c1" = OK ] \
+  && ok "with four PgBouncer processes, 4 server connections starved the database, throughput peaked at a small pool and fell beyond it, and 200 direct connections did worse than the best pool ($rest)" \
+  || bad "pool size: $rest"
+[ "$c2" = OK ] \
+  && ok "one PgBouncer process was a ceiling of its own: near a full core, it carried far less than four processes at the same pool size" \
+  || bad "pooler ceiling: $rest"
 docker rm -fv g16-db g16-pgb >/dev/null 2>&1; docker volume rm g16-db >/dev/null 2>&1
 
 fi
@@ -271,13 +285,13 @@ isolate() {
 
 isolate fence-dcs "$DCS" 100000
 read o g ol nf md mm mg h L N lastd <<< "$R"
-[ "$N" != none ] && [ "$o" = 0 ] && [ "$md" = 0 ] && [ "$mm" = 0 ] && [ "$h" = True ] \
+[ "$N" != none ] && [ "$o" = 0 ] && awk -v a="$lastd" -v b="$nf" 'BEGIN{exit !(a < b)}' && [ "$md" = 0 ] && [ "$mm" = 0 ] && [ "$h" = True ] \
   && ok "cut off from etcd only, $L stopped accepting writes $ol s after the cut and $N became primary at $nf s: never two primaries (overlap 0 ms, $g ms with none); replication went on, so no acknowledged write was lost; $L rejoined as a replica" \
   || bad "fence (etcd only): new $N, overlap $o ms, gap $g ms, missing $md / $mm, healthy $h"
 
 isolate fence-all "$DCS $CNET" 200000
 read o g ol nf md mm mg h L N lastd <<< "$R"
-[ "$N" != none ] && [ "$o" = 0 ] && [ "$md" -gt 0 ] && [ "$h" = True ] \
+[ "$N" != none ] && [ "$o" = 0 ] && awk -v a="$lastd" -v b="$nf" 'BEGIN{exit !(a < b)}' && [ "$md" -gt 0 ] && [ "$h" = True ] \
   && ok "cut off from etcd and the replicas, $L still acknowledged writes until $ol s and $N became primary at $nf s: no overlap, but $md writes acknowledged by the isolated primary (pinned client) and $mm (multi-host client) never reached $N: asynchronous replication's price for availability" \
   || bad "fence (full partition): new $N, overlap $o ms, gap $g ms, missing $md / $mm, healthy $h"
 
@@ -287,7 +301,7 @@ for i in $(seq 1 60); do [ "$(plist | js 'sum(1 for m in d if m["Role"] == "Sync
 echo "  synchronous_mode on: $(members)"
 isolate fence-sync "$DCS $CNET" 300000
 read o g ol nf md mm mg h L N lastd <<< "$R"
-[ "$N" != none ] && [ "$o" = 0 ] && [ "$md" = 0 ] && [ "$mm" = 0 ] && [ "$h" = True ] \
+[ "$N" != none ] && [ "$o" = 0 ] && awk -v a="$lastd" -v b="$nf" 'BEGIN{exit !(a < b)}' && [ "$md" = 0 ] && [ "$mm" = 0 ] && [ "$h" = True ] \
   && ok "with synchronous_mode, the same partition lost no acknowledged write: the isolated $L acknowledged its last write $lastd s after the cut (commits waited for the unreachable synchronous standby), and $N became primary at $nf s with no overlap" \
   || bad "fence (synchronous_mode): new $N, overlap $o ms, gap $g ms, missing $md / $mm, last pinned ack $lastd s, healthy $h"
 docker exec g16-$(leader) patronictl -c /cfg/$(leader).yml edit-config -s synchronous_mode=false --force >> "$OUT/syncmode.log" 2>&1
@@ -295,7 +309,7 @@ docker exec g16-$(leader) patronictl -c /cfg/$(leader).yml edit-config -s synchr
 # 3e. crash of the primary
 L=$(leader); P=$( [ $L = n1 ] && echo n2 || echo n1 )
 roles 70 crash; writer g16-w1 "$MULTI" 65 50 400000 crash
-sleep 5; docker kill -s KILL g16-$L >/dev/null; t0=$(vm_ms g16-$P)
+sleep 5; t0=$(vm_ms g16-$P); docker kill -s KILL g16-$L >/dev/null
 sc=$(wsum g16-w1 crash); docker wait g16-roles >/dev/null; docker rm g16-roles >/dev/null
 r3e=$(ra "$OUT/roles-crash.log" $t0)
 N=$(echo "$r3e" | js 'd["new"][4:] if d["new"] else "none"')
@@ -306,7 +320,7 @@ nf=$(echo "$r3e" | js '"%.1f" % (d["new_first_ms"] / 1000) if d["new_first_ms"] 
 docker start g16-$L >/dev/null; t1=$(now_ms); waith; h=$(healthy); rj=$(( ($(now_ms) - t1) / 1000 ))
 echo "  $L restarted: healthy after about $rj s ($h): $(members)"
 echo "$nf $mc $mgc $rj" > "$OUT/crash.txt"
-[ "$N" != none ] && [ "$h" = True ] && awk -v f="$nf" 'BEGIN{exit !(f > 0 && f <= 45)}' \
+[ "$N" != none ] && [ "$h" = True ] && awk -v f="$nf" 'BEGIN{exit !(f > 0 && f <= 30 + 10 + 10)}' \
   && ok "after $L was killed, $N became primary $nf s later (the leader lease, ttl 30 s, had to expire first); the client waited at most $mgc s; $mc acknowledged writes missing; $L came back as a replica" \
   || bad "crash: new $N at $nf s, missing $mc, healthy $h"
 

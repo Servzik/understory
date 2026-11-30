@@ -38,9 +38,11 @@ backups in G15; this chapter links to them rather than repeating them.
  failover manager  Patroni on each node; a leader lock with a lease (ttl) in a consensus store (etcd, Consul,
                    ZooKeeper, Kubernetes); only the lock holder runs as primary, and a primary that cannot renew
                    its lease demotes itself: that is the fencing
- failover time     lease expiry (crash) or the time to notice (isolation) + promotion + clients reconnecting
+ failover time     lease expiry (up to ttl after the last renewal, in a crash and an isolation alike) + promotion
+                   + clients reconnecting; an isolated primary serves most of that time, so the time with no
+                   primary is short after an isolation and about ttl after a crash
  data loss         asynchronous: what the old primary acknowledged and nobody received; synchronous_mode: none
-                   in the tested cases, at the cost of writes stopping when the synchronous standby is gone
+                   in the tested cases, at the cost of commits waiting while no synchronous standby answers
 ```
 
 ## How it actually works
@@ -56,7 +58,7 @@ Sections 1 and 2 use one database container limited to 4 CPUs (`--cpus`), a role
 superuser, and a `pgbench` database at scale 20; `pgbench` runs in its own container, outside the CPU limit.
 Section 3 runs three Patroni nodes and one etcd on three Docker networks: clients on one, replication and Patroni's
 REST API on another, etcd on a third, so a node can be cut off from etcd, from its peers, or both, while clients can
-still reach it. Figures are from runs 5 (7 checks, all passed in each); earlier runs are listed on the lab page.
+still reach it. Figures are from runs 6 and 7 (8 checks, all passed in each); earlier runs are listed on the lab page.
 
 ### What a connection costs (measured)
 
@@ -64,18 +66,19 @@ PostgreSQL implements a "process per user" model: a supervisor process starts a 
 connection (the documentation's "How Connections Are Established"). With 8 clients running select-only `pgbench`
 transactions:
 
-- On persistent connections: 94489 transactions a second.
-- With a new connection for every transaction (`pgbench -C`): 1503, with an average connection time of 2.6 ms.
+- On persistent connections: 95078 to 96710 transactions a second.
+- With a new connection for every transaction (`pgbench -C`): 1541 to 1554, with an average connection time of 2.5 ms.
 
 The queries were the same; the difference is process start-up, authentication and the catalog reads of a new
 session, which is why applications keep connections in a pool. Holding 40 idle connections raised the
-container's anonymous memory by 1.21 MiB a connection (cgroup `memory.stat`, measured on an idle backend that had
+container's anonymous memory by 1.20 to 1.21 MiB a connection (cgroup `memory.stat`, measured on an idle backend that had
 run one query; backends that sort, hash or cache more catalog entries use more, so treat it as a floor).
 
 ### `max_connections` and a pooler in front (measured)
 
 With `max_connections = 50`, `superuser_reserved_connections = 3` (its default) and 60 `pgbench` clients connecting
-as the ordinary role `app`, the clients beyond the limit were refused with:
+as the ordinary role `app`, the first connection beyond the limit was refused with the message below, and
+`pgbench` aborted the run:
 
 ```text
 FATAL:  remaining connection slots are reserved for roles with the SUPERUSER attribute
@@ -87,40 +90,53 @@ fix, but every slot costs memory and some shared structures are sized from it (d
 connections beyond the hardware's capacity make things slower, as the next section shows.
 
 PgBouncer in transaction mode with 20 server connections (`default_pool_size = 20`, `max_client_conn = 2000`)
-served 60 clients at 44432 transactions a second (latency 1.35 ms) and 400 clients at 43627 (9.17 ms), with
-no failed transactions; mid-run, the database saw 20 connections from `app`. The extra clients wait inside
+served 60 clients at 44217 to 44548 transactions a second (latency 1.35 to 1.36 ms) and 400 clients at 43167 to 43602 (9.17 to 9.27 ms), with
+no failed transactions (one process, see below); mid-run, the database saw 20 connections from `app`. The extra clients wait inside
 PgBouncer for a server connection instead of being refused by PostgreSQL: the queue moved to where it is cheap.
 
 ### Pool size against throughput (measured)
 
-Two hundred `pgbench` clients ran for 15 s against PgBouncer pools of 4 to 128 server connections, and directly,
-against the database limited to 4 CPUs. Two workloads: select-only (`-S`, one primary-key read per transaction)
-and the default TPC-B-like script (five statements with updates; every transaction updates one of only 20
-`pgbench_branches` rows, so row locks are hot).
+Two hundred `pgbench` clients ran the default TPC-B-like script (five statements with updates; every transaction
+updates one of only 20 `pgbench_branches` rows, so row locks are hot) for 15 s against the database limited to
+4 CPUs: through PgBouncer pools of 4 to 128 server connections, and directly. The pools ran on four PgBouncer
+processes sharing the port with `so_reuseport`, each holding a quarter of the server connections, because one
+process turned out to be a ceiling of its own (next subsection). CPU figures are one `docker stats` sample each,
+mid-run; 100% is one core.
 
-| Server connections | Select-only, transactions a second | PgBouncer CPU % | TPC-B-like, transactions a second | TPC-B-like latency, ms |
+| Server connections | Transactions a second | Latency, ms | PgBouncer CPU % (4 processes) | Database CPU % |
 |---|---|---|---|---|
-| pool of 4 | 42560 | 100 | 3831 | 52.2 |
-| pool of 8 | 43397 | 99 | 5773 | 34.6 |
-| pool of 16 | 43746 | 100 | 6453 | 31.0 |
-| pool of 32 | 43547 | 99 | 6379 | 31.4 |
-| pool of 64 | 43862 | 99 | 6165 | 32.4 |
-| pool of 128 | 56699 | 98 | 5764 | 34.7 |
-| 200 direct | 41781 | - | 1844 | 108.4 |
+| pool of 4 | 3773 to 3873 | 51.6 to 53.0 | 98 to 99 | 143 to 145 |
+| pool of 8 | 6094 to 6260 | 31.9 to 32.8 | 172 to 173 | 242 to 243 |
+| pool of 16 | 8698 to 8823 | 22.7 to 23.0 | 262 to 264 | 377 to 378 |
+| pool of 32 | 7967 to 8159 | 24.5 to 25.1 | 226 to 229 | 397 to 403 |
+| pool of 64 | 5466 to 6169 | 32.4 to 36.6 | 199 to 209 | 399 to 401 |
+| pool of 128 | 2972 to 2995 | 66.8 to 67.3 | 178 to 182 | 400 to 403 |
+| 200 direct | 1958 to 2225 | 89.9 to 102.1 | - | 404 to 407 |
 
-The TPC-B-like script shows the shape the PostgreSQL wiki and HikariCP's "About Pool Sizing" describe: with 4
-server connections the pool itself was the limit (3831 against 6453 at the best pool size, 16 server connections), throughput
-peaked at a small pool, and more connections made it worse: 5764 at 128, and 1844 with 200 direct connections,
-below even the pool of 4. Past the peak, extra connections only add backends that wait on the same row locks and
-compete for the same 4 CPUs. Both sources give `(core_count * 2) + effective_spindle_count` as a starting point,
-8 to 9 here (computed), and both say to test around it; the measured best was 16 server connections.
+With 4 server connections the database was starved (143 to 145% CPU of 400%): 3773 to 3873 transactions a second. Throughput
+peaked at a pool of 16 (8698 to 8823 a second, with the database near its CPU limit) and fell beyond it while the CPUs stayed
+busy: 5466 to 6169 at 64 and 2972 to 2995 at 128. With 200 direct connections the database was at its CPU limit (404 to 407%) and
+managed 1958 to 2225. Past the peak, the extra connections add backends that compete for the same 4 CPUs and, very
+likely, wait on the same hot rows (inferred: wait events were not sampled). This is the shape the PostgreSQL wiki and
+HikariCP's "About Pool Sizing" describe; both give `(core_count * 2) + effective_spindle_count` as a starting point,
+8 to 9 here (computed), and both say to test around it.
 
-The select-only rows measured something else: PgBouncer. Its process used a full core (98 to 100% in `docker stats`)
-at every pool size, and from 4 to 64 server connections throughput stayed near 42560 to 43862 a second whatever the pool;
-200 direct connections managed 41781. (The pool of 128 came out higher in every run, 56699 a second; this lab does
-not explain why.) The documentation says PgBouncer is single-threaded and uses one core per instance; several
-instances can share a port with `so_reuseport`. For very cheap queries, a single pooler process can be the
-bottleneck, and the pool size then hardly matters.
+### One PgBouncer process is one core (measured)
+
+PgBouncer's documentation says it is single-threaded and uses one core per instance, and that several instances can
+share a port with `so_reuseport`. At a pool of 16 server connections:
+
+| Workload, pool of 16 | PgBouncer processes | Transactions a second | PgBouncer CPU % | Database CPU % |
+|---|---|---|---|---|
+| select-only | 1 | 43651 to 43810 | 99 | 153 to 156 |
+| select-only | 4 | 61414 to 64173 | 248 to 259 | 401 to 403 |
+| TPC-B-like | 1 | 6371 to 6394 | 96 to 97 | 196 to 200 |
+| TPC-B-like | 4 | 8698 to 8823 | 262 to 264 | 377 to 378 |
+
+One process ran at about a full core and capped throughput well below what four processes reached, with the
+database far from its CPU limit. The first version of this lab used one process for the pool-size sweep; the
+throughput curve it produced was flat from 16 to 64 connections, which was the pooler, not the database. An
+independent review caught it. When a pooled benchmark is flat, check the pooler's CPU before drawing conclusions.
 
 ### Transaction pooling and what it breaks (documentation)
 
@@ -130,8 +146,8 @@ multi-statement transactions). Transaction pooling is what makes 400 clients fit
 anything that relies on session state, because the next transaction may run on another server connection. The
 documentation's feature table marks as never supported in transaction mode: `SET`/`RESET`, `LISTEN`, `WITH HOLD`
 cursors, SQL-level `PREPARE`/`DEALLOCATE`, session-level advisory locks and temporary tables that outlive a
-transaction, among others. Protocol-level prepared statements are supported once `max_prepared_statements` is set
-above 0. The practical rules: set session parameters per transaction (`SET LOCAL`) or per role, use transaction-level
+transaction, among others. Protocol-level prepared statements are supported: `max_prepared_statements` (default 200; 0 turns
+the tracking off) makes PgBouncer prepare them on whichever server connection a transaction gets. The practical rules: set session parameters per transaction (`SET LOCAL`) or per role, use transaction-level
 advisory locks, and give `LISTEN` consumers and migration tools a session-mode pool or a direct connection
 (practice).
 
@@ -145,42 +161,54 @@ primary when the store is unreachable for longer than `retry_timeout`, and that 
 expires and starts a leader race. The poller asked every node, every 0.1 s, whether it accepted writes; two at once
 would be a split brain.
 
-| Test | Old primary's last "accepts writes" | New primary's first | Time with no primary | Two at once | Acknowledged writes lost |
+| Test | Old primary's last read-write answer | New primary's first | Time with no primary | Two at once | Acknowledged writes lost |
 |---|---|---|---|---|---|
-| Planned switchover (`patronictl switchover`) | | | 1434 ms | never | 0 |
-| Primary cut off from etcd only | 23.4 s | 29.0 s | 5638 ms | never | 0 |
-| Primary cut off from etcd and its replicas (asynchronous) | 17.7 s | 25.0 s | 7307 ms | never | 858 (pinned client) and 858 (multi-host client) |
-| The same, with `synchronous_mode` | 23.8 s | 31.6 s | 7868 ms | never | 0 (its last acknowledged write 0.6 s after the cut) |
-| Primary killed (`SIGKILL`) | (killed at 0) | 31.3 s | | never | 0 |
+| Planned switchover (`patronictl switchover`) | 0.7 to 0.8 s | 2.1 to 2.2 s | 1462 to 1475 ms | never | 0 |
+| Primary cut off from etcd only | 23.2 to 23.3 s | 28.7 to 29.0 s | 5384 to 5790 ms | never | 0 |
+| Primary cut off from etcd and its replicas (asynchronous) | 17.3 to 20.2 s | 24.7 to 27.5 s | 7326 to 7397 ms | never | 839 to 981 (pinned client) and 839 to 981 (multi-host client) |
+| The same, with `synchronous_mode` | 23.7 to 24.0 s | 31.2 to 31.4 s | 7363 to 7453 ms | never | 0 (its last acknowledged write 0.6 s after the cut) |
+| Primary killed (`SIGKILL`) | 0.2 s (killed at 0) | 25.3 to 29.3 s | 25162 to 29091 ms | never | 0 |
 
-Times are from the moment of the cut or kill. What the rows show:
+Times are from the moment of the cut or kill; "read-write answer" is the poller's view (not in recovery and not
+read-only by default), which is not the same as acknowledging writes: in `synchronous_mode` the isolated node still
+answered read-write until 23.7 to 24.0 s but acknowledged nothing after 0.6 s. The poller runs one thread per node, so
+a node that is down does not delay the others' samples. What the rows show:
 
 - **Fencing worked in every case.** The isolated primary always stopped accepting writes before another node
   started: no overlap in any run, against G15's unfenced old primary, which accepted writes alongside the new one.
   The price is a window with no primary at all, and a client that saw it: the multi-host client's longest wait was
-  1.4 s in the switchover, 5.5 s, 7.3 s and 31.0 s in the three isolations, and 30.5 s after the crash.
+  1.4 s in the switchover, 5.3 to 5.7 s, 7.3 to 7.4 s and 30.5 to 30.8 s in the three isolations, and 26.7 to 30.5 s after the crash.
 - **Cut off from etcd only, nothing was lost.** The primary went on streaming to its replicas until it demoted
   itself, so the new primary had every write. (In run 1, the nodes reached each other by container names that resolved
   to addresses on the etcd network too, so this cut also stopped replication, which is what the missing writes showed;
   the cause is inferred from Docker's name resolution on containers that share two networks. The lab now uses
   network-scoped aliases.)
-- **Cut off from everything but its clients, it lost writes.** For about 20 seconds the isolated primary still
-  acknowledged writes from clients that could reach it, and none of them reached a replica: 858 acknowledged
-  writes from one client were missing on the new primary. Fencing prevents two primaries; it does not make an
+- **Cut off from everything but its clients, it lost writes.** For 17.3 to 20.2 s the isolated primary still acknowledged
+  writes from clients that could reach it, and none of them reached a replica: 839 to 981 acknowledged writes from the
+  pinned client and 839 to 981 from the multi-host client were missing on the new primary. Fencing prevents two primaries; it does not make an
   isolated primary stop the moment it is isolated. With asynchronous replication, everything it acknowledges in that
   window is lost; Patroni's documentation says asynchronous mode may lose some committed transactions to stay available.
 - **`synchronous_mode` closed that window.** Patroni then keeps one synchronous standby (`synchronous_standby_names`
   managed for you) and promotes only a node that has every acknowledged commit. Isolated, the primary's commits waited
   for the standby it could no longer reach, so it acknowledged nothing after the cut (its last write 0.6 s after
-  it, in flight when the cut happened), and nothing was lost. Patroni's documentation adds two caveats: if no
+  it, in flight when the cut happened), and nothing was lost. Loss became a hang: the multi-host client's commit
+  waited on the isolated primary until the demotion ended its session (its longest wait 30.5 to 30.8 s, against 7.3 to 7.4 s
+  without `synchronous_mode`), so clients need timeouts; and Patroni's documentation warns that a commit cancelled
+  while it waits for the standby becomes visible to other sessions anyway. Without `synchronous_mode_strict`,
+  Patroni would normally drop the synchronous requirement when no standby is available; here it could not, since
+  the isolated node could not update the store (inferred). Patroni's documentation adds two caveats: if no
   synchronous standby is available, the primary goes on accepting writes without that guarantee unless
   `synchronous_mode_strict` is set, and synchronous replication does not guarantee zero loss under all circumstances.
-- **A crash costs the lease.** After `SIGKILL` nobody released the lock, so the others waited for it to expire: the
-  new primary appeared 31.3 s after the kill, close to `ttl`. A planned switchover hands the lock over and took
-  1434 ms. In a crash with asynchronous replication, writes in flight can be lost; in these runs the replicas were
+- **Every unplanned failover waits for the lease.** Neither a killed nor an isolated primary releases the lock, so
+  in both cases the others wait for it to expire: the new primary appeared 25.3 to 29.3 s after the kill and 24.7 to 31.4 s
+  after the isolations. The difference is what happens meanwhile: the isolated primary went on serving for most of
+  that time, the killed one did not, so the time with no primary was 25162 to 29091 ms after the crash against 5384 to 5790 to
+  7326 to 7397 ms after an isolation. A planned switchover hands the lock over and took 1462 to 1475 ms. In a crash with asynchronous replication, writes in flight can be lost; in these runs the replicas were
   current, and 0 acknowledged writes were missing.
 
-The old primary came back as a replica every time, on the new timeline, without manual steps (`use_pg_rewind: true`
+Demotion itself took time: between Patroni's "Demoting self (offline)" and "demoted self" log lines, 2.2 s when
+only etcd was cut, but 40.6 to 43.5 s and 37.8 to 38.1 s when the replicas were cut too (the shutdown probably waits on the
+unreachable standbys, inferred), and Patroni's loop is busy meanwhile. The old primary came back as a replica every time, on the new timeline, without manual steps (`use_pg_rewind: true`
 lets Patroni rewind it when needed), where G15 did fail-back by hand. One more lesson from the runs: in run 3 the
 crash test failed because an earlier test had reconnected a node to the cluster network without its network alias,
 so once that node became leader the others could not resolve it. Failover depends on names resolving, on every node,
@@ -209,7 +237,7 @@ storms, and migration discipline against the most common self-inflicted outage.
 ## Hands-on
 
 ```bash
-bash labs/19-disaster-recovery/run-g16.sh                  # about 15 to 17 minutes; needs Docker, bash, Python 3
+bash labs/19-disaster-recovery/run-g16.sh                  # about 13 to 17 minutes; needs Docker, bash, Python 3
 ONLY=ha bash labs/19-disaster-recovery/run-g16.sh          # section 3 (Patroni) alone
 KEEP=1 ONLY=ha bash labs/19-disaster-recovery/run-g16.sh   # keep the cluster to explore with patronictl
 CPUS=8 SECS=20 bash labs/19-disaster-recovery/run-g16.sh   # another CPU limit, longer measurements
@@ -219,7 +247,8 @@ What the lab used:
 
 ```text
 image     postgres:18.7 + pgbouncer 1.26.1 + patroni 4.1.5 + python3-etcd (ha/Dockerfile); etcd 3.7.4
-pgbouncer pool_mode = transaction; default_pool_size = 4 to 128; max_client_conn = 2000; auth_type = trust (lab only)
+pgbouncer pool_mode = transaction; default_pool_size per process; so_reuseport = 1 with 1 or 4 processes;
+          max_client_conn = 2000; auth_type = trust (lab only)
 patroni   ttl 30, loop_wait 10, retry_timeout 10, maximum_lag_on_failover 1 MiB, use_pg_rewind; etcd3 hosts;
           connect addresses pg-NAME (an alias that exists only on the cluster network)
 clients   host=g16-n1,g16-n2,g16-n3 target_session_attrs=read-write; a poller asking each node
@@ -228,14 +257,16 @@ clients   host=g16-n1,g16-n2,g16-n3 target_session_attrs=read-write; a poller as
 
 Break-it exercises (predict first):
 
-1. Set `ttl: 60` (and keep `loop_wait + 2 * retry_timeout <= ttl`). What happens to the crash test's failover time,
+1. On a kept cluster, `patronictl -c /cfg/n1.yml edit-config -s ttl=60` (keep `loop_wait + 2 * retry_timeout <= ttl`;
+   the script's bootstrap settings apply only when the cluster is created). What happens to the crash failover time,
    and to the isolation tests?
 2. Run section 2 with `CPUS=8`. Where does the best pool size move for the TPC-B-like script?
-3. Give PgBouncer `pool_mode = session` with 20 server connections and run 400 clients. What happens to the clients
-   beyond 20?
-4. With `KEEP=1`, run `SET statement_timeout = '1ms'` through PgBouncer in transaction mode, then a slow query in a
-   new transaction. Did the setting apply?
-5. Turn on `synchronous_mode_strict`, stop both replicas, and try to write. What does the client see?
+3. Change `pgb()` in the script to `pool_mode = session` and run section 1. What happens to the 400 clients with 20
+   server connections?
+4. With `KEEP=1` and sections 1 and 2 (PgBouncer is removed at the end of section 2: comment out that line), connect
+   to `g16-pgb` port 6432, run `SET statement_timeout = '1ms'`, then `SELECT pg_sleep(1)`. Did the setting apply?
+5. On a kept cluster, `edit-config -s synchronous_mode=true -s synchronous_mode_strict=true`, stop both replicas,
+   and try to write. What does the client see?
 
 ## How it breaks and how to debug it
 
@@ -290,10 +321,10 @@ Break-it exercises (predict first):
 |---|---|
 | "More connections, more throughput." | Past a small number, less: in the lab 200 direct connections did worse than a pool of 4 on the TPC-B-like script. |
 | "Raise `max_connections` when clients are refused." | It moves the failure into the database as contention and memory; a pooler queues instead. |
-| "A pooler always helps." | For very cheap queries, the single PgBouncer process was the limit: a full core, and the same throughput from 4 to 64 server connections. |
+| "One PgBouncer is enough." | One process is one core: at a pool of 16 it carried 43651 to 43810 select-only transactions a second, four processes 61414 to 64173. |
 | "Automatic failover means no split brain." | Only with fencing; Patroni's lease fencing held in every lab case, an unfenced restart in G15 did not. |
-| "Fencing means no data loss." | An isolated primary acknowledged writes for about 20 s before demoting; with async replication they were lost. |
-| "Failover is instant." | After a crash it waited for the 30 s lease; a planned switchover took about 1.5 s. |
+| "Fencing means no data loss." | An isolated primary acknowledged writes for 17.3 to 20.2 s before demoting; with async replication they were lost. |
+| "Failover is instant." | Unplanned failovers waited for the 30 s lease (a new primary after 25.3 to 29.3 s); a planned switchover took about 1.5 s. |
 
 ## Interview section
 
@@ -301,14 +332,14 @@ Break-it exercises (predict first):
 
 > Every PostgreSQL connection is a process: in a lab, opening a new connection per transaction cut throughput about
 > sixty-fold, and each idle connection held over a megabyte. Past a small number of active connections throughput
-> falls: with 200 clients on a 4-CPU database, a pool of about 16 beat both a pool of 4 and 200 direct connections, so
-> I put a pooler like PgBouncer in front, in transaction mode, size the pool by test starting near twice the cores,
+> falls: with 200 clients on a 4-CPU database, a small pool beat both a pool of 4 and 200 direct connections, so
+> I'd put a pooler like PgBouncer in front, in transaction mode, size the pool by test starting near twice the cores,
 > and remember that transaction pooling breaks session state and that one PgBouncer is one core. For high
-> availability I use Patroni with a consensus store: only the holder of a leased leader lock runs as primary, and a
+> availability I'd use Patroni with a consensus store: only the holder of a leased leader lock runs as primary, and a
 > primary that can't renew it demotes itself. In a lab that prevented two primaries in every case, but a primary cut
-> off from its replicas still acknowledged writes for about twenty seconds, which asynchronous replication then lost;
-> `synchronous_mode` lost nothing. A switchover took about a second and a half, a crash about thirty seconds, the lease
-> expiry. Clients follow the leader with a multi-host connection string or a Patroni-aware proxy.
+> off from its replicas still acknowledged writes for nearly twenty seconds, which asynchronous replication then lost;
+> `synchronous_mode` lost nothing. A switchover took about a second and a half; an unplanned failover waited
+> about thirty seconds for the lease to expire. Clients follow the leader with a multi-host connection string or a Patroni-aware proxy.
 
 ### Fundamental
 
@@ -321,8 +352,9 @@ Break-it exercises (predict first):
 **Strong answer.** By the database's capacity, not the number of clients: enough active connections to keep CPUs and
 disks busy, and the rest of the clients waiting in the pool. A starting point from the PostgreSQL wiki and HikariCP
 is `(core_count * 2) + effective_spindle_count`; then load test around it. In a lab with 200 clients on a 4-CPU
-database running a write-heavy script, a pool of 4 limited throughput, a pool of 16 was best, and 128 connections or
-200 direct ones were worse, because extra backends only add CPU contention and lock waits. Across many application
+database running a write-heavy script, a pool of 4 starved it, a small pool was best, and 128 connections or 200
+direct ones were worse, with the CPUs saturated; one PgBouncer process was a ceiling of its own, so the pooler had to
+run as several processes. Across many application
 instances, the sum of their pools must stay under `max_connections`, which is where a shared pooler such as
 PgBouncer helps.
 
@@ -341,8 +373,8 @@ more cheaply. *What changes with slow I/O?* More connections can help while some
 connections: in a lab, 400 clients ran on 20 server connections with no failures, where 60 direct clients had
 already been refused at `max_connections = 50`. It breaks whatever relies on the session: `SET` (use `SET LOCAL` or
 role settings), `LISTEN`, SQL `PREPARE`, session advisory locks, `WITH HOLD` cursors and temporary tables that
-outlive a transaction. Protocol-level prepared statements work once `max_prepared_statements` is set. And PgBouncer
-is single-threaded: one process used a full core in the lab, so for very cheap queries it was the limit.
+outlive a transaction. Protocol-level prepared statements work (`max_prepared_statements`, default 200). And PgBouncer
+is single-threaded: in the lab one process ran at a full core and carried far less than four.
 
 **Follow-ups.** *Session mode?* Compatible, but one server connection per connected client. *Where should migrations
 run?* On a session connection or directly, since they use session settings such as `lock_timeout`.
@@ -361,7 +393,7 @@ run?* On a session connection or directly, since they use session settings such 
 prevents it with a leader lock in a consensus store: only the lock holder runs PostgreSQL as primary, the lease lasts
 `ttl`, and a primary that cannot reach the store for `retry_timeout` demotes itself, before the lease expires and
 another node may take it. In a lab I isolated the primary three ways and polled every node ten times a second: it
-never had two primaries; the old one stopped accepting writes 20 to 25 seconds after the cut and the new one started
+never had two primaries; the old one stopped answering as primary 17.3 to 24.0 s after the cut and the new one started
 a few seconds later. Without fencing, in an earlier lab, an old primary restarted and accepted writes alongside the
 new one. Limits: if Patroni itself hangs, PostgreSQL could go on as primary after the lease expired, which Patroni's
 watchdog guards against by resetting the machine; and losing the store's quorum demotes the primary.
@@ -381,8 +413,8 @@ to their writes?**
 
 **Strong answer.** Until it demotes itself, the isolated primary goes on acknowledging writes from the clients that
 reach it, and with asynchronous replication none of them reach the replicas. When a replica is promoted, those writes
-are not on it. In a lab the isolated primary acknowledged writes for about 20 seconds and over a thousand of them were
-missing on the new primary, with no overlap between the two primaries. With Patroni's `synchronous_mode` the same
+are not on it. In a lab the isolated primary acknowledged writes for 17.3 to 20.2 seconds and 839 to 981 from each of two clients
+were missing on the new primary, with no overlap between the two primaries. With Patroni's `synchronous_mode` the same
 partition lost nothing: the isolated primary's commits waited for its unreachable synchronous standby, so it
 acknowledged nothing after the cut. The trade-off is commit latency, and with `synchronous_mode_strict`, no writes
 when no synchronous standby is available. Clients should use idempotency keys, since a commit that errored may have
@@ -422,15 +454,15 @@ Kubernetes API.
 
 | | |
 |---|---|
-| Connection cost (measured) | new connection per transaction: 94489 -> 1503 a second; 2.6 ms to connect; 1.21 MiB idle |
+| Connection cost (measured) | new connection per transaction: 95078 to 96710 -> 1541 to 1554 a second; 2.5 ms to connect; 1.20 to 1.21 MiB idle |
 | `max_connections` (measured) | ordinary roles refused when only reserved slots are left; PgBouncer queued 400 clients on 20 |
-| Pool size (measured) | TPC-B-like, 4 CPUs, 200 clients: pool 4 3831, best 16 server connections 6453, 128 5764, direct 1844 |
+| Pool size (measured) | TPC-B-like, 4 CPUs, 200 clients, 4 PgBouncers: pool 4 3773 to 3873, best a pool of 16 8698 to 8823, 128 2972 to 2995, direct 1958 to 2225 |
 | Starting point | `(core_count * 2) + effective_spindle_count`, then test (PostgreSQL wiki, HikariCP) |
-| Transaction pooling | no `SET`, `LISTEN`, SQL `PREPARE`, session advisory locks across transactions; one core per PgBouncer |
+| Transaction pooling | no `SET`, `LISTEN`, SQL `PREPARE`, session advisory locks across transactions; one core per PgBouncer process |
 | Patroni | leader lock with lease: `ttl` 30, `loop_wait` 10, `retry_timeout` 10; demotes without the store |
-| Fencing (measured) | never two primaries; isolated primary demoted 23.4 to 17.7 s after the cut |
-| Partition, async (measured) | 858 acknowledged writes lost; `synchronous_mode`: 0 |
-| Failover time (measured) | switchover 1434 ms with no primary; crash 31.3 s (lease expiry) |
+| Fencing (measured) | never two primaries; isolated primary stopped answering read-write 17.3 to 24.0 s after the cut; with `synchronous_mode` acknowledged nothing after 0.6 s |
+| Partition, async (measured) | 839 to 981 acknowledged writes lost; `synchronous_mode`: 0 |
+| Failover time (measured) | switchover 1462 to 1475 ms with no primary; unplanned: new primary after 25.3 to 29.3 s (crash), 24.7 to 31.4 s (isolation) |
 | Clients | `target_session_attrs=read-write` over all hosts, or a Patroni-aware proxy |
 
 ## Self-check
@@ -440,8 +472,8 @@ Kubernetes API.
 2. Why did 200 direct connections do worse than a pool of 4 on the TPC-B-like script?
 3. An application sets `SET search_path = tenant_42` once per connection and runs through PgBouncer in transaction
    mode. What goes wrong?
-4. With `ttl: 30`, `loop_wait: 10` and `retry_timeout: 10`, why does a crashed primary take longer to replace than an
-   isolated one is to demote?
+4. Why is the time with no primary about 30 s after a crash but only 5 to 8 s after an isolation, although the new
+   primary arrives at about the same time in both?
 5. Your business cannot lose acknowledged orders. What do you change in the lab's Patroni configuration, and what do
    you give up?
 
@@ -454,8 +486,9 @@ Kubernetes API.
 3. The setting stays on the server connection it ran on; later transactions of that client may run on other server
    connections without it, and other clients may inherit it. Use `SET LOCAL` per transaction, a role or database
    setting, or schema-qualified names.
-4. The isolated primary notices that it cannot renew its lease (after `retry_timeout` retries in its loop) and demotes
-   itself; after a crash nobody releases the lock, so the others wait for the lease to expire (`ttl`).
+4. In both cases nobody releases the lock, so the others wait for the lease to expire. The isolated primary keeps
+   serving until it notices that it cannot renew the lease and demotes itself, a few seconds before the expiry; the
+   crashed one stops at once, so the whole wait is time with no primary.
 5. `synchronous_mode: true` (and `synchronous_mode_strict: true` if writes must stop rather than go unreplicated).
    You give up commit latency and, with strict mode, write availability when no synchronous standby is available.
 
@@ -478,4 +511,4 @@ Kubernetes API.
   unreachable, lease expiry), REST API (`/primary`), watchdog, DCS failsafe mode. <https://patroni.readthedocs.io/en/latest/dynamic_configuration.html>,
   <https://patroni.readthedocs.io/en/latest/replication_modes.html>, <https://patroni.readthedocs.io/en/latest/faq.html>,
   <https://patroni.readthedocs.io/en/latest/rest_api.html>, <https://patroni.readthedocs.io/en/latest/watchdog.html>
-- Lab: `labs/19-disaster-recovery/run-g16.sh`, `ha/Dockerfile`, `ha/roles.py`, `client/dr.py`, runs 5.
+- Lab: `labs/19-disaster-recovery/run-g16.sh`, `ha/Dockerfile`, `ha/roles.py`, `client/dr.py`, runs 6 and 7.

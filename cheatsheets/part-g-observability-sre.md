@@ -291,17 +291,18 @@ measure the real numbers.
 ## G16 Database reliability
 
 **The 60-second version.** A connection is a process: pool them, queue in a pooler, size the pool by test from about
-twice the cores; transaction pooling breaks session state, and one PgBouncer is one core. Patroni fences with a leased
-leader lock in etcd: never two primaries, but an isolated primary acknowledges writes until it demotes, which async
-replication loses and `synchronous_mode` does not. Failover: about a second planned, about the lease after a crash.
+twice the cores; transaction pooling breaks session state, and one PgBouncer process is one core. Patroni fences with
+a leased leader lock in etcd: never two primaries, but an isolated primary acknowledges writes until it demotes, which
+async replication loses and `synchronous_mode` does not. Unplanned failover waits for the lease; planned takes a second.
 
 | | |
 |---|---|
-| Connection cost (measured) | 94489 -> 1503 a second with a new connection per transaction; 1.21 MiB idle |
+| Connection cost (measured) | 95078 to 96710 -> 1541 to 1554 a second with a new connection per transaction; 1.20 to 1.21 MiB idle |
 | Connection limit (measured) | ordinary roles refused near `max_connections`; PgBouncer: 400 clients on 20 connections |
-| Pool size (measured) | 200 clients, 4 CPUs, TPC-B-like: pool 4 3831, best 6453, 128 5764, direct 1844 |
+| Pool size (measured) | 200 clients, 4 CPUs, TPC-B-like, 4 PgBouncers: pool 4 3773 to 3873, best 8698 to 8823, 128 2972 to 2995, direct 1958 to 2225 |
+| Pooler ceiling (measured) | one PgBouncer process: 43651 to 43810 select-only a second at pool 16; four: 61414 to 64173 |
 | Transaction pooling | breaks `SET`, `LISTEN`, SQL `PREPARE`, session advisory locks; use `SET LOCAL` |
 | Patroni | lease `ttl` 30, `loop_wait` 10, `retry_timeout` 10; primary demotes without the store |
-| Fencing (measured) | never two primaries; isolated primary demoted 23.4 to 17.7 s after the cut |
-| Partition (measured) | async: 858 acknowledged writes lost; `synchronous_mode`: 0 |
-| Failover (measured) | switchover 1434 ms without a primary; crash 31.3 s |
+| Fencing (measured) | never two primaries; isolated primary's last read-write answer 17.3 to 24.0 s after the cut |
+| Partition (measured) | async: 839 to 981 acknowledged writes lost per client; `synchronous_mode`: 0, the commit hangs instead |
+| Failover (measured) | switchover 1462 to 1475 ms without a primary; new primary 25.3 to 29.3 s after a crash, 24.7 to 31.4 s after an isolation |

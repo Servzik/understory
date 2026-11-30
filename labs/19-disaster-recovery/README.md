@@ -94,11 +94,11 @@ containers' clock. The image `g15-client:lab` is kept.
   writes a second); the floors now scale with the window (at least 100 writes a second over it). Runs 11 and 12 are of
   this version.
 
-## Part G16: connections, pooling and Patroni failover (`run-g16.sh`, runs 5)
+## Part G16: connections, pooling and Patroni failover (`run-g16.sh`, runs 6 and 7)
 
-**Status: tested.** `run-g16.sh` (7 checks) passed 7/7 on runs 5 on 2026-11-30 (PostgreSQL 18.7, PgBouncer
+**Status: tested.** `run-g16.sh` (8 checks) passed 8/8 on runs 6 and 7 on 2026-11-30 (PostgreSQL 18.7, PgBouncer
 1.26.1, Patroni 4.1.5, etcd 3.7.4, Docker Desktop 29.9.3 with WSL 2, a hybrid CPU with 32 logical CPUs). **Time:**
-about 15 to 17 minutes.
+about 13 to 17 minutes.
 
 ```bash
 bash labs/19-disaster-recovery/run-g16.sh
@@ -108,50 +108,62 @@ CPUS=8 SECS=20 bash labs/19-disaster-recovery/run-g16.sh   # parameters: the dat
 ```
 
 Builds `g16-pg:lab` from `ha/Dockerfile` (`postgres:18.7` with `pgbouncer=1.26.1-1.pgdg13+1`,
-`patroni=4.1.5-3.pgdg13+1` and `python3-etcd=0.4.5-6` from the PostgreSQL project's Debian repository) and
-`g15-client:lab` from `client/`, and pulls `gcr.io/etcd-development/etcd:v3.7.4`. Sections 1 and 2 run `g16-db`
-(limited to `CPUS` CPUs, a role `app`, `pgbench` scale 20 in `appdb`), `g16-pgb` (PgBouncer, transaction pooling) and
-`pgbench` in `g16-bench` or `g16-hold`. Section 3 runs `g16-etcd` and Patroni nodes `g16-n1` to `g16-n3` on three
-networks: `g16-app` (clients), `g16-net` (replication and the REST API, through the aliases `pg-n1` to `pg-n3`, which
-exist only there) and `g16-dcs` (etcd); the role poller `g16-roles` and writers `g16-w1`, `g16-w2` are on `g16-app`.
-`ha/roles.py` turns the poller's log into intervals in which each node accepted writes, their overlap and the gap. The
-work folder is `labs/19-disaster-recovery/out/g16-DATE-TIME/` (pgbench outputs, `pool.txt`, Patroni configurations
-in `cfg/`, role logs and acknowledgement logs). Lock file `out/g16.lock`. No host ports.
+`patroni=4.1.5-3.pgdg13+1` and `python3-etcd=0.4.5-6` from the PostgreSQL project's Debian repository; the repository
+drops superseded versions, and the Dockerfile notes the archive to use then) and `g15-client:lab` from `client/`, and
+pulls `gcr.io/etcd-development/etcd:v3.7.4`. Sections 1 and 2 run `g16-db` (limited to `CPUS` CPUs, a role `app`,
+`pgbench` scale 20 in `appdb`), `g16-pgb` (PgBouncer in transaction mode, one process or four sharing port 6432 with
+`so_reuseport`) and `pgbench` in `g16-bench` or `g16-hold`. Section 3 runs `g16-etcd` and Patroni nodes `g16-n1` to
+`g16-n3` on three networks: `g16-app` (clients), `g16-net` (replication and the REST API, through the aliases `pg-n1`
+to `pg-n3`, which exist only there) and `g16-dcs` (etcd); the role poller `g16-roles` (one thread per node) and
+writers `g16-w1`, `g16-w2` are on `g16-app`. `ha/roles.py` turns the poller's log into intervals in which each node
+answered read-write, their overlap and the gap. The work folder is `labs/19-disaster-recovery/out/g16-DATE-TIME/`
+(pgbench outputs, `pool.txt`, Patroni configurations in `cfg/`, role logs and acknowledgement logs). Lock file
+`out/g16.lock`. No host ports. CPU figures are one `docker stats` sample per measurement.
 
-| Section | What it does | Measured (runs 5) |
+| Section | What it does | Measured (runs 6 and 7) |
 |---|---|---|
-| 1. Connections | select-only with 8 clients on persistent connections and with `-C`; 40 idle connections; 60 clients against `max_connections = 50`; PgBouncer with 20 server connections and 60 or 400 clients | 94489 against 1503 a second (connect 2.6 ms); 1.21 MiB a connection; ordinary roles refused; PgBouncer 44432 and 43627 a second, no failures, 20 server connections |
-| 2. Pool size | 200 clients, PgBouncer pools of 4 to 128 and direct, 4 CPUs, select-only and TPC-B-like | TPC-B-like: pool 4 3831, best (16 server connections) 6453, 128 5764, direct 1844; select-only near 42560 to 43862 with PgBouncer at a full core, direct 41781 |
-| 3a. Switchover | `patronictl switchover` under writes through a multi-host string | 1434 ms with no primary; client's longest wait 1.4 s; nothing lost |
-| 3b. Isolated from etcd | the primary loses etcd only | demoted at 23.4 s, new primary at 29.0 s; never two primaries; nothing lost |
-| 3c. Isolated from etcd and replicas | clients can still reach it | demoted at 17.7 s, new at 25.0 s; never two primaries; 858 acknowledged writes lost |
-| 3d. The same with `synchronous_mode` | | last acknowledged write 0.6 s after the cut; new primary at 31.6 s; nothing lost |
-| 3e. Crash | `SIGKILL` on the primary | new primary at 31.3 s (lease expiry); 0 lost; the old node rejoins |
+| 1. Connections | select-only with 8 clients on persistent connections and with `-C`; 40 idle connections; 60 clients against `max_connections = 50`; one PgBouncer process with 20 server connections and 60 or 400 clients | 95078 to 96710 against 1541 to 1554 a second (connect 2.5 ms); 1.20 to 1.21 MiB a connection; the first client past the limit refused and pgbench aborted; PgBouncer 44217 to 44548 and 1.35 to 1.36 ms, 43167 to 43602 and 9.17 to 9.27 ms, no failures, 20 server connections |
+| 2. Pool size | TPC-B-like, 200 clients, four PgBouncer processes, pools of 4 to 128, and direct; then one process against four at a pool of 16 | pool 4 3773 to 3873 (database 143 to 145% CPU), best a pool of 16 8698 to 8823, 64 5466 to 6169, 128 2972 to 2995, direct 1958 to 2225 (database 404 to 407%); one process: select-only 43651 to 43810 against 61414 to 64173 with four |
+| 3a. Switchover | `patronictl switchover` under writes through a multi-host string | 1462 to 1475 ms with no primary; client's longest wait 1.4 s; nothing lost |
+| 3b. Isolated from etcd | the primary loses etcd only | last read-write answer 23.2 to 23.3 s, new primary 28.7 to 29.0 s; never two primaries; nothing lost |
+| 3c. Isolated from etcd and replicas | clients can still reach it | last read-write answer 17.3 to 20.2 s, new 24.7 to 27.5 s; never two primaries; 839 to 981 and 839 to 981 acknowledged writes lost |
+| 3d. The same with `synchronous_mode` | | read-write answers until 23.7 to 24.0 s but last acknowledged write 0.6 s; new primary 31.2 to 31.4 s; nothing lost; client waited 30.5 to 30.8 s |
+| 3e. Crash | `SIGKILL` on the primary | new primary 25.3 to 29.3 s after the kill (lease expiry), 25162 to 29091 ms with none; 0 lost; the old node rejoins |
 
 ### Break it
 
-1. Set `ttl: 60` in the generated configuration (keep `loop_wait + 2 * retry_timeout <= ttl`). How does the crash
-   test change?
+1. On a kept cluster, `patronictl -c /cfg/n1.yml edit-config -s ttl=60` (keep `loop_wait + 2 * retry_timeout <= ttl`;
+   the script's bootstrap settings apply only when the cluster is created). How do the failover times change?
 2. Run with `CPUS=8`. Where is the best pool size for the TPC-B-like script?
-3. Use `pool_mode = session` with 20 server connections and 400 clients. What happens to clients 21 and up?
-4. With `KEEP=1`, turn on `synchronous_mode_strict`, stop both replicas, and write. What does the client see?
+3. Change `pgb()` to `pool_mode = session` and run section 1. What happens to the 400 clients on 20 connections?
+4. On a kept cluster, `edit-config -s synchronous_mode=true -s synchronous_mode_strict=true`, stop both replicas, and
+   write. What does the client see?
 
 ### What you should now be able to explain
 
 - What a connection costs, and why a pooler queues better than `max_connections` refuses.
-- Why throughput peaks at a small pool, and when the pooler itself is the limit.
+- Why throughput peaks at a small pool, and how to tell when the pooler itself is the limit.
 - How a leased leader lock prevents two primaries, and what an isolated primary can still lose.
 - What a failover's downtime is made of, and how clients find the new primary.
 
 ### What the earlier runs taught (G16)
 
-- **Run 1** passed 3 of 5. Select-only throughput was the same at every pool size because the single PgBouncer process
-  was at a full core; the pool-size check now uses the TPC-B-like script. The "etcd only" isolation lost 1,187
-  acknowledged writes: the nodes reached each other by container names that also resolved to addresses on the etcd
-  network, so the cut stopped replication too. The lab now has three networks and network-scoped aliases, and that
-  accident became a test of its own (3c).
+- **Run 1** passed 3 of 5. Select-only throughput was the same at every pool size, with the single PgBouncer process at
+  a full core. The "etcd only" isolation lost 1,187 acknowledged writes: the nodes reached each other by container
+  names that also resolved to addresses on the etcd network, so the cut stopped replication too. The lab now has three
+  networks and network-scoped aliases, and that accident became a test of its own (3c).
 - **Runs 2 and 3** (section 3 alone, then the full lab) failed only the crash test: after it, no node could follow the
   new leader. An earlier test had reconnected that node to the cluster network without its alias (`docker network
   connect` does not restore aliases), so `pg-NAME` no longer resolved once it led. Run 4 kept the containers to read
-  the logs; the reconnect now passes `--alias`.
-- **Review.** An independent review is pending.
+  the logs; the reconnect now passes `--alias`. Run 5 passed 7 of 7.
+- **Review.** An independent review after run 5 showed that the TPC-B-like pool curve was also
+  PgBouncer's: from a pool of 16 up, its one process was at a full core, carrying about as many statements a second as
+  in select-only, while the database used about half its CPUs. A test with four PgBouncer processes sharing the port
+  (`so_reuseport`) found the database's own curve: at a pool of 16, 8,929 against 6,477 transactions a second, the
+  database at 369% CPU, and a fall to 5,404 at 64. Section 2 now sweeps pools on four processes and checks one process
+  against four separately. The review also found that the role poller lost about 4 s per cycle while a dead node's
+  name failed to resolve (it now polls each node in its own thread), that the crash test started its clock after the
+  kill (now before), and that the fencing checks relied on the poller alone (they now also require the pinned
+  client's last acknowledgement to come before the new primary's first read-write answer). Text corrections: an
+  isolated primary's failover also waits for the lease; "read-write answer" is not "acknowledged" under
+  `synchronous_mode`; `max_prepared_statements` defaults to 200. Runs 6 and 7 are of this version.

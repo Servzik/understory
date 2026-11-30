@@ -112,25 +112,36 @@ def hold(host, n, seconds, dbname="postgres"):
 
 
 def roles(hosts, seconds, out):
-    """every 0.1 s, ask each host whether it accepts writes; append "unix_ms host primary|replica|down" to OUT"""
-    hosts = hosts.split(","); cs = {h: None for h in hosts}; end = time.time() + float(seconds)
-    with open(out, "w") as f:
+    """every 0.1 s, ask each host whether it accepts writes; append "unix_ms host primary|replica|down" to OUT.
+    One thread per host, so a host that is down (a failed name lookup can take seconds) does not delay the others."""
+    import threading
+    hosts = hosts.split(","); end = time.time() + float(seconds); lock = threading.Lock(); f = open(out, "w")
+
+    def poll(h):
+        c = None
         while time.time() < end:
-            for h in hosts:
+            try:
+                if c is None:
+                    c = conn(h, timeout=1)
+                r = c.execute("SELECT pg_is_in_recovery() OR current_setting('default_transaction_read_only') = 'on'").fetchone()[0]
+                st = "replica" if r else "primary"
+            except Exception:
+                st = "down"
                 try:
-                    if cs[h] is None:
-                        cs[h] = conn(h, timeout=1)
-                    r = cs[h].execute("SELECT pg_is_in_recovery() OR current_setting('default_transaction_read_only') = 'on'").fetchone()[0]
-                    st = "replica" if r else "primary"
+                    c and c.close()
                 except Exception:
-                    st = "down"
-                    try:
-                        cs[h] and cs[h].close()
-                    except Exception:
-                        pass
-                    cs[h] = None
+                    pass
+                c = None
+            with lock:
                 f.write("%d %s %s\n" % (int(time.time() * 1000), h, st)); f.flush()
             time.sleep(0.1)
+
+    ts = [threading.Thread(target=poll, args=(h,)) for h in hosts]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    f.close()
 
 
 def sql(host, q):

@@ -81,18 +81,18 @@ loss and restore time).
 **Strong spoken answer.** A deploy often runs old and new instances side by side, and every instance opens its own
 pool, so connections can briefly double; new processes also connect all at once. PostgreSQL refuses connections past
 `max_connections`, and ordinary roles a little earlier, because the last `superuser_reserved_connections` slots are
-kept for superusers: in a lab, clients beyond the limit got "remaining connection slots are reserved for roles with
+kept for superusers: in a lab, the first client beyond the limit got "remaining connection slots are reserved for roles with
 the SUPERUSER attribute". Meanwhile the connections that did get in all compete for CPU and locks, so latency rises.
 First I'd look at `pg_stat_activity` by application, user and state (`idle in transaction` included). The fixes:
 cap per-instance pools so instances x pool size fits, stagger deploys, and put a pooler such as PgBouncer in
 transaction mode between them, so extra clients wait in the pooler instead of being refused: in the lab it served 400
 clients over 20 server connections with no failures. Raising `max_connections` is the last resort, since each
-connection is a process with its own memory, about 1.21 MiB even idle in the lab.
+connection is a process with its own memory, about 1.20 to 1.21 MiB even idle in the lab.
 
 **Follow-up chain.**
 
 1. *Why do new connections hurt so much?* Each is a new process with authentication and catalog setup: a new
-   connection per transaction cut throughput from 94489 to 1503 a second in the lab.
+   connection per transaction cut throughput from 95078 to 96710 to 1541 to 1554 a second in the lab.
 2. *What about connection leaks?* Idle connections from a leaking pool fill the slots; alert on idle counts.
 
 **Weak answer and red flags.** "Set `max_connections` to 5000."
@@ -112,10 +112,11 @@ connection is a process with its own memory, about 1.21 MiB even idle in the lab
 **Strong spoken answer.** A database can only do as much work at once as it has CPUs and disks to do it; beyond that,
 more active connections add context switching, lock waits and cache pressure, not work. With a small pool, the extra
 requests queue in the pool, outside the database, and the work inside runs efficiently. In a lab with 200 clients on a
-4-CPU database running a script where every transaction updates one of 20 hot rows, a pool of 16 server connections
-gave 6453 transactions a second, 128 gave 5764 and 200 direct connections 1844, below even a pool of 4.
-The PostgreSQL wiki and HikariCP both start from `(cores x 2) + effective spindles` and say to test around it; with
-cheap reads, the bottleneck can move to the pooler itself, as the single PgBouncer process did in the same lab.
+4-CPU database running a script where every transaction updates one of 20 hot rows, the best pool (a pool of 16) gave
+8698 to 8823 transactions a second, 128 connections 2972 to 2995 and 200 direct connections 1958 to 2225, with the CPUs saturated in
+those last two. The PostgreSQL wiki and HikariCP both start from `(cores x 2) + effective spindles` and say to test
+around it. Check the pooler too: in the same lab one PgBouncer process ran at a full core and flattened the curve,
+so the pools ran on four processes.
 
 **Follow-up chain.**
 
@@ -143,7 +144,7 @@ and the next transaction may run on another one. Anything that relies on the ses
 this client and leaks to others; `LISTEN`, SQL `PREPARE`, session-level advisory locks, `WITH HOLD` cursors and
 temporary tables that outlive a transaction are listed as never supported in transaction mode in PgBouncer's
 documentation. Fixes: `SET LOCAL` inside transactions or settings on the role or database, transaction-level
-advisory locks, protocol-level prepared statements with `max_prepared_statements` above 0, and a session-mode pool or
+advisory locks, protocol-level prepared statements (tracked by PgBouncer, `max_prepared_statements`, default 200), and a session-mode pool or
 direct connection for the few clients that need sessions: listeners, migration tools, admin sessions.
 
 **Follow-up chain.**
@@ -167,10 +168,11 @@ direct connection for the few clients that need sessions: listeners, migration t
 **What is being tested.** Decomposing failover time instead of quoting a number.
 
 **Strong spoken answer.** Detection, decision, promotion and clients finding the new primary. With Patroni, a
-planned switchover hands over the leader lock, and in a lab there were 1434 ms with no primary. After a crash
-nobody releases the lock, so the others wait for its lease to expire (`ttl`, 30 s by default): the new primary
-appeared 31.3 s after the kill. An isolated primary demotes itself when it cannot renew the lease, and the others
-take over once it expires, so there were 5638 ms with no primary when it was cut off from etcd. On top come clients:
+planned switchover hands over the leader lock, and in a lab there were 1462 to 1475 ms with no primary. In an unplanned
+failover nobody releases the lock, so the others wait for its lease to expire (`ttl`, 30 s by default): the new
+primary appeared 25.3 to 29.3 s after a kill and 24.7 to 31.4 s after an isolation. What differs is the time with no
+primary: about the whole wait after a crash (25162 to 29091 ms), but only 5384 to 5790 to 7326 to 7397 ms after an isolation, because the
+isolated primary goes on serving until it demotes itself. On top come clients:
 a multi-host connection string with `target_session_attrs=read-write` reconnected on its own, a proxy or DNS adds its
 own delay, and pools holding connections to the old primary must drop them. Shorter `ttl` means faster failover and
 more false failovers when the store or network hiccups.
@@ -197,11 +199,12 @@ more false failovers when the store or network hiccups.
 
 **Strong spoken answer.** Safe from split brain, not from losing acknowledged writes. Patroni's lease means two
 primaries do not run at once: in a lab I isolated the primary in three ways and never saw two. But an isolated
-primary acknowledges writes from clients that can still reach it until it demotes, about 17.7 seconds in the lab,
-and if it is cut off from its replicas none of those reach them: 858 acknowledged writes from one client were
-missing on the new primary. Patroni's documentation describes asynchronous mode as allowed to lose some committed
+primary acknowledges writes from clients that can still reach it until it demotes, 17.3 to 20.2 seconds in the lab, and
+if it is cut off from its replicas none of those reach them: 839 to 981 acknowledged writes from each of two clients
+were missing on the new primary. Patroni's documentation describes asynchronous mode as allowed to lose some committed
 transactions to stay available. With `synchronous_mode`, the same partition lost nothing, because the isolated
-primary's commits waited for its unreachable synchronous standby. So: async for data where a few seconds of loss is
+primary's commits waited for its unreachable synchronous standby; the client's commit hung instead, so it needs a
+timeout. So: async for data where a few seconds of loss is
 acceptable, `synchronous_mode` (plus `synchronous_mode_strict` if writes must stop rather than go unreplicated) where
 it is not, and idempotency keys either way.
 
