@@ -96,3 +96,32 @@ delete a namespace, admission policy or deletion protection for critical namespa
 **Chapter:** [C26](../03-kubernetes/26-disaster-recovery.md#the-restore-measured).
 
 </details>
+
+### KOPS-04 Walk me through upgrading an EKS cluster from 1.34 to 1.37.
+
+`SRE, Platform · senior · EKS upgrades`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Sequencing, EKS constraints, and reading the fine print.
+
+**Strong spoken answer.** Three steps, because the control plane moves one minor version at a time. Before each:
+upgrade insights and the deprecated API guide, at least five free addresses in the cluster subnets, PDBs that allow
+evictions, add-on compatibility. For each step: the control plane (which can be rolled back to the previous minor
+within 7 days), then the VPC CNI, CoreDNS and kube-proxy, then the nodes. EKS's update page says managed and Fargate
+nodes must be on the control plane's version before the next control plane update, and in another section that
+kubelets 1.25 or newer may trail by three minors; for managed node groups I follow the first, so three node rollouts.
+Managed node groups surge new nodes and drain old ones, failing with `PodEvictionFailure` if a drain takes over 15
+minutes; Karpenter replaces drifted nodes; Auto Mode upgrades its own nodes.
+
+**Follow-up chain.**
+
+1. *How long can you wait?* 14 months of standard support per version, then 12 months of extended support at $0.60
+   instead of $0.10 per cluster-hour, then an automatic upgrade.
+2. *When blue/green instead?* Large jumps or risky changes, at the cost of migrating workloads.
+
+**Weak answer and red flags.** "Click upgrade to 1.37." Upgrading nodes before the control plane.
+
+**Chapter:** [D5](../04-cloud/05-eks.md#upgrades-and-versions-documentation-computed).
+
+</details>

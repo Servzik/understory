@@ -619,3 +619,113 @@ evaluating the planned guardrails, every request denied in member accounts was a
 **Chapter:** [D4](../04-cloud/04-multi-account.md#the-organization-ous-the-management-account-and-core-accounts-documentation-planned).
 
 </details>
+
+### CA-23 EKS pods are pending with "failed to assign an IP address", but the subnet still shows free addresses in the console an hour later. What is going on?
+
+`SRE, Platform · senior · EKS networking`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The warm pool, per-node holdings and how exhaustion looks.
+
+**Strong spoken answer.** The VPC CNI takes addresses for pods ahead of time: by default each node keeps a whole spare
+ENI's worth (`WARM_ENI_TARGET=1`), so nodes hold addresses no pod uses, and when a scale-up hits the subnet's limit,
+new nodes or new ENIs cannot get any. Later, as pods and nodes go away, ipamd releases addresses and the console shows
+free space again. In a model checked against the CNI's own example tables, an m5.large held 30 addresses at 10 pods
+and a /20 fitted 136 nodes, against 292 with `WARM_IP_TARGET=2` and `MINIMUM_IP_TARGET` just above the pods per node.
+So: check free addresses per subnet at the time of the failure and ipamd logs; then add subnets (enhanced subnet
+discovery), move pods to secondary CIDRs (custom networking), tune the warm pool, or go IPv6.
+
+**Follow-up chain.**
+
+1. *Risk of tuning the warm pool?* More EC2 API calls; throttling hits the whole cluster (CNI documentation).
+2. *Prefix delegation?* More pods per node, but whole /28s; fewer nodes fit a small subnet (computed).
+
+**Weak answer and red flags.** "The subnet isn't full, so it's a CNI bug." "Just restart aws-node."
+
+**Chapter:** [D5](../04-cloud/05-eks.md#why-pods-run-out-of-ip-addresses-documentation-computed).
+
+</details>
+
+### CA-24 Managed node groups, Karpenter or EKS Auto Mode for a new platform?
+
+`Platform, SRE · senior · EKS compute`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Node lifecycle ownership and operational trade-offs.
+
+**Strong spoken answer.** Managed node groups are Auto Scaling groups that EKS drains and replaces, with fixed limits
+(15 minutes for new nodes to join, 15 minutes for a drain); simple, but one instance shape per group. Karpenter
+launches instances that fit pending pods from flexible NodePools, consolidates empty or underused nodes, replaces
+drifted nodes and handles Spot interruptions, rate-limited by disruption budgets (10% of nodes by default). Auto Mode
+has AWS run that and more: Karpenter, the VPC CNI, storage and load balancer drivers, immutable patched AMIs, for a
+per-instance fee. For a new platform team without deep node expertise I would start with Auto Mode; for a team
+optimising cost across many workload shapes, Karpenter; managed node groups for small, steady clusters.
+
+**Follow-up chain.**
+
+1. *What do you lose with Auto Mode?* Control over the AMI and node software; DaemonSets are the extension point.
+2. *Upgrades?* Node groups need rollouts; Karpenter replaces drifted nodes; Auto Mode upgrades nodes itself while
+   respecting PDBs.
+
+**Weak answer and red flags.** "Cluster Autoscaler with one node group per instance type" without trade-offs.
+
+**Chapter:** [D5](../04-cloud/05-eks.md#nodes-managed-node-groups-karpenter-auto-mode-documentation).
+
+</details>
+
+### CA-25 IRSA or EKS Pod Identity?
+
+`Platform, Security · senior · EKS workload identity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Both mechanisms and their operational differences.
+
+**Strong spoken answer.** Both give a Kubernetes service account an IAM role with temporary credentials. IRSA uses an
+OIDC provider per cluster and a trust policy per cluster conditioned on the service account, with each SDK calling
+`AssumeRoleWithWebIdentity` (D3). Pod Identity needs no OIDC provider: the role trusts `pods.eks.amazonaws.com`, an
+association in the EKS API maps namespace and service account to the role, the EKS Auth service assumes it, and an
+agent on each node hands out credentials. AWS lists its advantages: separation of duties (no OIDC provider for the
+IAM team to create), one reusable trust principal across clusters, and less STS load. I default to Pod Identity; IRSA
+where it is not available, such as outside EKS.
+
+**Follow-up chain.**
+
+1. *Pitfalls of Pod Identity?* The agent must run; associations are eventually consistent; proxies must exempt
+   169.254.170.23; the role must be in the cluster's account.
+2. *Why not the node role?* Every pod on the node would share it.
+
+**Weak answer and red flags.** Node instance roles for application access. Long-lived keys in Secrets.
+
+**Chapter:** [D5](../04-cloud/05-eks.md#people-and-workloads-access-entries-and-pod-identity-documentation-planned).
+
+</details>
+
+### CA-26 Someone edited the aws-auth ConfigMap and now nobody can reach the cluster. How do you recover, and prevent it?
+
+`SRE, Platform · senior · EKS access`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Access entries and recovery paths outside Kubernetes.
+
+**Strong spoken answer.** With access entries, cluster access lives in the EKS API, not in a ConfigMap: I would add an
+access entry for an administrator role with the cluster admin access policy through the EKS API or CLI, which needs no
+working Kubernetes access, then fix the ConfigMap or migrate away from it. EKS's documentation lists exactly this as a
+benefit: restoring access through the EKS API without reaching the Kubernetes API, with changes audited in CloudTrail.
+Prevention: authentication mode `API` (access entries only), entries managed in code and reviewed, a break-glass role
+with an entry that is monitored.
+
+**Follow-up chain.**
+
+1. *Access policies or Kubernetes groups?* Access policies for standard roles; groups bound by your own RBAC for
+   finer control.
+2. *Scope?* Access policies can be scoped to the cluster or to namespaces.
+
+**Weak answer and red flags.** "Open a support case and wait." "Give everyone system:masters."
+
+**Chapter:** [D5](../04-cloud/05-eks.md#people-and-workloads-access-entries-and-pod-identity-documentation-planned).
+
+</details>

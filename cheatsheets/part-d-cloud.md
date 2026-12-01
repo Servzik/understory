@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D4.
+Sections are added as each Part D chapter is written. Written so far: D1 to D5.
 
 ## D1 VPC design
 
@@ -67,3 +67,19 @@ Vend accounts through a pipeline, into their OU, with a baseline.
 | Vending (planned) | 6 resources per team; duplicate email planned without error |
 | Guardrails (computed) | Workloads-only rules hit only prod; Suspended denies all; management unaffected |
 | Control Tower | landing zone, controls, Account Factory (AFT for Terraform) |
+
+## D5 EKS specifics
+
+**The 60-second version.** AWS runs the control plane; you run nodes and add-ons unless Auto Mode. Every pod takes a VPC
+address and ipamd keeps a whole spare ENI by default, so nodes hold far more addresses than pods. Prefixes raise pods
+per node, not addresses per subnet. Access entries for people, Pod Identity for workloads. Upgrade one minor at a time;
+14 months of standard support, then six times the price.
+
+| | |
+|---|---|
+| Warm pool | WARM_ENI_TARGET=1 default; WARM_IP_TARGET + MINIMUM_IP_TARGET for small subnets; WARM_PREFIX_TARGET=1 |
+| Model (computed) | m5.large holds 30 addresses from 10 pods; /20 at 10 pods/node: 136, 292 tuned, 123 prefixes |
+| Nodes | MNG (15-minute join and drain), Karpenter (consolidation, drift, 10% budget), Auto Mode |
+| Identity | access entries (`API` mode); Pod Identity (pods.eks.amazonaws.com) or IRSA |
+| Versions | 14 + 12 months; $0.10 / $0.60 per cluster-hour; rollback within 7 days |
+| Upgrades (computed) | 1.33 to 1.37: 4 control plane steps; nodes 2 or 4 rollouts (EKS says both) |

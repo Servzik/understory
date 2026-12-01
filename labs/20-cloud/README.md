@@ -210,3 +210,50 @@ account email. `d4.py` reads the plans and evaluates the planned guardrails with
   above, replaced a statement about `close_on_deletion` with the provider's own documentation (deleting the resource
   only removes the account from the organization unless the flag is set), added the closure quota and 90-day window,
   and removed an unsourced account-creation time. Runs 3 and 4 are of this version, with identical output.
+
+## Part D5: EKS specifics (`run-d5.sh`, runs 3 and 4)
+
+**Status: tested.** `run-d5.sh` (5 checks) passed 5/5 on runs 3 and 4 on 2026-12-01 (Terraform 1.17.1, AWS provider
+6.74.0, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d5.sh
+```
+
+Terraform runs in the container `d5-tf` on a copy of `tf/eks` (a cluster with a managed node group, core add-ons, an
+access entry and a Pod Identity association; or the same in Auto Mode) in the work folder `labs/20-cloud/out/d5-DATE-TIME/`,
+planned four times. `d5.py` holds the VPC CNI model, the subnet allocator and the upgrade arithmetic. Lock file
+`out/d5.lock`. No host ports, no network namespaces.
+
+| Section | What it does | Measured or computed (runs 3 and 4) |
+|---|---|---|
+| 1. EKS plans | managed mode, Auto Mode, Auto Mode with block storage off, version 1.99 | 16 and 14 resources; partial Auto Mode refused at plan (exit 1, the provider's rule); version 1.99 planned (exit 2) |
+| 2. CNI model | warm-pool rules against the CNI documentation's example tables | 16/16 secondary-IP rows, 19/20 prefix rows; the other row contradicts itself |
+| 3. Subnets | m5.large nodes that fit in a /24 and a /20 at 10, 20, 29 and 110 pods per node | /20 at 10 pods: 136 default, 292 with `WARM_IP_TARGET`, 123 with prefixes; 110 pods per node: 31 nodes, 3410 pods |
+| 4. Upgrades | 1.33 to 1.37 under EKS's two statements on node versions | 4 control plane steps; 2 node rollouts if kubelets may trail by three, 4 if they must match |
+
+### Break it
+
+1. Set `WARM_ENI_TARGET` to 2 in the subnet model. How many nodes fit in a /20 now?
+2. Plan Auto Mode with load balancing off as well as block storage. Does plan accept it?
+3. Change the prefix table row the model disagrees with to 2 prefixes and 32 unused. Is the document then consistent?
+4. Compute the upgrade from 1.31 to 1.37. How many node rollouts under each reading?
+
+### What you should now be able to explain
+
+- Why nodes hold more addresses than pods, and what each warm-pool setting trades.
+- What plan checks for EKS and what it does not.
+- Managed node groups, Karpenter and Auto Mode; access entries and Pod Identity.
+- An EKS upgrade, and the two things EKS's documentation says about node versions.
+
+### What the earlier runs taught (D5)
+
+- **Runs 1 and 2** passed 5 of 5; between them the upgrade section changed after EKS's update page turned out to
+  give two rules for node versions (nodes must match the control plane before each update, and elsewhere kubelets
+  1.25+ may trail by three minors): the lab now computes both instead of only the skew policy's.
+- **Review.** A re-read against the saved pages (by the author, not an independent reviewer) found that EKS no longer
+  offers 1.29 or 1.30 (on 2026-12-01: 1.34 to 1.37 in standard support, 1.31 to 1.33 in extended support), so the
+  upgrade example moved to 1.33 to 1.37 and the planned cluster to 1.37; corrected a self-check answer that
+  contradicted itself (8 pods hold 20 addresses by default, 30 from 10 pods), and an overstatement that a node holds
+  30 addresses whatever it runs; and labelled unsourced Fargate claims as practice. Runs 3 and 4 are of this version,
+  with identical output.
