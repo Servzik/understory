@@ -1,4 +1,4 @@
-# Lab 21: system design estimates
+# Lab 21: system design
 
 **Status: tested.** `run-k0.sh` (3 checks) passed 3/3 on 2026-12-02 (Python 3 from the repository `.venv`, Git Bash).
 **Time:** seconds. No Docker.
@@ -30,3 +30,44 @@ that later chapters can use it:
 
 - How to turn a daily count into a peak rate, and a peak rate into servers with a failure margin.
 - Why NALSD's single machine fails on IOPS and RAM before the design is distributed.
+
+## K1: a tenant bundle tested from the tenants' side (`run-k1.sh`, runs 4 and 5)
+
+**Status: tested.** `run-k1.sh` (6 checks) passed 6/6 on runs 3, 4 and 5 on 2026-12-02 (kind v0.33.0, Kubernetes
+1.37.0 with kindnet, busybox 1.37). Runs 1 and 2 failed on the script's own assumptions (see below). **Time:** about
+3 minutes. Needs Docker, kind and kubectl.
+
+```bash
+bash labs/21-system-design/run-k1.sh
+KEEP_CLUSTER=1 bash labs/21-system-design/run-k1.sh   # keep the cluster kind-k1
+```
+
+A two-node kind cluster `k1` (`k1/kind.yaml`). Namespaces `team-a` and `team-b` get the same bundle
+(`k1/tenant.yaml`). The script impersonates `alice` (group `team-a`) and `bob` (group `team-b`). Section 5 adds the
+namespace `outside` (no bundle) and the ValidatingAdmissionPolicy in `k1/guard.yaml`. The cluster is deleted at the
+end.
+
+| Section | What it does | Measured (runs 4 and 5) |
+|---|---|---|
+| 1. RBAC | `auth can-i` as the tenant with `admin` bound in its namespace | no: other namespace, own quota, LimitRange, namespace labels; yes: delete NetworkPolicies, create RoleBindings |
+| 2. Quota | 8 replicas against `pods: 5`; a 2-CPU limit; a LoadBalancer Service | apply succeeded, 5/8 ready, `FailedCreate` "exceeded quota"; LimitRange defaults 100m/64Mi; both refused |
+| 3. Pod Security | a privileged pod; relabelling the namespace | refused; forbidden |
+| 4. Network | same namespace, across tenants, DNS | answered; timed out both ways; other tenant's Service resolved |
+| 5. Guard | tenant deletes its NetworkPolicies, then with the admission policy | an un-onboarded pod reached the tenant; with the policy the deletes were refused, the admin allowed, and the pod blocked again |
+| 6. Computed | SD-01 sizing with `estimate.py` | 9,000 pods, 264 nodes with zone headroom, far below documented limits |
+
+### Break it
+
+1. Remove the LimitRange and apply the same Deployment.
+2. Bind `edit` instead of `admin`, and rerun section 1.
+3. Remove `allow-dns` and watch the client.
+4. Change the guard to `validationActions: [Warn]`.
+
+### What the earlier runs taught (K1)
+
+- **Run 1** assumed `admin` could delete the LimitRange; it cannot (the check now expects "no"). A `can-i patch
+  namespace team-a` printed nothing; `namespaces/team-a` is the form that works. The client pod in `team-a` was
+  refused because terminating pods still counted against the pod quota; the script now waits for them. The guard
+  test used `team-b` as the intruder, but `team-b`'s own egress policy blocked it whatever `team-a` did, so a
+  namespace without the bundle now plays that part.
+- **Run 2** reran the unpatched script (the patch had not applied). Runs 3 to 5 are of the final version.

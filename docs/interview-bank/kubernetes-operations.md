@@ -125,3 +125,30 @@ minutes; Karpenter replaces drifted nodes; Auto Mode upgrades its own nodes.
 **Chapter:** [D5](../04-cloud/05-eks.md#upgrades-and-versions-documentation-computed).
 
 </details>
+
+### KOPS-05 A team's Deployment "hangs" at 5 of 8 replicas with no error from `kubectl apply`. What happened?
+
+`Platform, SRE · senior · quotas`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Where admission refusals for controllers surface.
+
+**Strong spoken answer.** The namespace has a ResourceQuota. The Deployment and its ReplicaSet were accepted, but the
+ReplicaSet controller's pod creations were refused at admission. That shows as `FailedCreate` events on the
+ReplicaSet, not as an error to the person who applied. In a lab with a pod quota of 5, `apply` succeeded, 5 of 8
+pods ran, and the event read "exceeded quota: compute, requested: pods=1, used: pods=5, limited: pods=5". Check
+`kubectl describe rs` or events, and `kubectl get resourcequota` for used against hard. Fix by right-sizing the
+quota or the request. Prevent it with quota dashboards, an alert on those events, and CI rollout timeouts that print
+events.
+
+**Follow-up chain.**
+
+1. *Terminating pods?* They still count against a pod quota until they are gone.
+2. *Pods rejected for missing requests?* A CPU or memory quota without LimitRange defaults.
+
+**Weak answer and red flags.** "The scheduler is slow." Looking only at pod events (there are no pods).
+
+**Chapter:** [K1](../11-system-design/01-multi-tenant-kubernetes.md#deep-dive-1-what-the-bundle-stops-and-what-a-tenant-can-still-undo-measured).
+
+</details>

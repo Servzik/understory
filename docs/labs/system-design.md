@@ -2,5 +2,7 @@
 
 ---
 
-Source files: `labs/21-system-design/run-k0.sh` and the helper `estimate.py`. Chapter:
-[K0: System design method and scoring rubric](../11-system-design/00-method-and-rubric.md).
+Source files: `labs/21-system-design/run-k0.sh` and the helper `estimate.py`; `run-k1.sh` with `k1/kind.yaml`,
+`k1/tenant.yaml` and `k1/guard.yaml`. Chapters:
+[K0: System design method and scoring rubric](../11-system-design/00-method-and-rubric.md),
+[K1: Multi-tenant Kubernetes platform](../11-system-design/01-multi-tenant-kubernetes.md).

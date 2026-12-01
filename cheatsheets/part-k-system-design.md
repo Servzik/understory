@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0.
+Sections are added as each Part K chapter is written. Written so far: K0, K1.
 
 ## K0 Method and scoring rubric
 
@@ -18,3 +18,19 @@ cost. Scored on navigation, design, depth and communication, not on final number
 | Failure domains | process, node, zone, Region, dependency, bad change, overload, control plane |
 | Staff | crux early, cut complexity, decide, depth from experience, operating the system |
 | NALSD figures | 86.4 TB/day; 2,500 disks; 1,563 machines (reproduced) |
+
+## K1 Multi-tenant Kubernetes platform
+
+**The 60-second version.** Namespaces in shared clusters per Region and environment for semi-trusted teams; a bundle
+from Git per team (RoleBinding to the group, quota, LimitRange, default-deny NetworkPolicies with DNS, Pod Security
+restricted), guarded by an admission policy because `admin` can delete the namespace's NetworkPolicies. Size does not
+force more clusters; isolation and blast radius do. Upgrades in waves.
+
+| | |
+|---|---|
+| Models | namespace · + node pools · + sandbox · virtual control plane · cluster per tenant |
+| admin role (measured) | no: quota, LimitRange, namespace labels; yes: NetworkPolicy delete, RoleBindings |
+| Quota (measured) | Deployment accepted, 5 of 8 pods, `FailedCreate` on the ReplicaSet |
+| Not isolated | API server, etcd, DNS names, cluster-scoped objects, nodes |
+| Limits (1.37) | 110 pods/node, 5,000 nodes, 150,000 pods |
+| SD-01 | 9,000 pods, 264 nodes with zone headroom |

@@ -42,6 +42,8 @@ constraints, headroom), a tenant deleting shared resources (RBAC, admission poli
 **Follow-ups.** *When do you give a team its own cluster?* Compliance, very different scaling, or blast-radius needs.
 *How do you upgrade 30 clusters?* Waves, with automated checks between them ([C23](../03-kubernetes/23-cluster-operations.md)).
 
+**Worked in full:** [K1](../11-system-design/01-multi-tenant-kubernetes.md), with a lab that tests the tenant bundle from the tenants' side.
+
 </details>
 
 ### SD-02 "Two tenants share a cluster and one keeps starving the other. Redesign the isolation."
@@ -66,6 +68,8 @@ memory overcommit and OOM kills ([A3](../01-foundations/03-memory.md)), eviction
 
 **Follow-ups.** *Limits or no limits on CPU?* Trade-off between isolation and throttling; measure. *How do you stop a
 controller flooding the API server?* APF and client-side rate limits.
+
+**Chapter:** [K1](../11-system-design/01-multi-tenant-kubernetes.md) (deep dive 2, noisy neighbours).
 
 </details>
 
@@ -92,6 +96,8 @@ rollout of templates), the GitOps controller down (no new onboarding, existing w
 
 **Follow-ups.** *Offboarding?* The same pipeline in reverse, with data retention rules. *Measuring success?* Time to
 first deploy, tickets avoided.
+
+**Chapter:** [K1](../11-system-design/01-multi-tenant-kubernetes.md) (the bundle, and guarding it with an admission policy).
 
 </details>
 

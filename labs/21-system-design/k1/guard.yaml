@@ -1,0 +1,32 @@
+# K1 lab: stop tenants (any group named team-*) changing or deleting objects the platform owns.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: platform-managed-objects}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE, DELETE]
+        resources: [resourcequotas, limitranges]
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [UPDATE, DELETE]
+        resources: [networkpolicies]
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: [v1]
+        operations: [UPDATE, DELETE]
+        resources: [rolebindings]
+  validations:
+    - expression: >-
+        !(has(oldObject.metadata.labels) && 'platform.example.com/managed' in oldObject.metadata.labels)
+        || !request.userInfo.groups.exists(g, g.startsWith('team-'))
+      message: objects labelled platform.example.com/managed are owned by the platform team
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: platform-managed-objects}
+spec:
+  policyName: platform-managed-objects
+  validationActions: [Deny]

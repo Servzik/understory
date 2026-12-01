@@ -103,3 +103,56 @@ Fix the template (`allowPrivilegeEscalation: false`, drop `ALL`, `runAsNonRoot`,
 **Chapter:** [C20](../03-kubernetes/20-pod-security-secrets.md#pod-security-admission-measured).
 
 </details>
+
+### KSEC-04 Teams get the built-in `admin` role in their namespaces, and the platform puts default-deny NetworkPolicies there. Is the isolation safe?
+
+`Security, Platform · senior · multi-tenancy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Whether you know what `admin` can change inside its own namespace.
+
+**Strong spoken answer.** Not by RBAC alone. The documentation says `admin` cannot write the ResourceQuota or the
+namespace itself. In a lab it also could not delete the LimitRange or relabel the namespace's Pod Security level. It
+could delete the namespace's NetworkPolicies, and create or delete RoleBindings there. After a tenant deleted its
+default-deny policy, a pod in a namespace without policies reached the tenant's pods. Another tenant could not,
+because its own egress policy still applied. The fix is to guard platform-owned objects: a ValidatingAdmissionPolicy
+refusing UPDATE and DELETE of objects labelled as platform-managed when the user is in a tenant group. In the lab it
+refused the tenant and let the platform admin through. A narrower custom Role works too, at the cost of tickets.
+
+**Follow-up chain.**
+
+1. *Why deny egress as well as ingress?* Defence in depth: one tenant removing its rules is not enough to reach
+   tenants with egress policies.
+2. *Audit?* API audit logs on deletes of platform-labelled objects.
+3. *`edit` instead?* No RoleBindings, but it can read Secrets and run pods as any ServiceAccount in the namespace.
+
+**Weak answer and red flags.** "Namespaces isolate tenants." "admin is scoped to the namespace, so it's safe."
+
+**Chapter:** [K1](../11-system-design/01-multi-tenant-kubernetes.md#deep-dive-1-what-the-bundle-stops-and-what-a-tenant-can-still-undo-measured).
+
+</details>
+
+### KSEC-05 Tenants' traffic is isolated by NetworkPolicy. Can one tenant discover another's services?
+
+`Security, Platform · fundamental · multi-tenancy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** What NetworkPolicy does not cover.
+
+**Strong spoken answer.** Yes, by DNS. Cluster DNS answers for every namespace by default. In a lab, a tenant pod
+resolved another tenant's Service to its ClusterIP while connections to it timed out. NetworkPolicy filters
+connections, not name lookups. The Kubernetes and EKS multi-tenancy pages point to CoreDNS policy plugins if names
+must be hidden. Most internal platforms accept the visibility, but should know it exists.
+
+**Follow-up chain.**
+
+1. *Can tenants list namespaces?* Not with a namespace-scoped role; namespaces are cluster-scoped objects.
+2. *What else is shared?* The API server, etcd, cluster-scoped objects, nodes and kubelets.
+
+**Weak answer and red flags.** "Default deny hides everything."
+
+**Chapter:** [K1](../11-system-design/01-multi-tenant-kubernetes.md#deep-dive-1-what-the-bundle-stops-and-what-a-tenant-can-still-undo-measured).
+
+</details>
