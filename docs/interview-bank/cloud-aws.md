@@ -836,3 +836,108 @@ target group. Fix: balance targets across AZs, or turn cross-zone on and accept 
 **Chapter:** [D6](../04-cloud/06-load-balancers.md#cross-zone-load-balancing-documentation-computed).
 
 </details>
+
+### CA-31 We failed over a Region with Route 53 and some users kept hitting the dead one for minutes. Why?
+
+`SRE, Cloud · senior · DNS failover`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Decomposing DNS failover into detection and caching.
+
+**Strong spoken answer.** Failover has stages. Health checkers check every 30 seconds (or 10 with fast checks), the
+endpoint becomes unhealthy after the failure threshold (default 3) when 18% or fewer checkers see it healthy, and only
+then does Route 53 answer with the secondary. Resolvers that cached the old answer keep it until its TTL runs out, and
+some clients and runtimes cache longer. With defaults and a 60-second TTL that is roughly one to two and a half minutes
+(computed from the documented settings), more with a longer TTL. In a lab analogue with a 2-second probe, threshold 3
+and TTL 10, the record switched after 5 seconds and the client after 8. Fixes: short TTLs on failover records (lowered
+ahead of planned changes), fast checks, and failover below DNS where seconds matter.
+
+**Follow-up chain.**
+
+1. *Can you shorten an alias record's TTL?* No, alias records use the target's TTL.
+2. *Why not threshold 1?* Faster, but a single failed check flips traffic (practice).
+
+**Weak answer and red flags.** "DNS failover is instant." "Route 53 was slow."
+
+**Chapter:** [D7](../04-cloud/07-dns-edge.md#how-fast-dns-failover-really-is-documentation-measured-analogue-computed).
+
+</details>
+
+### CA-32 Our CloudFront hit ratio is 15% for pages that are the same for everyone. What do you look at?
+
+`SRE, Platform · senior · CDN caching`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Cache key design.
+
+**Strong spoken answer.** The cache key: every query string, header and cookie the cache policy includes splits the
+cache into separate copies. Tracking parameters, `Accept-Language`, session cookies or `User-Agent` in the key turn one
+page into hundreds of objects. AWS's guidance is to include only values that change the response. In a lab with an
+nginx cache, the same 400 requests to 10 pages caused 10 origin requests with a path-only key, 200 with the query string
+(tracking values) and 347 with a language header added. Then TTLs: the origin's `Cache-Control` and the policy's
+minimum, default and maximum. Then whether the origin really varies by those values.
+
+**Follow-up chain.**
+
+1. *Pages that do vary by language?* Put the language in the path, or include exactly that header.
+2. *Origin load?* Origin Shield or a regional cache layer (practice).
+
+**Weak answer and red flags.** "Increase the TTL" without looking at the key.
+
+**Chapter:** [D7](../04-cloud/07-dns-edge.md#cloudfront-cache-keys-ttls-invalidation-documentation-measured-analogue-computed).
+
+</details>
+
+### CA-33 How do you invalidate CloudFront safely after a deployment?
+
+`DevOps, Platform · senior · CDN deployments`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Versioning against invalidation, and cost.
+
+**Strong spoken answer.** Mostly by not needing to: assets get content-hashed names and long TTLs, so a deployment
+publishes new URLs and only the HTML that references them needs a short TTL or an invalidation. AWS recommends
+versioned names for files that change often. Invalidation is per path; the first 1,000 paths a month per account are
+free and a `*` wildcard counts as one path. Invalidating 200 changed files in each of 20 monthly deployments is 4,000
+paths, against 20 wildcards or none with versioning (computed). Watch query-string versioning: in a lab it failed where
+the cache key ignored query strings.
+
+**Follow-up chain.**
+
+1. *Why not `/*` every time?* It empties the cache everywhere, and origin load spikes (practice).
+2. *Rollback?* Old versioned files still exist, so the previous HTML works at once.
+
+**Weak answer and red flags.** "Invalidate everything on every deploy." "Set TTL 0."
+
+**Chapter:** [D7](../04-cloud/07-dns-edge.md#cloudfront-cache-keys-ttls-invalidation-documentation-measured-analogue-computed).
+
+</details>
+
+### CA-34 How do you stop clients from bypassing CloudFront to reach the origin?
+
+`Security, Platform · senior · Origin protection`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Origin access control and load balancer restrictions.
+
+**Strong spoken answer.** For S3, origin access control: the bucket policy allows only signed requests from that
+distribution, and AWS recommends it over the older origin access identity (all Regions, SSE-KMS, dynamic requests).
+For an internet-facing Application Load Balancer, AWS documents a secret custom header that CloudFront adds and the
+load balancer requires, optionally its security group limited to CloudFront's managed prefix list; an internal load
+balancer can sit behind CloudFront VPC origins instead. WAF on the distribution then sees all traffic, with managed rule
+groups and rate-based rules (lowest limit 10 per evaluation window). Shield Standard is automatic.
+
+**Follow-up chain.**
+
+1. *What if the header leaks?* Anyone can bypass; rotate it, keep it out of logs (practice).
+2. *WAF on the ALB too?* A second layer for the header check and direct attacks.
+
+**Weak answer and red flags.** "Obscurity: nobody knows the ALB's name." "WAF on CloudFront is enough."
+
+**Chapter:** [D7](../04-cloud/07-dns-edge.md#origin-protection-waf-and-shield-documentation-planned).
+
+</details>

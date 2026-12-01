@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D6.
+Sections are added as each Part D chapter is written. Written so far: D1 to D7.
 
 ## D1 VPC design
 
@@ -99,3 +99,20 @@ requests, balance AZs.
 | Client IP | ALB: XFF; NLB: preservation (off for ip + TCP/TLS) or PROXY v2 |
 | Cross-zone | ALB on; NLB, GWLB off; uneven AZs overload the small AZ's targets |
 | Lab | plan refused delay 4000 only; analogue 504 at the timeout, 502s, drain vs cut |
+
+## D7 DNS and edge
+
+**The 60-second version.** Aliases for AWS targets and the apex. DNS failover = detection (30 or 10 s x threshold 3) +
+TTL + client caching: minutes, and the TTL often dominates. Cache keys hold only what changes the response; versioned
+names instead of invalidation; 1,000 free paths a month, `*` counts once. Lock origins to CloudFront; WAF and Shield on
+the edge.
+
+| | |
+|---|---|
+| Alias / CNAME | apex, free, target TTL / not at apex, charged |
+| Health checks | 30 s or 10 s; threshold 3; unhealthy at 18% or fewer healthy |
+| Failover (computed) | defaults, TTL 60: 60-150 s; analogue TTL 20: client at 18-19 s |
+| Cache key (analogue) | 10 / 200 / 347 origin requests for path / +query / +language |
+| TTL and invalidation | 24 h default without policy; versioned names; `*` = 1 path |
+| Origin | OAC for S3; secret header, prefix list or VPC origins for ALBs |
+| WAF | us-east-1 for CloudFront; rate window 1-10 min, limit at least 10 |

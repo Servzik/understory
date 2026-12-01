@@ -308,3 +308,51 @@ API on port 9999 of that network only), three backends `d6-b1` to `d6-b3` runnin
   so HAProxy's 503 in that case is labelled as a difference, and a test with no targets in service was added for
   the ALB's real 503; AWS documents a 502 when the deregistration delay ends mid-request, where HAProxy closed the
   connection. Runs 4 and 5 are of this version.
+
+## Part D7: DNS and edge (`run-d7.sh`, runs 2 and 3)
+
+**Status: tested.** `run-d7.sh` (5 checks) passed 5/5 on runs 2 and 3 on 2026-12-01 (Terraform 1.17.1, AWS provider
+6.74.0, BIND 9.20.30, Unbound 1.26.2 and nginx 1.26.3 from Debian trixie, Docker Desktop 29.9.3 with WSL 2).
+**Time:** about 3 minutes, plus a one-time image build.
+
+```bash
+bash labs/20-cloud/run-d7.sh
+```
+
+Terraform runs in the container `d7-tf` on a copy of `tf/edge` (Route 53, CloudFront, WAF), planned five times, in the
+work folder `labs/20-cloud/out/d7-DATE-TIME/`. The analogues run in `d7-dns` (with `NET_ADMIN` for extra loopback
+addresses) and `d7-cache`, from the image `handbook-edge-lab:1` built from `edge.Dockerfile`. Lock file `out/d7.lock`.
+No host ports.
+
+| Section | What it does | Measured or computed (runs 2 and 3) |
+|---|---|---|
+| 1. Plans | hosted zone, alias, failover with a health check, weighted, latency; CloudFront; WAF | 14 resources; CNAME at the apex planned (exit 2); alias TTL, 20 s interval, rate limit 5 refused (exit 1) |
+| 2. Failover | BIND plus a health checker plus Unbound; the primary stopped | switch 2.1-2.2, 2.1-2.2 and 5.1 s after the failure; clients at 3.4, 18.2-19.0 and 8.2 s for TTLs 5, 20 and 10 |
+| 3. Route 53 | the same model with Route 53's settings | defaults with TTL 60: clients 60-150 s after the failure |
+| 4. Cache keys | nginx with three keys, 400 requests | 10, 200 and 347 origin requests |
+| 5. Staleness | 5 s TTL; versioned names; invalidation paths | old copy for 5.2-6.0 s; new name fresh; `?v=2` stale with a path-only key; 4,000 / 20 / 0 paths |
+
+### Break it
+
+1. Run the failover analogue with TTL 60 (`d7-failover.sh 1 3 60`).
+2. Add `prefetch: yes` to Unbound's configuration.
+3. Change the cache origin's `max-age` to 300.
+4. Plan with `apex_cname=true` and read what the record would be.
+
+### What you should now be able to explain
+
+- Alias against CNAME; routing policies.
+- What DNS failover time consists of, and which part dominates.
+- Cache keys and hit ratios; TTLs, invalidation and versioned names.
+- Origin protection, WAF and Shield.
+
+### What the earlier runs taught (D7)
+
+- **Before run 1** the failover analogue never switched: Unbound answers NXDOMAIN for the reserved `.test` domain
+  unless told `local-zone: "test." nodefault`, and the readiness loop did not fail when the resolver did not
+  answer; it now does. The cache analogue's readiness passed on nginx's 502 while the origin was still starting, so
+  a version switch went nowhere; it now waits for the origin. **Run 1** passed 5 of 5.
+- **Review.** A re-read against the saved pages (by the author, not an independent reviewer) replaced placeholders
+  for origin protection and WAF rate limits with what AWS documents (secret header, managed prefix list, VPC origins;
+  windows of 1 to 10 minutes and a lowest limit of 10), and removed routing policies the saved pages do not name.
+  Runs 2 and 3 are of this version; failover and staleness timings differ by fractions of a second between runs.
