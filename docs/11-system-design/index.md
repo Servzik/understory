@@ -1,6 +1,6 @@
 # Part K: System design for infrastructure roles
 
-Chapters K0 to K3 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters K0 to K4 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -10,7 +10,7 @@ are in `PROGRESS.md`.
 | K1 | [Multi-tenant Kubernetes platform](01-multi-tenant-kubernetes.md) | P0 | written |
 | K2 | [Multi-region active-active service](02-multi-region-active-active.md) | P0 | written |
 | K3 | [CI/CD platform for 1,000 engineers](03-cicd-platform.md) | P0 | written |
-| K4 | Observability platform at scale | P0 | planned |
+| K4 | [Observability platform at scale](04-observability-platform.md) | P0 | written |
 | K5 | Secure software supply chain | P0 | planned |
 | K6 | GPU cloud for ML teams (P2 depth, depends on Part H) | P0 | planned |
 | K7 | Zero-downtime migration (database and platform) | P0 | planned |

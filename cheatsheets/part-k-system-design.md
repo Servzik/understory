@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K3.
+Sections are added as each Part K chapter is written. Written so far: K0 to K4.
 
 ## K0 Method and scoring rubric
 
@@ -63,3 +63,16 @@ caches with complete keys, OIDC credentials, signed artefacts promoted by digest
 | Autoscale (simulated) | from zero: every job +2 min, half the runner-hours · warm 50 in 08-18: 93% start at once, +7% |
 | ARC | target = minRunners + assigned jobs, cap maxRunners; no schedule (cron) |
 | Trust | ephemeral, pools by trust, OIDC, SHA pins, env vars for untrusted text, signed digests |
+
+## K4 Observability platform
+
+**The 60-second version.** Size by active series. Scrape and alert locally per cluster with per-scrape limits;
+remote-write to a replicated, multi-tenant store with per-tenant limits; meta-monitor from outside. A limit refuses a
+team's whole scrape; remote write survives store outages up to about 2 hours.
+
+| | |
+|---|---|
+| SD-10 | 20 M series, 1.33 M samples/s, 2.6 TB / 15 days; one head 30-41 GB |
+| Mimir ratios | ingester 1 core, 2.5 GB, 5 GB disk per 300 k series x RF 3; distributor 1 core + 1 GB per 25 k samples/s |
+| sample_limit (measured) | over it: whole scrape refused (`up` 0); no limit: +20,000 series in server and store |
+| Remote write (measured) | 60-s outage: no gap, 0 failed, caught up in 4-7 s; loss after ~2 h (WAL compaction) |

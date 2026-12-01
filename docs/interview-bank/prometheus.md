@@ -181,3 +181,56 @@ anything.
 **Chapter:** [G4](../07-observability-sre/04-promql.md#vector-matching-measured).
 
 </details>
+
+### PROM-07 The central metrics store was down for an hour. Which data was lost, and what else went wrong?
+
+`SRE, Platform · senior · remote write`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Remote write semantics and where alerts are evaluated.
+
+**Strong spoken answer.** Probably no data. Remote write reads from the WAL, queues per shard and retries. When the
+queues fill, Prometheus pauses reading the WAL rather than dropping samples. The documentation says data is lost only if
+the endpoint stays down for more than about 2 hours, when the WAL is compacted. In a lab, stopping the receiver for 60
+seconds left five samples in every 10-second window at the receiver, no failed samples, and catch-up within a few
+seconds. What did go wrong: rules and SLO reports evaluated only in the central store were blind for the hour and
+stale while it caught up. So critical alerts should also be evaluated in each cluster's Prometheus, and remote-write
+lag should page well before two hours.
+
+**Follow-up chain.**
+
+1. *Which metrics show the lag?* The sender's highest WAL timestamp against the queue's highest sent timestamp.
+2. *Pending samples stopped growing during the outage. Why?* The queues were full; WAL reading paused.
+
+**Weak answer and red flags.** "Everything during the outage is gone." "Remote write buffers in memory only."
+
+**Chapter:** [K4](../11-system-design/04-observability-platform.md#deep-dive-2-remote-write-when-the-store-is-down-measured).
+
+</details>
+
+### PROM-08 One team added a user-ID label. How does a shared metrics platform stop that from hurting everyone?
+
+`SRE, Platform · senior · cardinality`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Guardrails and their cost.
+
+**Strong spoken answer.** With a per-scrape `sample_limit`, a scrape that returns more samples than the limit after
+metric relabelling is refused as a whole. In a lab, a team's exporter went from 200 to 20,000 series. With the limit,
+its job went to `up` 0 and added nothing. A control job without a limit, scraping the same exporter, added 20,000
+series to the shared server and, through remote write, to the central store; another team kept scraping normally. The
+cost is that the offending team loses all its metrics at once, so alert the owner on `up == 0` and on the limit
+counter. Add per-tenant limits in the store, a cardinality lint in CI, and series budgets on dashboards.
+
+**Follow-up chain.**
+
+1. *Fix in place?* Drop the label with `metric_relabel_configs`; relabelling happens before the limit check.
+2. *Why not raise the limit?* Memory and cost move to everyone; series stay in memory for hours (churn).
+
+**Weak answer and red flags.** "Prometheus drops the extra series." "Add more memory."
+
+**Chapter:** [K4](../11-system-design/04-observability-platform.md#deep-dive-1-one-teams-cardinality-explosion-measured).
+
+</details>

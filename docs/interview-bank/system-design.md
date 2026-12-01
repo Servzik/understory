@@ -304,6 +304,8 @@ on stale data), the store down while alerts must still fire (evaluate critical a
 **Follow-ups.** *Downsampling?* For long retention, not for alerting. *Who watches the watcher?* A separate,
 minimal stack.
 
+**Worked in full:** [K4](../11-system-design/04-observability-platform.md), with a lab on a cardinality explosion and a store outage.
+
 </details>
 
 ### SD-11 "Design centralised logging that costs half what it does now."
@@ -330,6 +332,8 @@ starving others (per-source limits), losing logs needed for an incident or audit
 **Follow-ups.** *Which logs must never be sampled?* Audit and security. *How do you measure success?* Cost per GB
 kept and time to answer incident queries.
 
+**Chapter:** [K4](../11-system-design/04-observability-platform.md) (deep dive 3, and G8's measurements).
+
 </details>
 
 ### SD-12 "Design distributed tracing for a company with 500 services."
@@ -354,6 +358,8 @@ earlier), tail sampling split across gateways without trace-ID routing.
 
 **Follow-ups.** *Linking to logs and metrics?* Trace IDs in logs, exemplars. *Cost control?* Sampling rules per
 service.
+
+**Chapter:** [K4](../11-system-design/04-observability-platform.md) (deep dive 3, and G7's measurements).
 
 </details>
 

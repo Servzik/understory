@@ -177,6 +177,7 @@ nav:
       - K1 Multi-tenant Kubernetes platform: 11-system-design/01-multi-tenant-kubernetes.md
       - K2 Multi-region active-active: 11-system-design/02-multi-region-active-active.md
       - K3 CI/CD platform: 11-system-design/03-cicd-platform.md
+      - K4 Observability platform: 11-system-design/04-observability-platform.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
   - M. Behavioural:

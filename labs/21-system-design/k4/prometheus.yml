@@ -1,0 +1,17 @@
+# K4 lab: the "sender" Prometheus. Each scrape job stands for a team. team-a and team-b have a per-scrape sample
+# limit; team-b-nolimit scrapes the same exporter as team-b without one (the control). Everything is remote-written
+# to the receiver.
+global:
+  scrape_interval: 2s
+  evaluation_interval: 2s
+scrape_configs:
+  - job_name: team-a
+    sample_limit: 1000
+    static_configs: [{targets: ["k4-a:9100"]}]
+  - job_name: team-b
+    sample_limit: 1000
+    static_configs: [{targets: ["k4-b:9100"]}]
+  - job_name: team-b-nolimit
+    static_configs: [{targets: ["k4-b:9100"]}]
+remote_write:
+  - url: http://k4-recv:9090/api/v1/write

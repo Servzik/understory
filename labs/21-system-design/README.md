@@ -135,3 +135,30 @@ days.
   days and reports the typical and the worst day. A claim that the warm pool's waiting jobs were all outside its hours
   was checked and found partly wrong (6.8% of working-hour jobs waited too); the simulator now prints the split.
   **Run 1** passed 3 of 3 before that split was added.
+
+## K4: a metrics platform's guardrails and remote write (`run-k4.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k4.sh` (3 checks) passed 3/3 on runs 2, 3 and 4 on 2026-12-02 (Prometheus 3.16.0).
+**Time:** about 3 minutes. Needs Docker, bash and Python 3.
+
+```bash
+bash labs/21-system-design/run-k4.sh
+```
+
+On the internal network `k4-net`: exporters `k4-a` and `k4-b` (`k4/exporter.py` in netshoot), the sender `k4-prom`
+(`k4/prometheus.yml`: jobs `team-a` and `team-b` with `sample_limit: 1000`, `team-b-nolimit` without), the receiver
+`k4-recv` (`--web.enable-remote-write-receiver`) and a client. No host ports; everything is removed at the end. The
+list of remote-write metrics the sender exposes is saved to `out/k4-rw-metrics.txt`.
+
+| Section | What it does | Measured (runs 2 and 3) |
+|---|---|---|
+| 1. Remote write | receiver stopped for 60 s | lag 68-69 s at the end, pending capped at 13,434-13,639, 0 failed, caught up in 4.1-6.7 s, no gap |
+| 2. Cardinality | team-b's exporter 200 -> 20,000 series | team-b `up` 0 (limit), team-b-nolimit added 20,000 (head 615 -> 21,215), team-a unaffected |
+| 3. Computed | SD-10 sizing | 1.33 M samples/s, 2.6 TB / 15 days, 30-41 GB head, Mimir ratios |
+
+### What the earlier runs taught (K4)
+
+- **Run 1** read the sender's remote-write lag and head series by querying the sender's own TSDB, which does not
+  scrape itself, so every reading was "none" and the catch-up loop ran to its limit (a false 238 s). The script now
+  reads the sender's `/metrics` directly. **Run 1 again** failed only because the first window checked started
+  before the receiver had 20 s of data; the script now waits 30 s before the outage.
