@@ -164,3 +164,49 @@ container `d3-ssl` checks the signatures again. Lock file `out/d3.lock`. No host
   JWKS, the audience match and the trust conditions, while the issuer and expiry checks in the analogue are standard
   ID-token validation, now labelled as such; and added the wrong-variant test, so that agreeing with the documented
   cases means something. Runs 5 and 6 are of this version, with identical output.
+
+## Part D4: multi-account strategy (`run-d4.sh`, runs 3 and 4)
+
+**Status: tested.** `run-d4.sh` (4 checks) passed 4/4 on runs 3 and 4 on 2026-12-01 (Terraform 1.17.1, AWS provider
+6.74.0, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d4.sh
+```
+
+Terraform runs in the container `d4-tf` on a copy of `tf/org` (an organization in the layout of AWS's multi-account
+whitepaper, with SCPs, an RCP, delegated administrators, an organization trail and Identity Center access) in the work
+folder `labs/20-cloud/out/d4-DATE-TIME/`, planned three times: two teams, five teams, and two teams with a duplicate
+account email. `d4.py` reads the plans and evaluates the planned guardrails with `d3.py`'s model. Lock file
+`out/d4.lock`. No host ports, no network namespaces.
+
+| Section | What it does | Measured or computed (runs 3 and 4) |
+|---|---|---|
+| 1. Organization plan | OUs, accounts, SCPs and an RCP, attachments, delegated administrators, trail, permission sets, assignments | 50 resources: 8 OUs, 10 accounts, 7 policies, 7 attachments, 2 delegated administrators, 2 permission sets, 10 assignments |
+| 2. Vending | two against five teams; a duplicate email | 6 resources per team (3 accounts, 3 assignments); the duplicate planned with exit code 2, found only in the plan JSON |
+| 3. Guardrails | planned SCPs along each OU path, the RCP on S3; sizes and attachments against quotas | the matrix in the chapter; the RCP denied an outside account its bucket policy allowed; largest policy at 7.1% of its type's size quota; at most 3 of 10 SCPs and 2 of 5 RCPs per target |
+
+### Break it
+
+1. Attach the region SCP to the root and rerun the matrix. Which accounts change?
+2. Drop `FullAWSAccess` from one level in `d4.py`'s paths. What happens below it?
+3. Remove the `BoolIfExists` condition from the RCP. What happens to CloudTrail's writes?
+4. Plan with ten teams and count resources.
+
+### What you should now be able to explain
+
+- Why many accounts, which OUs, and why the management account stays empty.
+- What goes in an SCP, an RCP and an IAM policy, and how a guardrail's effect follows the OU path.
+- How accounts are vended, and what plan does not check.
+
+### What the earlier runs taught (D4)
+
+- **Run 1** passed 4 of 4, but with two quotas taken from memory: 5 SCPs per target and 5,120 characters for every
+  policy. The saved quota page says SCPs allow 10 per target and 10,240 characters, RCPs 5 (`RCPFullAWSAccess`
+  included) and 5,120; `d4.py` now holds both, per type. Before run 1, the guardrail matrix also denied the
+  break-glass role in production: the test requests had no `aws:RequestedRegion`, and the region SCP's negated
+  condition is true when the key is missing; every request now carries a Region, as real ones do.
+- **Review.** A re-read against the saved pages (by the author, not an independent reviewer) corrected the quotas
+  above, replaced a statement about `close_on_deletion` with the provider's own documentation (deleting the resource
+  only removes the account from the organization unless the flag is set), added the closure quota and 90-day window,
+  and removed an unsourced account-creation time. Runs 3 and 4 are of this version, with identical output.

@@ -481,3 +481,141 @@ accounts' root users.
 **Chapter:** [D3](../04-cloud/03-iam.md#roles-trust-policies-and-sts-documentation).
 
 </details>
+
+### CA-18 A startup runs everything in one AWS account. When and why would you split it?
+
+`SRE, Platform, Cloud · fundamental · Multi-account`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The account as a boundary, and pragmatism about when to split.
+
+**Strong spoken answer.** As soon as there is production with real customers or data, I would split at least
+production from everything else, because the account is AWS's boundary for blast radius, access, quotas and cost.
+AWS's multi-account whitepaper lists the reasons: separate controls per environment, sensitive data in dedicated
+accounts, sandboxes for experiments, a contained scope for incidents, cost by account, and service quotas and API rate
+limits that apply per account. The minimum I would build: a management account with nothing in it, a log archive and
+a security account, then production and non-production workload accounts, all created through code so the next one is
+cheap.
+
+**Follow-up chain.**
+
+1. *What breaks first in one account?* Usually access: everyone who can touch development can touch production
+   (practice).
+2. *Cost of splitting?* Baselines, access and networking per account; automate them.
+
+**Weak answer and red flags.** "IAM is enough." "We'll split when we're bigger."
+
+**Chapter:** [D4](../04-cloud/04-multi-account.md#why-many-accounts-documentation).
+
+</details>
+
+### CA-19 A new SCP took down deployments in every account. How should guardrails be rolled out?
+
+`SRE, Platform, Security · senior · SCPs`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Safe change management for organization-wide policies.
+
+**Strong spoken answer.** SCPs apply to every principal below where they are attached, so a mistake is
+organization-wide. I would roll back first (detach or revert the policy), then change the process: every SCP or RCP
+change goes to a Policy Staging OU with representative accounts, then to one OU, then wider; attach at the narrowest
+OU that needs it; follow AWS's examples' deny-list style with `FullAWSAccess` left in place; exempt global services in
+Region rules and a break-glass role; and check CloudTrail for new AccessDenied errors after each step. In a lab that
+evaluated planned SCPs along each OU path, a Region rule on the Workloads OU denied us-east-1 only there, while IAM,
+a global service exempted by `NotAction`, kept working.
+
+**Follow-up chain.**
+
+1. *How do you know what services an OU uses?* Service last accessed data, as AWS's examples page suggests.
+2. *Testing without risk?* A model like the lab's, then Policy Staging; never production first.
+
+**Weak answer and red flags.** "Attach at the root and see." "SCPs only affect new resources."
+
+**Chapter:** [D4](../04-cloud/04-multi-account.md#scps-rcps-and-iam-policies-what-goes-where-documentation-computed).
+
+</details>
+
+### CA-20 How do you stop S3 data from being shared with accounts outside the organization?
+
+`Security, Cloud · senior · Data perimeter`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing SCPs do not cover outsiders and RCPs do.
+
+**Strong spoken answer.** SCPs only limit our own principals, so they cannot stop an outside account that a bucket
+policy allows. Resource control policies limit what anyone may do to our resources: a Deny on S3 unless
+`aws:PrincipalOrgID` is ours or the caller is an AWS service, which is the pattern of AWS's identity-perimeter
+example. In a lab model, an outside account allowed by a bucket policy was denied by that RCP, and allowed when the
+RCP was detached; a role in another account of the organization and CloudTrail's service principal were allowed.
+Before attaching it I would list intended external access (IAM Access Analyzer findings), add exceptions for known
+partners, and stage it.
+
+**Follow-up chain.**
+
+1. *What about AWS services acting for us?* Exempt `aws:PrincipalIsAWSService` and use confused-deputy conditions
+   such as `aws:SourceOrgID`.
+2. *Network perimeter?* Conditions on VPC endpoints or source VPCs, also in AWS's examples.
+
+**Weak answer and red flags.** Only an SCP on `s3:PutBucketPolicy`; "Block Public Access is enough" (it is about
+public access, not sharing with a named account; practice).
+
+**Chapter:** [D4](../04-cloud/04-multi-account.md#scps-rcps-and-iam-policies-what-goes-where-documentation-computed).
+
+</details>
+
+### CA-21 Design an account vending process.
+
+`Platform, Cloud · senior · Account vending`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Ordering, baseline and the failure modes of account creation.
+
+**Strong spoken answer.** A request (owner, workload, environment, cost centre) goes through review into code. The
+pipeline creates the account with a unique email address directly in its OU, so its guardrails apply immediately;
+applies a baseline: organization trail coverage, security services through their delegated administrator, budgets
+and alerts, the network attachment, encryption defaults; assigns Identity Center groups to permission sets; and
+records the account in the inventory. Control Tower's Account Factory or AFT provide this; plain Terraform works too.
+In a plan of such a setup each team added the same six resources, and plan accepted a duplicate email that AWS would
+reject, so the pipeline validates the plan JSON before apply.
+
+**Follow-up chain.**
+
+1. *How long until an account is usable?* Creation plus the baseline; measure it in your pipeline rather than guess.
+2. *Offboarding?* Move to a Suspended OU that denies everything, then close; closed accounts are not reusable at once.
+
+**Weak answer and red flags.** "Someone creates it in the console." Creating at the root and moving later.
+
+**Chapter:** [D4](../04-cloud/04-multi-account.md#vending-accounts-safely-documentation-planned).
+
+</details>
+
+### CA-22 What is the management account for, and what must never run there?
+
+`Platform, Security · fundamental · AWS Organizations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The management account's special status.
+
+**Strong spoken answer.** It owns the organization: it creates and removes accounts, manages policies and holds
+consolidated billing. AWS recommends using it only for tasks that must be done there and keeping resources in member
+accounts, because SCPs do not restrict its users and roles; it can also reach every member account through the
+`OrganizationAccountAccessRole` created with each account. So no workloads, few people, strong root user protection,
+and services such as GuardDuty or Security Hub administered from a delegated administrator member account. In a lab
+evaluating the planned guardrails, every request denied in member accounts was allowed in the management account.
+
+**Follow-up chain.**
+
+1. *Can you move existing workloads out?* Yes: build them in new member accounts and migrate; nothing protects them
+   where they are.
+2. *Who should have access?* A very small group, through Identity Center, with alarms on use (practice).
+
+**Weak answer and red flags.** "It's the admin account, so put shared tools there."
+
+**Chapter:** [D4](../04-cloud/04-multi-account.md#the-organization-ous-the-management-account-and-core-accounts-documentation-planned).
+
+</details>

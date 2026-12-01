@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D3.
+Sections are added as each Part D chapter is written. Written so far: D1 to D4.
 
 ## D1 VPC design
 
@@ -51,3 +51,19 @@ CI uses OIDC with an exact subject condition.
 | Third parties | vendor-issued `sts:ExternalId`; services: `aws:SourceArn` / `aws:SourceAccount` |
 | GitHub OIDC | aud `sts.amazonaws.com`; exact `sub`; environment jobs change the subject |
 | Lab | 27/27 documented cases, 7/7 wrong variants caught; plan accepted `*` and missing subjects |
+
+## D4 Multi-account strategy
+
+**The 60-second version.** Accounts are the boundary for blast radius, access, quotas and cost: use many. Keep the
+management account empty (SCPs do not restrict it). OUs: Security, Infrastructure, Workloads (Prod, NonProd),
+Sandbox, Suspended, Policy Staging. SCPs cap our principals, RCPs cap what is done to our resources, IAM grants.
+Vend accounts through a pipeline, into their OU, with a baseline.
+
+| | |
+|---|---|
+| Core accounts | log archive (org trail), security tooling (delegated admin), network, shared services |
+| New account | unique email; `OrganizationAccountAccessRole`; place in OU first |
+| Guardrails | deny leave, protect logging, Regions (exempt global services), no root user; RCP S3 perimeter |
+| Vending (planned) | 6 resources per team; duplicate email planned without error |
+| Guardrails (computed) | Workloads-only rules hit only prod; Suspended denies all; management unaffected |
+| Control Tower | landing zone, controls, Account Factory (AFT for Terraform) |
