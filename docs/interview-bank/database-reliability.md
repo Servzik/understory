@@ -247,3 +247,32 @@ other member. Alternatives include the Kubernetes API as the store, or a managed
 **Chapter:** [G16](../07-observability-sre/16-database-reliability.md#failover-with-patroni-the-leader-lock-as-a-fence-measured).
 
 </details>
+
+### DB-09 Upgrade PostgreSQL across major versions with minimal downtime. Walk through it.
+
+`SRE, Platform, Database · senior · Upgrades`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Logical replication upgrades and their traps.
+
+**Strong spoken answer.** Build the new version beside the old: create the schema on the new side (logical
+replication does not copy DDL), publish the tables on the old side (`wal_level=logical`), subscribe from the new one
+and let it copy and stream changes while the application keeps writing. Test against it. At the switchover, stop
+writes, wait until the subscriber has everything (compare LSNs or counts), disable the subscription, advance every
+sequence past its highest value (sequences are not replicated), and move the application. In a lab from 16 to 18 with
+50 writes a second, the new side caught up within a fraction of a second after writes stopped, no row was lost, and
+the first insert failed on a duplicate key until the sequence was set. RDS Blue/Green Deployments automate this for
+PostgreSQL in some cases, freeze DDL and DCL, and bump sequences during switchover.
+
+**Follow-up chain.**
+
+1. *What blocks it?* Schema changes during replication; tables without a replica identity for updates and deletes
+   (practice; see the PostgreSQL restrictions).
+2. *Rollback?* Keep the old side; reverse replication or switch back before new writes diverge.
+
+**Weak answer and red flags.** "pg_dump and restore over the weekend" for a large busy database. Forgetting sequences.
+
+**Chapter:** [D9](../04-cloud/09-rds-aurora.md#major-version-upgrades-in-place-or-bluegreen-documentation-measured-analogue).
+
+</details>

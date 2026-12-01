@@ -41,7 +41,7 @@ Re-check this file before an interview loop: several of these change every few m
 | k6 | v2.4.0 (2026-11-12), `grafana/k6:2.4.0` (the v1 line continues as 1.8.x) | G12 lab | `k6 version` |
 | OpenTelemetry Python SDK | 1.45.2 (2026-10-29), with `opentelemetry-exporter-otlp-proto-http` 1.45.2, on `python:3.14.10-slim` | G7 lab | `pip list` in the image |
 | client_golang | v1.25.0 (2026-10-08), built with `golang:1.27.4-alpine` | G3 and G4 exporter | `go list -m` in the build |
-| PostgreSQL | 18.7 (image `postgres:18.7`); 19.0 image available (2026-11-20) | E11, G15 and G16 labs | `select version()` |
+| PostgreSQL | 18.7 (image `postgres:18.7`), and 16.11 (`postgres:16.11`) as the old side of D9's upgrade; 19.0 image available (2026-11-20) | E11, G15, G16 and D9 labs | `select version()` |
 | psycopg | 3.3.9 (`psycopg[binary]`), on `python:3.14.10-slim` | G15 and G16 lab client | `pip install` pin in `client/Dockerfile` |
 | PgBouncer | 1.26.1 (2026-10-14), PGDG package `1.26.1-1.pgdg13+1` | G16 lab (`ha/Dockerfile`) | `pgbouncer --version` |
 | Patroni | 4.1.5 (2026-08-12), PGDG package `4.1.5-3.pgdg13+1`, with `python3-etcd` 0.4.5-6 | G16 lab (`ha/Dockerfile`) | `patroni --version` |

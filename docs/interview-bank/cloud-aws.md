@@ -1044,3 +1044,79 @@ separate account (D4) and CloudTrail data events to see who deleted what.
 **Chapter:** [D8](../04-cloud/08-storage.md#consistency-versions-and-conditional-writes-documentation-measured-analogue).
 
 </details>
+
+### CA-39 Choose between a Multi-AZ instance, a Multi-AZ DB cluster and Aurora for a new PostgreSQL service.
+
+`SRE, Platform, Cloud · senior · RDS and Aurora`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Failover time, durability and reads across the options.
+
+**Strong spoken answer.** All three keep committed data through a single failure. A Multi-AZ instance has a
+synchronous standby that serves no reads and fails over in typically 60 to 120 seconds. A Multi-AZ DB cluster has a
+writer and two readable standbys, commits need one reader's acknowledgement, and failover is typically under 35
+seconds. Aurora writes the data to six storage nodes across AZs, supports up to 15 replicas on the same volume, and
+fails over usually in under 60 seconds, often 30. I would pick on failover time, read scaling and cost: the instance
+for simple, small services; the cluster or Aurora when reads and faster failover matter.
+
+**Follow-up chain.**
+
+1. *What do clients need either way?* Reconnect logic and short DNS TTLs, or RDS Proxy.
+2. *Read replicas?* Asynchronous; for reads and cross-Region copies, not zero-loss failover.
+
+**Weak answer and red flags.** "Multi-AZ standbys serve reads." "Aurora has no failover time."
+
+**Chapter:** [D9](../04-cloud/09-rds-aurora.md#failover-multi-az-instances-multi-az-clusters-aurora-documentation).
+
+</details>
+
+### CA-40 Our service took ten minutes to recover after an RDS failover that finished in under two. Why?
+
+`SRE · senior · RDS failover`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The client side of DNS-based failover.
+
+**Strong spoken answer.** RDS fails over by promoting the standby and changing the endpoint's DNS record. Clients that
+cache DNS keep connecting to the old address: AWS warns that some JVM configurations never refresh DNS until restarted
+and recommends a TTL of 60 seconds or less. Connection pools may also hold dead connections without validating them,
+and every client reconnecting at once can overload the new primary. Fixes: DNS TTL, connection validation and
+retries with jitter, RDS Proxy or drivers that follow the topology, and a failover drill to measure what clients see.
+
+**Follow-up chain.**
+
+1. *How long should RDS take?* Typically 60-120 seconds for a Multi-AZ instance.
+2. *Why a drill?* The client side is where recovery time usually hides (practice).
+
+**Weak answer and red flags.** "RDS was slow." "Restart the application after failovers."
+
+**Chapter:** [D9](../04-cloud/09-rds-aurora.md#failover-multi-az-instances-multi-az-clusters-aurora-documentation).
+
+</details>
+
+### CA-41 What does point-in-time recovery give you, and what does it not?
+
+`SRE, Platform · senior · Backups`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Restore semantics and RPO.
+
+**Strong spoken answer.** Automated backups (retention up to 35 days) plus transaction logs, uploaded to S3 every five
+minutes, let RDS restore to a point in time within the retention period, up to the latest restorable time a few
+minutes behind now. The restore creates a new DB instance; it does not roll back the existing one, so endpoints change
+and the restore takes as long as your data needs. It is the tool for "someone deleted data 20 minutes ago": restore
+beside production and copy the data back. It is not a failover mechanism.
+
+**Follow-up chain.**
+
+1. *Read replicas as backup?* No: a bad delete replicates.
+2. *How long is a restore?* Measure it with drills; it depends on size (G15).
+
+**Weak answer and red flags.** "PITR rewinds the database in place."
+
+**Chapter:** [D9](../04-cloud/09-rds-aurora.md#backups-and-point-in-time-recovery-documentation).
+
+</details>

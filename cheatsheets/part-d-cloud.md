@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D8.
+Sections are added as each Part D chapter is written. Written so far: D1 to D9.
 
 ## D1 VPC design
 
@@ -131,3 +131,16 @@ volume, burst credits, instance limit and initialization. EFS is shared NFS acro
 | gp3 / gp2 | 3,000 IOPS included, up to 80,000 / 3 IOPS/GiB, burst on 5.4 M credits |
 | Instance | m5.large EBS 3,600 sustained, 18,750 for 30 min a day |
 | EFS | NFSv4, multi-AZ, ~1 ms read, ~2.7 ms write |
+
+## D9 RDS and Aurora
+
+**The 60-second version.** Multi-AZ instance: synchronous standby, no reads, 60-120 s failover via DNS. Multi-AZ
+cluster: two readable standbys, semisynchronous, under 35 s. Aurora: six-way storage, up to 15 replicas, under 60 s.
+Read replicas are asynchronous. PITR makes a new instance. Blue/green upgrades: freeze DDL, mind sequences.
+
+| | |
+|---|---|
+| Failover | instance 60-120 s; cluster under 35 s; Aurora under 60 (often 30); clients: DNS TTL 60 s |
+| Backups | 0-35 days; logs every 5 min; PITR = new instance |
+| Blue/green | switchover usually under 1 min; PostgreSQL logical: no DDL/DCL, sequences bumped |
+| Lab | 16 -> 18 logical: no loss; duplicate key until setval |

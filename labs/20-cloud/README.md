@@ -402,3 +402,47 @@ LocalStack's S3 emulation runs in `d8-s3` on the internal network `d8-net`, and 
   to 11,000 a second per partitioned prefix and gp3's maximums to 80,000 IOPS and 2,000 MiB/s (both changed from older
   figures), corrected Object Lock's modes and a prerequisite link, and dropped an unsourced EFS billing remark. Runs 3
   and 4 are of the final version.
+
+## Part D9: RDS and Aurora reliability (`run-d9.sh`, runs 2 and 3)
+
+**Status: tested.** `run-d9.sh` (4 checks) passed 4/4 on runs 2 and 3 on 2026-12-02 (Terraform 1.17.1, AWS provider
+6.74.0, PostgreSQL 16.11 and 18.7, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d9.sh
+```
+
+Terraform runs in the container `d9-tf` on a copy of `tf/rds` (a Multi-AZ PostgreSQL instance with blue/green updates
+and a read replica, a Multi-AZ DB cluster, Aurora with RDS Proxy), planned three times, in the work folder
+`labs/20-cloud/out/d9-DATE-TIME/`. PostgreSQL 16.11 (`d9-old`, `wal_level=logical`) and 18.7 (`d9-new`) run on the
+internal network `d9-net`; `net/d9-upgrade.sh` runs inside `d9-new`. Lock file `out/d9.lock`. No host ports. Failover
+itself was measured in G16 (`labs/19-disaster-recovery`) and is not repeated.
+
+| Section | What it does | Measured (runs 2 and 3) |
+|---|---|---|
+| 1. Plans | RDS, a Multi-AZ DB cluster, Aurora, RDS Proxy; two documented rules | 11 resources; 40-day retention refused (exit 1); replica of a source without backups planned (exit 2) |
+| 2. Upgrade | logical replication 16 -> 18 with 50 writes a second, then a switchover | 50,000 rows copied in 0.30 s; slot 1,728-3,368 bytes behind; caught up 0.09-0.10 s after writes stopped; write gap 0.20 s; no rows lost |
+| 3. Sequences | the first insert on 18 before and after setval | duplicate key on id 1, then inserts succeed |
+
+### Break it
+
+1. Add a column on 16 during replication and watch the subscription's worker log.
+2. Write to 18 before disabling the subscription.
+3. Raise the writer to 500 inserts a second.
+4. Replace `setval` with nothing and run the writer on 18 for longer.
+
+### What you should now be able to explain
+
+- Multi-AZ instances, Multi-AZ DB clusters, read replicas and Aurora by failover time and data loss.
+- Point-in-time recovery and what it creates.
+- A major-version upgrade by logical replication and why sequences need a step.
+
+### What the earlier runs taught (D9)
+
+- **Before run 1** the upgrade script printed empty timings (the PostgreSQL image has no `bc`; `awk` now does the
+  arithmetic) and `pgbench` ignored SIGINT and wrote for its whole 60 s, so the switchover was measured after the
+  writer finished anyway; the writer now runs a fixed 10 s, and lag is read from the replication slot. **Run 1**
+  passed 4 of 4.
+- **Review.** A re-read against the saved AWS and PostgreSQL pages (by the author, not an independent reviewer)
+  labelled in-place upgrade downtime as practice (AWS's upgrade page does not state it) and the RPO column as
+  inferred from each replication mode. Runs 2 and 3 are of this version, with the same results.
