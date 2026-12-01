@@ -15,6 +15,6 @@ are in `PROGRESS.md`.
 | D7 | [DNS and edge: Route 53, CloudFront, WAF](07-dns-edge.md) | P0 | written |
 | D8 | [Storage behaviour: S3, EBS, EFS](08-storage.md) | P0 | written |
 | D9 | [Databases: RDS and Aurora reliability](09-rds-aurora.md) | P0 | written |
-| D10 | Resilience: multi-AZ, multi-region, quotas | P0 | planned |
+| D10 | [Resilience: multi-AZ, multi-region, quotas](10-resilience.md) | P0 | written |
 | D11 | Cost optimisation and FinOps | P1 | planned |
 | D12 | GCP and Azure equivalents | P1 | planned |

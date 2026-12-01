@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D9.
+Sections are added as each Part D chapter is written. Written so far: D1 to D10.
 
 ## D1 VPC design
 
@@ -144,3 +144,20 @@ Read replicas are asynchronous. PITR makes a new instance. Blue/green upgrades: 
 | Backups | 0-35 days; logs every 5 min; PITR = new instance |
 | Blue/green | switchover usually under 1 min; PostgreSQL logical: no DDL/DCL, sequences bumped |
 | Lab | 16 -> 18 logical: no loss; duplicate key until setval |
+
+## D10 Resilience
+
+**The 60-second version.** When an AZ fails, everything zonal in it goes; what decides the outcome is capacity left.
+Static stability: provision load x N/(N-1), run at most (N-1)/N, nothing to launch. Recover on the data plane
+(pre-created failover records, ARC), not the control plane (launches, DNS edits). Serial availabilities multiply;
+redundant failures multiply. DR from backup/restore to active/active. Quotas are per Region: raise the standby's ahead.
+
+| | |
+|---|---|
+| Static stability | 3 AZs: 1.5x load, at most 67%; 4 AZs: 1.33x, 75%; keep last known state |
+| Control plane | launch, scale, edit records (Route 53's in us-east-1); data plane: traffic, DNS answers, health checks |
+| ARC | routing controls (data plane); zonal shift 1 min-3 days, prescale first |
+| Availability | 3 x 99.9% serial = 99.7%; 2 x 99% redundant = 99.99%; rough, assumes independence |
+| DR | backup/restore h/24 h · pilot light min/tens of min · warm standby s/min · active/active ~0 |
+| Global tables | MREC async, last writer wins · MRSC sync, exactly 3 Regions |
+| Lab (analogue) | lose 1 of 3: 50% fine, 67% slower, 80% shed 10.4-10.6% |

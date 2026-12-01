@@ -446,3 +446,45 @@ itself was measured in G16 (`labs/19-disaster-recovery`) and is not repeated.
 - **Review.** A re-read against the saved AWS and PostgreSQL pages (by the author, not an independent reviewer)
   labelled in-place upgrade downtime as practice (AWS's upgrade page does not state it) and the RPO column as
   inferred from each replication mode. Runs 2 and 3 are of this version, with the same results.
+
+## Part D10: Resilience, multi-AZ and multi-Region (`run-d10.sh`, runs 2 and 3)
+
+**Status: tested.** `run-d10.sh` (4 checks) passed 4/4 on runs 1, 2 and 3 on 2026-12-02 (Terraform 1.17.1, AWS
+provider 6.74.0, HAProxy 3.2.9, netshoot v0.9, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d10.sh
+```
+
+Terraform runs in the container `d10-tf` on a copy of `tf/resilience` (two Regions through two provider blocks: an
+Auto Scaling group across three AZs, an ALB and a target group in each; a DynamoDB global table; Route 53 failover
+records with a health check), planned twice, in the work folder `labs/20-cloud/out/d10-DATE-TIME/`. The analogue runs
+on the internal network `d10-net`: three backends `d10-a`, `d10-b`, `d10-c` (`net/d10-backend.py`, 0.1 s of work per
+request), HAProxy `d10-lb` (`net/d10-haproxy.cfg`: `maxconn 10` per server, `timeout queue 1s`, a runtime API on
+port 9999 inside the network) and a client `d10-client` running `net/d10-load.py`. Lock file `out/d10.lock`. No host
+ports.
+
+| Section | What it does | Measured (runs 2 and 3) |
+|---|---|---|
+| 1. Plans | a primary Region sized for static stability, a warm standby, a global table, failover records; desired above maximum | 13 resources (exit 2); desired 9 with maximum 6 planned (exit 2) |
+| 2. Analogue | open-loop load at 150, 200 and 240 requests a second; one of three backends removed at 6 s | 6-8 requests in flight cut each time; after: 150 no change, 200 p99 0.198-0.225 s, 240 shed 10.4-10.6% with 503 and median 1.08-1.09 s |
+| 3. Computed | sizing per number of AZs, serial and redundant availability, standby vCPUs | 8, 6, 8, 6 instances for 2, 3, 4, 6 AZs; standby 6 vCPUs, 12 needed after failover |
+
+### Break it
+
+1. Run the load generator at 290 requests a second.
+2. Set `timeout queue 5s` and rerun at 240.
+3. Remove `shutdown sessions` from `net/d10-load.py`.
+4. Change the load in `d10.py compute` to 10 instances.
+
+### What you should now be able to explain
+
+- What fails with an AZ, and why the capacity left decides the outcome.
+- Static stability, and the control plane against the data plane during recovery.
+- Serial and redundant availability, DR strategies, cells, and quotas in the standby Region.
+
+### What the earlier runs taught (D10)
+
+- **Before run 1** a trial killed a backend container from the host. Host and client clocks differ, so requests cut
+  by the kill landed in the "before" phase. The load generator now removes the backend itself through HAProxy's
+  runtime API at an exact moment, so the phases are clean. **Runs 1 to 3** passed 4 of 4 with the same pattern.

@@ -1120,3 +1120,114 @@ beside production and copy the data back. It is not a failover mechanism.
 **Chapter:** [D9](../04-cloud/09-rds-aurora.md#backups-and-point-in-time-recovery-documentation).
 
 </details>
+
+### CA-42 A service runs in three AZs and one fails. What happens, and how do you size for it?
+
+`SRE, Platform · senior · Resilience`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Static stability as arithmetic, and the zonal resources people forget.
+
+**Strong spoken answer.** Everything zonal in that AZ is gone: instances, EBS volumes, subnets, a zonal NAT gateway
+(and the egress of other AZs routed through it), Single-AZ databases, the load balancer's node. The remaining two AZs
+must carry the whole load. If they cannot, users see queueing and errors until capacity is added, and adding it needs
+the EC2 control plane and free capacity at the worst moment. AWS's answer is static stability: pre-provision so that
+N-1 AZs carry the load, which means L x N/(N-1) in total and at most (N-1)/N utilisation, 67% for three AZs. In a lab
+analogue of three backends, losing one at 50% load changed nothing. At 67% latency rose. At 80% about a tenth of
+requests were shed. Requests in flight on the lost one failed every time, so clients still need retries.
+
+**Follow-up chain.**
+
+1. *Why not just scale out on failure?* It depends on the control plane and on capacity everyone wants at once.
+2. *Sick but not dead AZ?* ARC zonal shift, after prescaling; one minute to three days.
+3. *Four AZs?* Less margin per AZ (at most 75% utilisation), if the load divides well.
+
+**Weak answer and red flags.** "We are multi-AZ, so we're fine." "Auto Scaling replaces the instances."
+
+**Chapter:** [D10](../04-cloud/10-resilience.md#what-fails-when-an-az-fails-documentation-measured-analogue).
+
+</details>
+
+### CA-43 Why should recovery rely on the data plane rather than the control plane? Give examples.
+
+`SRE, Platform · senior · Resilience`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Control plane and data plane, and what that means for runbooks.
+
+**Strong spoken answer.** Control planes are the administrative APIs: create, describe, update, delete, list. Data
+planes carry the traffic. Control planes do more work per call, and an event that triggers recovery can impair them
+too, so a recovery that needs them can fail when it is needed. Examples from AWS's guidance: Route 53's record
+management runs on a control plane in us-east-1, while answering queries and evaluating health checks is data plane.
+So pre-create failover records with health checks, or use ARC routing controls, instead of editing records during the
+incident. Pre-scale EC2 rather than ask Auto Scaling for instances during the event. In Kubernetes, adding pods is
+fine but adding nodes is control plane, so keep spare nodes. Creating load balancers, tables or functions happens
+before the event.
+
+**Follow-up chain.**
+
+1. *What is static stability?* Keep working on the last known state, with recovery pre-configured.
+2. *How do you find control-plane steps?* Read every runbook step and ask which API it calls.
+
+**Weak answer and red flags.** "Our failover script creates the new environment." "We change the DNS record."
+
+**Chapter:** [D10](../04-cloud/10-resilience.md#static-stability-control-plane-and-data-plane-documentation).
+
+</details>
+
+### CA-44 Warm standby or active/active across Regions?
+
+`SRE, Cloud · staff · Resilience`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Matching RPO and RTO to cost, and knowing that data is the hard part.
+
+**Strong spoken answer.** I start from the business's RPO and RTO. AWS's figures: backup and restore gives hours and up
+to a day; pilot light, minutes and tens of minutes; warm standby, seconds and minutes; active/active, near zero, as
+the most operationally complex choice. A warm standby is a scaled-down working copy that takes traffic at once and
+then scales, so its quotas and scale-up must be tested. Active/active means evacuating a Region instead of starting
+one, but every Region must accept writes. Asynchronous replication, such as DynamoDB's default MREC, resolves
+conflicts by last writer wins and can lose unreplicated writes. Synchronous MRSC needs exactly three Regions and adds
+cross-Region latency to writes. I choose active/active only when the RTO or user latency requires it.
+
+**Follow-up chain.**
+
+1. *Automatic failover?* AWS advises caution: false alarms cost availability and data; manual start, automated steps.
+2. *How do you know it works?* Fail over regularly, with full scale-up (REL13-BP03).
+3. *Corruption?* Replication copies it; keep point-in-time recovery.
+
+**Weak answer and red flags.** "Active/active is always better." "The standby is identical, so it will just work."
+
+**Chapter:** [D10](../04-cloud/10-resilience.md#multi-region-from-backup-to-activeactive-documentation).
+
+</details>
+
+### CA-45 During a Region failover the standby could not scale up. Why, and how do you prevent it?
+
+`Platform, SRE · senior · Quotas`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Quotas as a failover dependency.
+
+**Strong spoken answer.** Quotas are per account and per Region, and many grow with usage in that Region. EC2's
+On-Demand quotas count vCPUs, and AWS raises them automatically based on usage. A standby running three 2-vCPU
+instances has a quota fitted to about 6 vCPUs. Taking the whole load needs 12 or more, at the moment many other
+customers of the failed Region may also be scaling. Increase requests take time, and Support can deny or partly
+approve them. Prevention: inventory every quota on the failover path (vCPUs, load balancers, IPs, API rates) in the
+standby Region, raise them ahead, set CloudWatch alarms on quota usage, consider capacity reservations, and scale the
+standby to full size in regular drills.
+
+**Follow-up chain.**
+
+1. *Where do you see quotas?* Service Quotas, with the Adjustable column and usage where published.
+2. *Cells and quotas?* Smaller cells stay further below account and Region quotas.
+
+**Weak answer and red flags.** "Quotas increase automatically when we need them." "Both Regions have the same quotas."
+
+**Chapter:** [D10](../04-cloud/10-resilience.md#quotas-documentation-computed).
+
+</details>
