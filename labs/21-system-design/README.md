@@ -162,3 +162,27 @@ list of remote-write metrics the sender exposes is saved to `out/k4-rw-metrics.t
   scrape itself, so every reading was "none" and the catch-up loop ran to its limit (a false 238 s). The script now
   reads the sender's `/metrics` directly. **Run 1 again** failed only because the first window checked started
   before the receiver had 20 s of data; the script now waits 30 s before the outage.
+
+## K5: a compromised dependency, found and blocked (`run-k5.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k5.sh` (3 checks) passed 3/3 on runs 2, 3 and 4 on 2026-12-02 (Syft 1.55.0, kind v0.33.0,
+Kubernetes 1.37.0). **Time:** about 3 minutes. Needs Docker, kind, kubectl, syft and Python 3; uses local images.
+
+```bash
+bash labs/21-system-design/run-k5.sh
+```
+
+SBOMs (`syft docker:IMAGE -o syft-json`) for busybox 1.37, postgres 18.7, haproxy 3.2.9, Prometheus 3.16.0, netshoot
+v0.9 and Loki 3.7.10 go to `out/k5-DATE-TIME/sbom/`; `k5sbom.py` searches them. A kind cluster `k5` is created for
+section 3 and deleted at the end (`KEEP_CLUSTER=1` keeps it); policies are bound only to the namespace `k5`.
+
+| Section | What it does | Measured (runs 2 and 3) |
+|---|---|---|
+| 1. SBOMs | six images | 1 to 470 packages, 2.6-11.3 s each |
+| 2. Search | zlib by one name and by all; controls with dpkg-query and apk; golang.org/x/net | 2 images by `zlib1g`, 3 by any name, versions matched; the Go module in 3 images' binaries |
+| 3. Admission | digest denylist, then require digests, with `--dry-run=server` | digest denied, same image by tag admitted; then the tag denied, another digest admitted |
+
+### What the earlier runs taught (K5)
+
+- **Run 1**: the Alpine control `apk info -v zlib` printed the package description, not its version; `apk info -v`
+  (all installed packages) with a filter gives the version. Section 2 failed only on that control.

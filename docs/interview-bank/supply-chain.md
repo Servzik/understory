@@ -399,3 +399,56 @@ real defence.
 **Chapter:** [F8](../06-devsecops-supply-chain/08-signed-image-admission.md#the-threat-model-attack-control-and-what-each-control-does-not-stop).
 
 </details>
+
+### SC-13 A library is compromised. Your SBOM search says two images contain it. Do you trust that?
+
+`Security, Platform · senior · SBOM`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Where SBOM searches miss.
+
+**Strong spoken answer.** Not until I have checked how I searched. The same library goes by different names in
+different ecosystems. In a lab, a search for Debian's `zlib1g` found two images, but an Alpine-based image called it
+`zlib`; searching every name, or by purl across ecosystems, found three, and each SBOM version matched the image's
+own package manager. Dependencies also hide inside binaries: a Go module appeared inside three images' binaries in
+different versions, which no OS package list shows. Statically linked binaries can hide everything. So I search by the
+upstream project across purl types or by vulnerability ID through a scanner, include binary metadata, and join the
+results with the digests actually running.
+
+**Follow-up chain.**
+
+1. *How fast should this be?* Seconds over stored SBOMs (a fifth of a second for six in the lab); generating them at
+   incident time costs seconds per image.
+2. *What next?* Rebuild, redeploy by digest, block bad digests, rotate what affected builds could read.
+
+**Weak answer and red flags.** "The SBOM says two, so two." "We'll scan the registry when it happens."
+
+**Chapter:** [K5](../11-system-design/05-supply-chain.md#deep-dive-1-zlib-is-compromised-where-is-it-measured).
+
+</details>
+
+### SC-14 You added the compromised image's digest to an admission denylist. Is it blocked?
+
+`Security, Platform · senior · admission`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Admission sees the pod spec, not the image bytes.
+
+**Strong spoken answer.** Only for pods that name it by digest. In a lab, a ValidatingAdmissionPolicy denying the digest
+refused `busybox@sha256:...` but admitted `busybox:1.37`, the same image by tag, because there was no digest in the spec
+to compare. A second policy requiring digests closed the gap. Alternatives: have the admission controller resolve tags
+to digests (Kyverno's `mutateDigest` in F8), or allow only digests signed by the CI identity, so anything not on the
+allowlist is refused by default. Also check init and ephemeral containers, not only `containers`.
+
+**Follow-up chain.**
+
+1. *Allowlist or denylist?* Allowlist of signed digests normally; the denylist is an incident tool.
+2. *Running pods?* Admission does not touch them; redeploy, then verify from the API which digests run.
+
+**Weak answer and red flags.** "Yes, the digest is blocked."
+
+**Chapter:** [K5](../11-system-design/05-supply-chain.md#deep-dive-2-blocking-a-digest-at-admission-measured).
+
+</details>

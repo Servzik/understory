@@ -391,6 +391,8 @@ digests, not tags; a break-glass path that is logged.
 **Follow-ups.** *Third-party images?* Mirror, scan and sign them yourself. *Proving it works?* Try to deploy an
 unsigned image in a test.
 
+**Worked in full:** [K5](../11-system-design/05-supply-chain.md), with a lab on SBOM search and blocking at admission.
+
 </details>
 
 ### SD-14 "A dependency in our build was compromised. Design the response and the prevention."
@@ -413,6 +415,8 @@ files, a proxy registry, review of new dependencies, least-privilege build crede
 **Failure analysis.** No SBOMs (manual hunting), long-lived CI secrets, rebuilds blocked by the same dependency.
 
 **Follow-ups.** *How fast can you rebuild everything?* Measure it as a drill.
+
+**Chapter:** [K5](../11-system-design/05-supply-chain.md) (deep dive 1: names across ecosystems, modules inside binaries).
 
 </details>
 
@@ -437,6 +441,8 @@ possible, secrets delivered at runtime and cached, audit logs, automated rotatio
 a leaked secret (rotation in minutes), a rotation that breaks clients (overlap periods).
 
 **Follow-ups.** *Kubernetes Secrets?* Encrypted at rest and access-controlled, but still secrets to manage.
+
+**Chapter:** [K5](../11-system-design/05-supply-chain.md) (deep dive 3).
 
 </details>
 

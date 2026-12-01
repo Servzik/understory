@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K4.
+Sections are added as each Part K chapter is written. Written so far: K0 to K5.
 
 ## K0 Method and scoring rubric
 
@@ -76,3 +76,16 @@ team's whole scrape; remote write survives store outages up to about 2 hours.
 | Mimir ratios | ingester 1 core, 2.5 GB, 5 GB disk per 300 k series x RF 3; distributor 1 core + 1 GB per 25 k samples/s |
 | sample_limit (measured) | over it: whole scrape refused (`up` 0); no limit: +20,000 series in server and store |
 | Remote write (measured) | 60-s outage: no gap, 0 failed, caught up in 4-7 s; loss after ~2 h (WAL compaction) |
+
+## K5 Secure supply chain
+
+**The 60-second version.** Ephemeral CI with OIDC; per build an SBOM, a scan, a keyless signature and provenance,
+pushed by digest; GitOps promotes digests; admission verifies signer and source and requires digests. Store and index
+SBOMs; search every name; block bad digests only where pods name digests.
+
+| | |
+|---|---|
+| SLSA | L1 provenance · L2 signed, hosted (after-build tampering) · L3 hardened (during build) |
+| SBOM (measured) | 3-11 s per image; 0.2 s to search six; zlib1g vs zlib; Go modules in binaries |
+| Admission (measured) | digest denylist admitted the same image by tag; require digests closes it |
+| Default | allowlist of CI-signed digests; denylist for incidents; init and ephemeral containers too |
