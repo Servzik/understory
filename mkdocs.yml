@@ -173,6 +173,7 @@ nav:
       - 10-platform-engineering/index.md
   - K. System Design:
       - 11-system-design/index.md
+      - K0 Method and scoring rubric: 11-system-design/00-method-and-rubric.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
   - M. Behavioural:
@@ -206,6 +207,7 @@ nav:
       - Capacity and performance: interview-bank/capacity-performance.md
       - Reliability patterns: interview-bank/reliability-patterns.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
+      - System design prompts: interview-bank/system-design.md
   - Labs:
       - labs/index.md
       - Linux internals: labs/linux-internals.md
@@ -224,4 +226,5 @@ nav:
       - Load and chaos: labs/load-and-chaos.md
       - Cloud without an account: labs/cloud.md
       - Disaster recovery: labs/disaster-recovery.md
+      - System design estimates: labs/system-design.md
   - Glossary: glossary.md

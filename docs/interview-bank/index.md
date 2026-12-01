@@ -47,8 +47,9 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
 | [Reliability patterns](reliability-patterns.md) | 12, plus 10 in chapters G14 and G15 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
+| [System design prompts](system-design.md) | 30 prompts, plus 5 questions in chapter K0 | in progress |
 
-Total so far: 623 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 628 full-format entries, 13 scenarios and 30 design prompts. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

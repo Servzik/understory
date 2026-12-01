@@ -1,6 +1,6 @@
 # Part D: Cloud
 
-Chapters D1 to D9 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters D1 to D10 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
