@@ -133,6 +133,7 @@ nav:
       - D5 EKS specifics: 04-cloud/05-eks.md
       - D6 Load balancers: 04-cloud/06-load-balancers.md
       - D7 DNS and edge: 04-cloud/07-dns-edge.md
+      - D8 Storage behaviour: 04-cloud/08-storage.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
       - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md

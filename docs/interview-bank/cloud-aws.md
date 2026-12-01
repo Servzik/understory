@@ -941,3 +941,106 @@ groups and rate-based rules (lowest limit 10 per evaluation window). Shield Stan
 **Chapter:** [D7](../04-cloud/07-dns-edge.md#origin-protection-waf-and-shield-documentation-planned).
 
 </details>
+
+### CA-35 Someone says "S3 has eleven nines, so we don't need backups." What do you answer?
+
+`SRE, Cloud · fundamental · S3 durability`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Durability against data protection.
+
+**Strong spoken answer.** Eleven nines is S3's designed annual durability against storage faults: at that rate ten
+million objects lose one every ten thousand years on average (arithmetic). It does nothing about a delete, an
+overwrite, a bug writing bad data, a compromised account or losing access to a Region, which is where data is really
+lost (practice). AWS's own data protection page pairs it with versioning, Object Lock and replication. So: versioning
+with lifecycle rules for old versions, Object Lock where deletion must be impossible, replication to another Region
+and account, and restore drills.
+
+**Follow-up chain.**
+
+1. *What about availability?* 99.99% a year: up to about 53 minutes of failed requests, without loss.
+2. *One Zone-IA?* Stored in one AZ, so an AZ loss can lose it.
+
+**Weak answer and red flags.** "Agreed, S3 never loses data."
+
+**Chapter:** [D8](../04-cloud/08-storage.md#what-eleven-nines-mean-documentation-arithmetic).
+
+</details>
+
+### CA-36 Why is my EBS volume slow?
+
+`SRE, Platform · senior · EBS performance`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Stacked limits: volume, burst, instance, initialization.
+
+**Strong spoken answer.** The lowest of several limits wins. The volume: gp2 bursts to 3,000 IOPS on credits and falls
+to 3 IOPS per GiB when they run out (a 100 GiB volume: 2,000 seconds of burst, then 300 IOPS, from AWS's formula,
+which reproduced AWS's table in a lab); gp3 sustains what is provisioned, 3,000 IOPS included. The instance: every type
+has EBS limits, and smaller ones burst only 30 minutes a day; an m5.large sustains 3,600 IOPS whatever the volume
+offers. Initialization: a volume created from a snapshot loads blocks from S3 on first read. And for st1 and sc1, a
+snapshot in progress can drop them to baseline. I check `BurstBalance`, queue length and the instance's documented
+limits before buying more IOPS.
+
+**Follow-up chain.**
+
+1. *Fix for gp2?* Move to gp3 and provision IOPS and throughput explicitly.
+2. *Fix for initialization?* Fast snapshot restore or a provisioned initialization rate.
+
+**Weak answer and red flags.** "Provision more IOPS" without checking the instance.
+
+**Chapter:** [D8](../04-cloud/08-storage.md#why-an-ebs-volume-is-slow-documentation-computed).
+
+</details>
+
+### CA-37 Two services update the same S3 object. Is that safe?
+
+`Platform, SRE · senior · S3 concurrency`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** S3's consistency model and conditional writes.
+
+**Strong spoken answer.** Reads after writes are strongly consistent and one key's update is atomic, but concurrent
+PUTs are last writer wins and there are no multi-key transactions. A read-modify-write cycle therefore loses updates:
+in a lab against LocalStack's S3 API, two writers each incrementing one object 20 times ended at 20 instead of 40.
+Conditional writes make single-object updates safe: `If-Match` with the ETag read, retry on 412; that reached 40 after
+a few dozen retries. `If-None-Match: *` prevents two creators. For multi-object invariants, use a database.
+
+**Follow-up chain.**
+
+1. *Does versioning help?* It keeps every write but does not prevent the lost update.
+2. *Cost?* Conditional requests have no extra charge; failed ones are billed as requests.
+
+**Weak answer and red flags.** "S3 is strongly consistent, so it's safe."
+
+**Chapter:** [D8](../04-cloud/08-storage.md#consistency-versions-and-conditional-writes-documentation-measured-analogue).
+
+</details>
+
+### CA-38 How do you protect S3 data from deletion, by mistake or on purpose?
+
+`Security, SRE · senior · S3 data protection`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Versioning, Object Lock and their limits.
+
+**Strong spoken answer.** Versioning first: a delete adds a delete marker and earlier versions remain, so removing the
+marker restores the object (as an S3-API analogue showed); lifecycle rules expire old versions so cost stays bounded.
+Against deliberate deletion, Object Lock: in compliance mode nobody, the root user included, can delete or overwrite a
+version before its retention date; in governance mode users with special permissions can. Then replication into a
+separate account (D4) and CloudTrail data events to see who deleted what.
+
+**Follow-up chain.**
+
+1. *Can versioning be turned off?* It can be suspended, never removed.
+2. *Risk of compliance mode?* You cannot delete either until the date, short of closing the account.
+
+**Weak answer and red flags.** "Bucket policies are enough." "Use MFA delete" with no versioning.
+
+**Chapter:** [D8](../04-cloud/08-storage.md#consistency-versions-and-conditional-writes-documentation-measured-analogue).
+
+</details>

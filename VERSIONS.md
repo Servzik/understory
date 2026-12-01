@@ -50,6 +50,7 @@ Re-check this file before an interview loop: several of these change every few m
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
 | Terraform AWS provider (Part D labs) | `hashicorp/aws` 6.74.0 (2026-11-23), planned with dummy credentials, never applied | D1 to D6 labs | `terraform init` output |
 | BIND, Unbound, nginx (D7 lab) | BIND 9.20.30, Unbound 1.26.2, nginx 1.26.3 from Debian trixie packages | D7 lab image `handbook-edge-lab:1` | `named -v`, `unbound -V`, `nginx -v` in the lab output |
+| LocalStack, AWS CLI (D8 lab) | `localstack/localstack:4.4.0` (S3 emulation only), `amazon/aws-cli:2.27.0`; MinIO images could not be pulled on 2026-12-01 | D8 lab, as an analogue of the S3 API | lab output |
 | HAProxy (D6 lab) | 3.2.9 (2025-11-21), image `haproxy:3.2.9`; 3.2.28 was the newest 3.2 release on 2026-12-01 | D6 lab, as an analogue of an ALB and an NLB | `haproxy -v` |
 | Terraform providers (E1 lab) | `hashicorp/random` 3.9.1, `hashicorp/local` 2.9.1, `kreuzwerker/docker` 4.7.0 | Installed by `terraform init` in the lab | `.terraform.lock.hcl` |
 | LocalStack | 2026.10.8 (image of 2026-11-18) | Refuses to start without `LOCALSTACK_AUTH_TOKEN` (an account); not used | `docker run localstack/localstack` |

@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D7.
+Sections are added as each Part D chapter is written. Written so far: D1 to D8.
 
 ## D1 VPC design
 
@@ -116,3 +116,18 @@ the edge.
 | TTL and invalidation | 24 h default without policy; versioned names; `*` = 1 path |
 | Origin | OAC for S3; secret header, prefix list or VPC origins for ALBs |
 | WAF | us-east-1 for CloudFront; rate window 1-10 min, limit at least 10 |
+
+## D8 Storage behaviour
+
+**The 60-second version.** Eleven nines is about storage faults, not your deletes: versioning, Object Lock, replication.
+S3 is strongly consistent, one key at a time, last writer wins unless conditional. EBS is as fast as the lowest of
+volume, burst credits, instance limit and initialization. EFS is shared NFS across AZs.
+
+| | |
+|---|---|
+| S3 | 11 nines, 99.99%; 3,500 writes / 11,000 reads per s per partitioned prefix |
+| Concurrency (analogue) | blind 20 of 40; If-Match 40 of 40 with retries |
+| Protection | versioning (markers), Object Lock compliance/governance, replication (RTC 99.9% in 15 min) |
+| gp3 / gp2 | 3,000 IOPS included, up to 80,000 / 3 IOPS/GiB, burst on 5.4 M credits |
+| Instance | m5.large EBS 3,600 sustained, 18,750 for 30 min a day |
+| EFS | NFSv4, multi-AZ, ~1 ms read, ~2.7 ms write |

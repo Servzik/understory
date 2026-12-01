@@ -356,3 +356,49 @@ No host ports.
   for origin protection and WAF rate limits with what AWS documents (secret header, managed prefix list, VPC origins;
   windows of 1 to 10 minutes and a lowest limit of 10), and removed routing policies the saved pages do not name.
   Runs 2 and 3 are of this version; failover and staleness timings differ by fractions of a second between runs.
+
+## Part D8: storage behaviour (`run-d8.sh`, runs 3 and 4)
+
+**Status: tested.** `run-d8.sh` (5 checks) passed 5/5 on runs 3 and 4 on 2026-12-02 (Terraform 1.17.1, AWS provider
+6.74.0, LocalStack 4.4.0, AWS CLI 2.27.0, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d8.sh
+```
+
+Terraform runs in the container `d8-tf` on a copy of `tf/storage` (S3 with versioning, Object Lock, lifecycle and
+replication; three EBS volumes; EFS), planned six times, in the work folder `labs/20-cloud/out/d8-DATE-TIME/`.
+LocalStack's S3 emulation runs in `d8-s3` on the internal network `d8-net`, and `net/d8-s3.sh` runs against it in
+`d8-cli` (the AWS CLI image). `d8.py` does the arithmetic. Lock file `out/d8.lock`. No host ports.
+
+| Section | What it does | Measured or computed (runs 3 and 4) |
+|---|---|---|
+| 1. Plans | S3, EBS, EFS; five documented limits | 13 resources; gp3 throughput 3000 refused (exit 1); IOPS ratio, 100,000 IOPS, 100 GiB st1 and AWS's refused lifecycle example planned (exit 2) |
+| 2. S3 API | versions, delete markers, read-after-write, conditional writes, Object Lock | delete marker restored by removal; 412 on second create and stale ETag; locked version not deletable |
+| 3. Race | two writers, 20 increments each | blind: 20 of 40; If-Match: 40 of 40 after 31-36 retries |
+| 4. Durability | eleven nines as numbers | 10 M objects: one lost per 10,000 years (arithmetic, no check) |
+| 5. EBS | gp2 formula against AWS's table; gp3 limits; m5.large limits | all 6 rows reproduced; a 16,000-IOPS volume held to 22% sustained on an m5.large |
+
+### Break it
+
+1. Run `net/d8-s3.sh 50` for more increments.
+2. Put the object in governance mode and try to delete it.
+3. Compute a 200 GiB gp2 volume's burst and refill times.
+4. Plan `gp3_tput=2000` with `gp3_iops=3000`. Is that allowed by AWS's 0.25 MiB/s per IOPS rule?
+
+### What you should now be able to explain
+
+- What durability means and what it does not.
+- S3's consistency, versions, conditional writes and Object Lock.
+- Why an EBS volume is slow, and when EFS fits.
+
+### What the earlier runs taught (D8)
+
+- **Run 1** passed 5 of 5 with a plan variant moving objects to Standard-IA after 10 days; the saved pages did not
+  document a 30-day minimum for that transition, so the variant became AWS's own documented example (Glacier Instant
+  Retrieval after 4 days, Deep Archive after 20). MinIO was the planned S3 analogue, but its images could not be
+  pulled from Docker Hub or quay.io; LocalStack's S3 emulation replaced it.
+- **Review.** A re-read against the saved pages (by the author, not an independent reviewer) updated S3's read rate
+  to 11,000 a second per partitioned prefix and gp3's maximums to 80,000 IOPS and 2,000 MiB/s (both changed from older
+  figures), corrected Object Lock's modes and a prerequisite link, and dropped an unsourced EFS billing remark. Runs 3
+  and 4 are of the final version.
