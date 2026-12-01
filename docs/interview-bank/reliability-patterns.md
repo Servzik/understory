@@ -381,3 +381,31 @@ or they are lost.
 **Chapter:** [G15](../07-observability-sre/15-disaster-recovery.md#split-brain-fencing-and-fail-back-measured).
 
 </details>
+
+### RP-13 A customer was charged twice during a Region failover, although every payment carries an idempotency key. How?
+
+`SRE, Platform · senior · idempotency`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** That an idempotency key only deduplicates where the key is stored.
+
+**Strong spoken answer.** The first attempt succeeded in one Region and the response was lost. The client failed
+over and retried in the other Region before the first write had replicated there, so that Region had never seen the
+key and charged again. I reproduced it with two PostgreSQL servers replicating both ways: with replication caught up
+the retry was deduplicated, and with replication paused it was accepted, giving one charge per Region. Fixes: send
+every attempt for a key or customer to one home Region, check keys synchronously across Regions, and pass the same
+key to the payment provider so the external charge is idempotent too. Stripe's API and AWS's Builders' Library both
+describe keys whose first result is saved and replayed, and rejected if the parameters differ.
+
+**Follow-up chain.**
+
+1. *What did the duplicate do to replication?* It raised `insert_exists`, which stops the apply worker until fixed by
+   hand, so later writes stopped crossing too.
+2. *Cost of home routing?* Keys homed in a failed Region wait for re-homing.
+
+**Weak answer and red flags.** "Idempotency keys make retries safe everywhere."
+
+**Chapter:** [K2](../11-system-design/02-multi-region-active-active.md#deep-dive-2-idempotency-across-a-failover-measured).
+
+</details>

@@ -175,6 +175,7 @@ nav:
       - 11-system-design/index.md
       - K0 Method and scoring rubric: 11-system-design/00-method-and-rubric.md
       - K1 Multi-tenant Kubernetes platform: 11-system-design/01-multi-tenant-kubernetes.md
+      - K2 Multi-region active-active: 11-system-design/02-multi-region-active-active.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
   - M. Behavioural:

@@ -13,6 +13,10 @@ Units are decimal (1 KB = 1,000 bytes, 1 TB = 10^12 bytes), as in most published
       bits a second on the wire for RATE messages of BYTES (payload only)
   estimate.py devices TOTAL PER_DEVICE
       how many devices (disks, machines) to cover a total, rounded up
+  estimate.py headroom REGIONS ZONES
+      capacity as a multiple of the load to survive losing one Region and one zone: R/(R-1) x Z/(Z-1)
+  estimate.py serial_writes RTT_MS [LOCAL_MS]
+      writes a second to one key when each waits a synchronous cross-Region round trip
 """
 import json, math, sys
 
@@ -54,10 +58,24 @@ def devices(total, per):
     return {"exact": total / per, "devices": math.ceil(total / per)}
 
 
+def headroom(regions, zones):
+    # capacity to provision, as a multiple of the load, so that losing one Region and then one zone in each remaining
+    # Region still leaves enough: R/(R-1) for the Regions (1 if there is only one), Z/(Z-1) for the zones (D10)
+    r = regions / (regions - 1) if regions > 1 else 1.0
+    z = zones / (zones - 1) if zones > 1 else 1.0
+    return {"regions": regions, "zones": zones, "region_factor": r, "zone_factor": z, "total_factor": r * z}
+
+
+def serial_writes(rtt_ms, local_ms=1.0):
+    # one key updated by a synchronous cross-Region commit at a time: each write waits local work plus one round trip
+    per = local_ms + rtt_ms
+    return {"ms_per_write": per, "writes_per_s_per_key": 1000.0 / per}
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], [float(a) for a in sys.argv[2:]]
     f = {"rate": rate, "storage": storage, "servers": servers, "inflight": inflight, "bandwidth": bandwidth,
-         "devices": devices}[cmd]
+         "devices": devices, "headroom": headroom, "serial_writes": serial_writes}[cmd]
     if cmd == "servers" and len(args) >= 5:
         args[4] = int(args[4])
     print(json.dumps(f(*args)))

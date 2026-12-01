@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0, K1.
+Sections are added as each Part K chapter is written. Written so far: K0 to K2.
 
 ## K0 Method and scoring rubric
 
@@ -34,3 +34,18 @@ force more clusters; isolation and blast radius do. Upgrades in waves.
 | Not isolated | API server, etcd, DNS names, cluster-scoped objects, nodes |
 | Limits (1.37) | 110 pods/node, 5,000 nodes, 150,000 pods |
 | SD-01 | 9,000 pods, 264 nodes with zone headroom |
+
+## K2 Multi-region active-active
+
+**The 60-second version.** Serve from every Region; give each customer's writes a home Region; replicate
+asynchronously for reads and DR; re-home by an operator-started runbook on Region loss. Multi-writer without
+coordination diverges or loses writes; idempotency keys only work where the key is stored. Two Regions of three
+zones need 3x the load.
+
+| | |
+|---|---|
+| Measured (PostgreSQL 18) | same row both sides: swapped, `update_origin_differs`; retry under lag: two charges, `insert_exists` stopped replication |
+| Fixes | home Region per key; pass idempotency keys to the provider; events instead of overwrites; synchronous where needed |
+| Capacity | R/(R-1) x Z/(Z-1): 2x3 = 3.0, 3x3 = 2.25 |
+| Sync writes | 30 ms RTT: 32/s per key; 80 ms: 12/s |
+| Failover | detect, decide (person), runbook (data plane), DNS caches; fence the old Region |

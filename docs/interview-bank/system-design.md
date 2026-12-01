@@ -130,6 +130,8 @@ partition between Regions (which side takes writes), a bad deploy (one Region at
 **Follow-ups.** *Active/active writes to the same order?* Partition ownership by order or user. *How do you prove the
 RTO?* Regular failovers ([G15](../07-observability-sre/15-disaster-recovery.md)).
 
+**Worked in full:** [K2](../11-system-design/02-multi-region-active-active.md), with a lab measuring conflicts and a duplicate charge across two Regions.
+
 </details>
 
 ### SD-05 "Our service runs in one Region. The CTO wants active-active in two. Walk me through it."
@@ -156,6 +158,8 @@ for both), hidden single-Region dependencies (identity, CI, DNS management).
 **Follow-ups.** *How do you find hidden dependencies?* Region evacuation drills. *Cost?* Roughly double capacity
 plus replication; compare with the cost of downtime.
 
+**Chapter:** [K2](../11-system-design/02-multi-region-active-active.md) (capacity: two Regions of three zones need 3x the load, 2x a single Region's).
+
 </details>
 
 ### SD-06 "Design a globally replicated user-profile store with low-latency reads everywhere."
@@ -180,6 +184,8 @@ conflict resolution silently dropping an edit.
 
 **Follow-ups.** *Strong consistency everywhere?* Synchronous replication, paying latency on writes. *Deletion for
 privacy?* Propagate deletes to replicas, caches and backups.
+
+**Chapter:** [K2](../11-system-design/02-multi-region-active-active.md) (home Region per key; what concurrent writes did in the lab).
 
 </details>
 

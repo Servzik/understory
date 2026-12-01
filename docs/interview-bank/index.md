@@ -37,7 +37,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [CI/CD](cicd.md) | 8, plus 10 in chapters E6 and E7 | in progress |
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
 | [Release engineering](release-engineering.md) | 6, plus 10 in chapters E10 and E11 | in progress |
-| [Database reliability](database-reliability.md) | 9, plus 5 in chapter G16 | in progress |
+| [Database reliability](database-reliability.md) | 10, plus 5 in chapter G16 | in progress |
 | [Cloud (AWS)](cloud-aws.md) | 45, plus 50 in chapters D1 to D10 | in progress |
 | [Security](security.md) | 3 (with chapter D3) | in progress |
 | [SRE and SLOs](sre-slo.md) | 4, plus 10 in chapters G1 and G2 | in progress |
@@ -45,11 +45,11 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Observability](observability.md) | 10, plus 15 in chapters G6 to G8 | in progress |
 | [Incident management](incident-management.md) | 8, plus 10 in chapters G10 and G11 | in progress |
 | [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
-| [Reliability patterns](reliability-patterns.md) | 12, plus 10 in chapters G14 and G15 | in progress |
+| [Reliability patterns](reliability-patterns.md) | 13, plus 10 in chapters G14 and G15 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
-| [System design prompts](system-design.md) | 30 prompts, plus 10 questions in chapters K0 and K1 | in progress |
+| [System design prompts](system-design.md) | 30 prompts, plus 15 questions in chapters K0 to K2 | in progress |
 
-Total so far: 636 full-format entries, 13 scenarios and 30 design prompts. The target for the finished handbook is in
+Total so far: 643 full-format entries, 13 scenarios and 30 design prompts. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

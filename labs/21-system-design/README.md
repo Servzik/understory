@@ -71,3 +71,31 @@ end.
   test used `team-b` as the intruder, but `team-b`'s own egress policy blocked it whatever `team-a` did, so a
   namespace without the bundle now plays that part.
 - **Run 2** reran the unpatched script (the patch had not applied). Runs 3 to 5 are of the final version.
+
+## K2: writes in two Regions (`run-k2.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k2.sh` (5 checks) passed 5/5 on runs 1, 2 and 3 on 2026-12-02 (PostgreSQL 18.7). **Time:**
+about 1 minute. Needs Docker, bash and Python 3.
+
+```bash
+bash labs/21-system-design/run-k2.sh
+```
+
+Two PostgreSQL 18.7 containers, `k2-east` and `k2-west`, on the internal network `k2-net`, each publishing `accounts`
+and `payments` and subscribing to the other with `origin = none` (`wal_level=logical`, `track_commit_timestamp=on`).
+Lag is made by disabling a subscription. Server logs go to `out/k2-DATE-TIME/`. No host ports; containers and network
+are removed at the end.
+
+| Section | What it does | Measured (runs 2 and 3) |
+|---|---|---|
+| 0. Setup | rows written on each side | crossed in 0.44-0.70 s (one machine: apply delay); no loop |
+| 1. Same row | both sides update account 1 while replication is paused | values swapped (east 200 west, west 100 east); `update_origin_differs` 1 on each |
+| 2. Idempotency | retry of a payment in the other Region, caught up and lagging | caught up: `INSERT 0 0`; lagging: `INSERT 0 1`, two charges, `insert_exists` and apply errors on both, a later payment did not cross |
+| 3. Home routing | both attempts sent to the key's home | `INSERT 0 1`, then `INSERT 0 0` |
+| 4. Computed | capacity for Regions x zones; synchronous writes per key | 1.5, 3.0, 2.25, 2.0 x load; 500, 32, 12 writes/s at 1, 30, 80 ms |
+
+### Break it
+
+1. Turn `track_commit_timestamp` off and rerun section 1.
+2. Resolve section 2 with `ALTER SUBSCRIPTION ... SKIP` and the LSN from the log.
+3. Record events instead of updating a balance in section 1.

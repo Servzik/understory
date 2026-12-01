@@ -276,3 +276,30 @@ PostgreSQL in some cases, freeze DDL and DCL, and bump sequences during switchov
 **Chapter:** [D9](../04-cloud/09-rds-aurora.md#major-version-upgrades-in-place-or-bluegreen-documentation-measured-analogue).
 
 </details>
+
+### DB-10 Two Regions replicate to each other and both accept writes. What happens when both update the same row?
+
+`SRE, DBRE · senior · multi-region`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Conflict resolution, and what each rule loses.
+
+**Strong spoken answer.** Something is lost or the copies diverge, depending on the rule. In a lab with PostgreSQL 18
+bidirectional logical replication (`origin = none`), each side applied the other's update over its own local
+change. The values swapped and stayed different. PostgreSQL counted `update_origin_differs`, which needs
+`track_commit_timestamp`, and its documentation says the remote update is always applied. Last writer wins, as in
+DynamoDB's default global tables, converges but silently drops the earlier write. To avoid conflicts: give each key
+one writer (a home Region), use commutative events rather than overwrites, or coordinate synchronously and pay a
+cross-Region round trip per write.
+
+**Follow-up chain.**
+
+1. *How do you detect divergence?* Conflict counters, apply errors, and reconciliation jobs comparing Regions.
+2. *Unique keys inserted in both?* `insert_exists` stops replication until resolved by hand.
+
+**Weak answer and red flags.** "The database handles it." "Last writer wins is fine for balances."
+
+**Chapter:** [K2](../11-system-design/02-multi-region-active-active.md#deep-dive-1-the-same-row-written-in-two-regions-measured).
+
+</details>
