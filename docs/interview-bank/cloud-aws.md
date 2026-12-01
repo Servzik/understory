@@ -369,3 +369,115 @@ with peering only, every VPC would need its own connection.
 **Chapter:** [D2](../04-cloud/02-connectivity.md#hybrid-site-to-site-vpn-and-direct-connect-documentation).
 
 </details>
+
+### CA-14 Walk me through how AWS decides whether a request is allowed.
+
+`SRE, Platform, Cloud, Security · senior · IAM evaluation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The documented evaluation order and the difference between grants and limits.
+
+**Strong spoken answer.** Everything starts implicitly denied. AWS first looks for an explicit Deny in every policy that
+applies: SCPs and RCPs, resource-based policies, identity-based policies, permissions boundaries and session
+policies; one ends it. SCPs then need an Allow at every level from the root to the account; they never grant, and
+RCPs act through their Denies because a full-access RCP is always attached. In the same account, a resource policy
+naming my user or my role session allows directly; otherwise my identity policies must allow (a resource policy naming
+the role ARN stands in for them), and then the boundary and any session policy must allow too. Cross-account, AWS does
+this in both accounts and needs Allow from both. I checked a small model of that order against 27 outcomes AWS's
+documentation states, and seven wrong variants each failed at least one, which is a good way to learn where intuition
+goes wrong.
+
+**Follow-up chain.**
+
+1. *Where does an "administrator" get denied?* SCP, boundary, session policy, or a Deny anywhere.
+2. *What is special about trust policies and KMS key policies?* They must allow the principal explicitly, even in the
+   same account.
+
+**Weak answer and red flags.** "Allow wins if any policy allows." "SCPs give accounts permissions."
+
+**Chapter:** [D3](../04-cloud/03-iam.md#how-aws-evaluates-a-request-documentation-computed).
+
+</details>
+
+### CA-15 A developer with AdministratorAccess gets AccessDenied creating a resource. Where do you look?
+
+`SRE, Cloud · senior · IAM troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Debugging in evaluation order rather than adding permissions.
+
+**Strong spoken answer.** `AdministratorAccess` is only an identity-based Allow, so I look at what can still deny, in
+order. CloudTrail for the exact call, the principal (usually a role session ARN) and the error. Then: an explicit Deny
+in any SCP on the path, an RCP on the resource's account, the resource policy, a permissions boundary on the role, or
+a session policy passed when the session was created; then an SCP level with no Allow for that action, since SCPs need
+an Allow at every level; then conditions, such as a Region restriction or a missing tag the policy requires. If the
+resource is encrypted, the KMS key policy too. The fix goes where the denial is, not into a broader identity policy.
+
+**Follow-up chain.**
+
+1. *A negated condition denies console users but not CLI users?* Probably a missing key: negated operators with a
+   missing key are true.
+2. *Sessions expire after an hour despite a 12-hour maximum?* Role chaining caps sessions at one hour.
+
+**Weak answer and red flags.** "Give them more permissions." "Admins cannot be denied."
+
+**Chapter:** [D3](../04-cloud/03-iam.md#explicit-and-implicit-deny-and-conditions-documentation-computed).
+
+</details>
+
+### CA-16 How do you let teams create their own IAM roles without letting them escalate privileges?
+
+`Platform, Security · senior · Permissions boundaries`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Boundaries as caps and the delegation pattern.
+
+**Strong spoken answer.** Permissions boundaries. A boundary is a managed policy set on a role or user that caps what
+its identity policies can grant and grants nothing itself: AWS's example caps a user to S3, CloudWatch and EC2, so a
+policy allowing `iam:CreateUser` does not work. For delegation, the team's own role may call `iam:CreateRole` and
+attach policies only with a condition that `iam:PermissionsBoundary` equals our boundary, and may not modify or delete
+that boundary policy or remove it from roles. Any role they create is then capped, so nobody can build a role more
+powerful than the boundary. SCPs add organization-wide limits on top.
+
+**Follow-up chain.**
+
+1. *Does a resource policy get around the boundary?* Naming the role ARN does not; naming a role session ARN or an IAM
+   user ARN in the same account does (documented).
+2. *`iam:PassRole`?* Restrict which roles can be passed to services, or the boundary can be sidestepped through a
+   service (practice).
+
+**Weak answer and red flags.** "Review every role by hand." "Boundaries grant the permissions."
+
+**Chapter:** [D3](../04-cloud/03-iam.md#roles-trust-policies-and-sts-documentation).
+
+</details>
+
+### CA-17 What do SCPs not do?
+
+`Platform, Cloud, Security · senior · AWS Organizations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The limits of SCPs, which candidates often overstate.
+
+**Strong spoken answer.** They never grant: users still need identity policies, and with no IAM policy a user has no
+access even if the SCPs allow everything. They need an Allow at every level from the root to the account, which is
+why `FullAWSAccess` is attached by default; remove it at one OU and that OU's accounts can do nothing. They do not
+apply to the management account, to service-linked roles, or to principals from outside the organization reaching
+resources through resource policies; resource control policies cover the resource side. They do apply to member
+accounts' root users.
+
+**Follow-up chain.**
+
+1. *How do you stop data leaving to outside accounts?* Resource-side controls: RCPs and conditions on
+   `aws:PrincipalOrgID`.
+2. *Where should workloads not run?* Not in the management account, since SCPs do not limit it (practice).
+
+**Weak answer and red flags.** "An SCP Allow at the root is enough." "SCPs protect the management account."
+
+**Chapter:** [D3](../04-cloud/03-iam.md#roles-trust-policies-and-sts-documentation).
+
+</details>

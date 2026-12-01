@@ -4,5 +4,5 @@
 
 Source files: D1: `labs/20-cloud/run-d1.sh`, the helper `d1.py`, the Terraform configurations `tf/cidr/main.tf` and
 `tf/vpc/main.tf`, and the namespace script `net/d1-net.sh`; D2: `run-d2.sh`, `d2.py`, `tf/conn/main.tf` and
-`net/d2-net.sh`. Chapters: [D1: VPC design](../04-cloud/01-vpc-design.md),
-[D2: Connectivity](../04-cloud/02-connectivity.md).
+`net/d2-net.sh`; D3: `run-d3.sh`, `d3.py` and `tf/iam/main.tf`. Chapters: [D1: VPC design](../04-cloud/01-vpc-design.md),
+[D2: Connectivity](../04-cloud/02-connectivity.md), [D3: IAM](../04-cloud/03-iam.md).

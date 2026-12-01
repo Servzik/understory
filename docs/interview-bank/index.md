@@ -38,7 +38,8 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
 | [Release engineering](release-engineering.md) | 6, plus 10 in chapters E10 and E11 | in progress |
 | [Database reliability](database-reliability.md) | 8, plus 5 in chapter G16 | in progress |
-| [Cloud (AWS)](cloud-aws.md) | 6, plus 5 in chapter D1 | in progress |
+| [Cloud (AWS)](cloud-aws.md) | 17, plus 15 in chapters D1 to D3 | in progress |
+| [Security](security.md) | 3 (with chapter D3) | in progress |
 | [SRE and SLOs](sre-slo.md) | 4, plus 10 in chapters G1 and G2 | in progress |
 | [Prometheus](prometheus.md) | 6, plus 10 in chapters G3 and G4 | in progress |
 | [Observability](observability.md) | 10, plus 15 in chapters G6 to G8 | in progress |
@@ -47,7 +48,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Reliability patterns](reliability-patterns.md) | 12, plus 10 in chapters G14 and G15 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 
-Total so far: 534 full-format entries and 13 scenarios. The target for the finished handbook is in
+Total so far: 558 full-format entries and 13 scenarios. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

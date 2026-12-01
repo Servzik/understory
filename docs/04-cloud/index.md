@@ -1,6 +1,6 @@
 # Part D: Cloud
 
-Chapters D1 and D2 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters D1 to D3 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -8,7 +8,7 @@ are in `PROGRESS.md`.
 |---|---|---|---|
 | D1 | [VPC design: subnets, routing, NAT, IPv6](01-vpc-design.md) | P0 | written |
 | D2 | [Connectivity: peering, Transit Gateway, PrivateLink, endpoints](02-connectivity.md) | P0 | written |
-| D3 | IAM: policy evaluation, roles, STS, federation | P0 | planned |
+| D3 | [IAM: policy evaluation, roles, STS, federation](03-iam.md) | P0 | written |
 | D4 | Multi-account strategy | P0 | planned |
 | D5 | EKS specifics | P0 | planned |
 | D6 | Load balancers: ALB, NLB, GWLB | P0 | planned |

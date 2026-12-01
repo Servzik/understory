@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1, D2.
+Sections are added as each Part D chapter is written. Written so far: D1 to D3.
 
 ## D1 VPC design
 
@@ -34,3 +34,20 @@ service sees the load balancer. Gateway endpoints (S3, DynamoDB) are free routes
 | PrivateLink | NLB + endpoint service; consumer-side addresses; proxy protocol v2 for client IP |
 | Endpoints | gateway: route, free, this VPC; interface: ENI per AZ, private DNS, 50 per VPC |
 | Hybrid | VPN 2 tunnels x 1.25 Gbps (5 large); Direct Connect 1/10/100/400 Gbps; private, public, transit VIFs |
+
+## D3 IAM
+
+**The 60-second version.** Default deny; an explicit Deny anywhere wins. SCPs need an Allow at every level and never
+grant; boundaries and session policies cap; identity or (same account) resource policies grant; cross-account needs
+both accounts. Roles: trust plus permissions, temporary credentials from STS. External IDs stop confused deputies.
+CI uses OIDC with an exact subject condition.
+
+| | |
+|---|---|
+| Order | Deny anywhere; SCP Allow every level; resource policy (user/session); identity; boundary; session |
+| Cross-account | caller's identity side AND resource policy |
+| Conditions | AND across operators and keys, OR across values; missing key false, negated true |
+| STS | 1 h default, up to 12 h; chaining 1 h; GetSessionToken up to 36 h |
+| Third parties | vendor-issued `sts:ExternalId`; services: `aws:SourceArn` / `aws:SourceAccount` |
+| GitHub OIDC | aud `sts.amazonaws.com`; exact `sub`; environment jobs change the subject |
+| Lab | 27/27 documented cases, 7/7 wrong variants caught; plan accepted `*` and missing subjects |

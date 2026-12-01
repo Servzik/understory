@@ -116,3 +116,51 @@ namespaces only. Lock file `out/d2.lock`. No host ports.
   AWS's rule, with the counter showing where the packets stop; the plan counts are described as confirming the
   configuration's shape, not as findings about AWS; and endpoint acceptance is optional for the provider, not
   required. Runs 3 and 4 are of this version.
+
+## Part D3: IAM (`run-d3.sh`, runs 5 and 6)
+
+**Status: tested.** `run-d3.sh` (6 checks) passed 6/6 on runs 5 and 6 on 2026-12-01 (Terraform 1.17.1, AWS provider
+6.74.0, OpenSSL 3.0.8 in netshoot v0.9, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d3.sh
+```
+
+Terraform runs in the container `d3-tf` on a copy of `tf/iam` (an OIDC provider, a CI role with a boundary and a
+permissions policy, a third-party role, an SCP; `aws_iam_policy_document` renders every policy offline) in the work
+folder `labs/20-cloud/out/d3-DATE-TIME/`, five times with different GitHub subject conditions. `d3.py` holds a model of
+AWS's documented evaluation logic, its documented cases, and the OIDC analogue (standard library only); OpenSSL in the
+container `d3-ssl` checks the signatures again. Lock file `out/d3.lock`. No host ports, no network namespaces.
+
+| Section | What it does | Measured or computed (runs 5 and 6) |
+|---|---|---|
+| 1. IAM plans | six resources, five policy documents in the plan JSON; five GitHub subject conditions | exit code 2 for all five, including `*` and no subject, which IAM refuses at creation; flagged only by `d3.py` |
+| 2. Evaluation model | 27 cases with outcomes stated in AWS's documentation; 7 deliberately wrong variants | 27/27 matched; every wrong variant failed at least one case |
+| 3. Confused deputy | the planned third-party trust policy (`sts:ExternalId` 12345) | vendor with 12345 allowed; 67890, none, or another account denied |
+| 4. OIDC | 2048-bit RSA key and JWKS made here; GitHub-style RS256 tokens verified like `AssumeRoleWithWebIdentity` | edited subject, wrong audience, expired: rejected; openssl agreed; branch, environment, organization and no-subject conditions admitted 1, 1, 4 and 5 of 5 tokens |
+
+### Break it
+
+1. Plan with `gh_sub=repo:octo-org/octo-repo:*` and read which tokens get credentials.
+2. Remove the Deny on `*log*` buckets from the case `single-explicit-deny` in `d3.py`. What decides it now?
+3. Make the mutant `boundary-ignored` the default. Which documented cases fail?
+4. Send the vendor's request with `sts:ExternalId` 12345 from another account. Why is it still denied?
+
+### What you should now be able to explain
+
+- The order AWS evaluates policies in, and where an administrator still gets AccessDenied.
+- Cross-account access as two evaluations; resource policies by principal type.
+- The confused deputy and the external ID.
+- OIDC federation for CI, and what each GitHub subject condition admits.
+
+### What the earlier runs taught (D3)
+
+- **Run 1** passed 5 of 6: the openssl check of the edited token verified, because the test fed it the genuine
+  main-branch token's signature over byte-identical claims; it now checks the pull-request signature the forged token
+  actually carries. **Run 2** repeated run 1 unchanged (the fix had not been applied). **Run 3** passed 5 of 6:
+  openssl's error details on stderr were read as its verdict; only its verdict lines are kept now.
+- **Review.** A sceptical re-read against the saved AWS and GitHub pages (by the author, not an independent
+  reviewer) corrected the chapter's account of token validation: AWS documents the signature check against the
+  JWKS, the audience match and the trust conditions, while the issuer and expiry checks in the analogue are standard
+  ID-token validation, now labelled as such; and added the wrong-variant test, so that agreeing with the documented
+  cases means something. Runs 5 and 6 are of this version, with identical output.
