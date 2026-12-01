@@ -729,3 +729,110 @@ with an entry that is monitored.
 **Chapter:** [D5](../04-cloud/05-eks.md#people-and-workloads-access-entries-and-pod-identity-documentation-planned).
 
 </details>
+
+### CA-27 Users see occasional 502s from an ALB under steady traffic, with no deployments. What do you suspect?
+
+`SRE, Platform · senior · Load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Keep-alive and idle timeouts between a proxy and its targets.
+
+**Strong spoken answer.** The ALB keeps connections to targets open and reuses them. If the target's keep-alive
+timeout is shorter than the ALB's idle timeout (60 seconds by default), the target sometimes closes a connection just
+as the ALB sends a request on it, and the ALB answers 502; AWS's troubleshooting page lists exactly this, a TCP RST or
+FIN from the target while a request was outstanding. Evidence: 502s from the load balancer with no target status code
+in access logs, spread evenly in time (practice). Fix: the target's keep-alive longer than the idle timeout. Other 502
+causes to rule out: malformed responses, headers over 32 K, TLS errors to the target.
+
+**Follow-up chain.**
+
+1. *Why not a 504?* A 504 is a timeout (no connection in 10 s, or no response within the idle timeout); a closed
+   connection is a 502.
+2. *Would retries hide it?* For idempotent requests a client retry would, which is why it can go unnoticed.
+
+**Weak answer and red flags.** "The backend is overloaded." "Increase the instance size."
+
+**Chapter:** [D6](../04-cloud/06-load-balancers.md#502-503-and-504-documentation-measured-analogue).
+
+</details>
+
+### CA-28 Every target in a target group is failing health checks, yet traffic still reaches them. Is that a bug?
+
+`SRE, Platform · senior · Health checks`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Fail-open behaviour and health-check design.
+
+**Strong spoken answer.** No: AWS documents that when all targets fail health checks at the same time, ALBs and NLBs
+fail open and route to all of them, and NLBs also fail open with an empty target group; an ALB returns 503 only when
+there are no registered targets. The design avoids a self-inflicted total outage when the health check itself, or a
+shared dependency, is what is broken. The lesson is in the health check: test that the target can serve, cheaply, and
+not dependencies that fail for every target at once. A HAProxy analogue in the lab answered 503 in the same situation,
+which is a reminder that load balancers differ here.
+
+**Follow-up chain.**
+
+1. *What does an NLB do when one target turns unhealthy?* Sends TCP resets on client connections to it, unless
+   failing open (documentation).
+2. *How do you alarm?* On healthy host count per target group and AZ, not only on 5xx.
+
+**Weak answer and red flags.** "Health checks must be broken in AWS." "Make the health check call the database."
+
+**Chapter:** [D6](../04-cloud/06-load-balancers.md#502-503-and-504-documentation-measured-analogue).
+
+</details>
+
+### CA-29 Instance targets or IP targets for an EKS service behind a load balancer?
+
+`Platform, SRE · senior · EKS load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Target types, hops, client IP and draining with pods.
+
+**Strong spoken answer.** IP targets register pod addresses directly, which the VPC CNI makes possible (D5): no extra
+hop through a node port, load balancer health checks per pod, and draining per pod during rollouts. Instance targets
+register nodes and reach pods through node ports, an extra hop and possibly another AZ (practice). For NLBs the
+default client IP preservation differs: on for instance targets, off for IP targets with TCP or TLS, where PROXY
+protocol v2 or the preservation attribute is needed. I would use IP targets and make pod termination graceful, with
+the deregistration delay longer than the longest request.
+
+**Follow-up chain.**
+
+1. *What breaks with pod churn?* Registration lag: the load balancer may send to a pod that is shutting down unless
+   readiness and termination are coordinated (practice).
+2. *Fargate?* Only IP targets reach Fargate pods (practice).
+
+**Weak answer and red flags.** "They're the same." "Instance targets are always faster."
+
+**Chapter:** [D6](../04-cloud/06-load-balancers.md#choosing-a-load-balancer-and-a-target-type-documentation-planned).
+
+</details>
+
+### CA-30 One target in a small Availability Zone is overloaded while others are idle. Why?
+
+`SRE, Cloud · senior · Cross-zone load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Cross-zone load balancing and AZ balance.
+
+**Strong spoken answer.** Clients reach load balancer nodes per AZ through DNS, roughly evenly. With cross-zone load
+balancing off, each node spreads its share only over targets in its own AZ, so an AZ with fewer targets gives each of
+them more. AWS's example: 2 targets in one AZ and 8 in another get 25% and 6.25% each with cross-zone off, 10% each
+with it on; the lab's rule reproduced it and, with 1 and 3 targets, gave the lone target three times the load of each
+other one. NLBs and GWLBs have cross-zone off by default; ALBs have it on at the load balancer and can turn it off per
+target group. Fix: balance targets across AZs, or turn cross-zone on and accept cross-AZ traffic.
+
+**Follow-up chain.**
+
+1. *Why leave it off?* AZ isolation and no cross-AZ data charges.
+2. *Autoscaling?* Make the group balance capacity across AZs (practice).
+
+**Weak answer and red flags.** "The load balancer is broken." "Round robin is always even."
+
+**Chapter:** [D6](../04-cloud/06-load-balancers.md#cross-zone-load-balancing-documentation-computed).
+
+</details>

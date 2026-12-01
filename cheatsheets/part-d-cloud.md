@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D5.
+Sections are added as each Part D chapter is written. Written so far: D1 to D6.
 
 ## D1 VPC design
 
@@ -83,3 +83,19 @@ per node, not addresses per subnet. Access entries for people, Pod Identity for 
 | Identity | access entries (`API` mode); Pod Identity (pods.eks.amazonaws.com) or IRSA |
 | Versions | 14 + 12 months; $0.10 / $0.60 per cluster-hour; rollback within 7 days |
 | Upgrades (computed) | 1.33 to 1.37: 4 control plane steps; nodes 2 or 4 rollouts (EKS says both) |
+
+## D6 Load balancers
+
+**The 60-second version.** ALB for HTTP routing (client in X-Forwarded-For), NLB for TCP/UDP and static IPs (client
+IP preserved or in PROXY v2), GWLB for appliances. ALB 502: target closed or broke the connection or was deregistered
+mid-request; 503: no registered targets (all unhealthy fails open); 504: timeouts. Chain timeouts, drain longer than
+requests, balance AZs.
+
+| | |
+|---|---|
+| 502 / 503 / 504 | closed, malformed, deregistered / no targets / 10 s connect, idle timeout |
+| Timeouts | ALB idle 60 s; NLB TCP idle 350 s; target keep-alive above the idle timeout |
+| Draining | dereg delay 300 s default (0-3600); slow start (ALB, not with LOR) |
+| Client IP | ALB: XFF; NLB: preservation (off for ip + TCP/TLS) or PROXY v2 |
+| Cross-zone | ALB on; NLB, GWLB off; uneven AZs overload the small AZ's targets |
+| Lab | plan refused delay 4000 only; analogue 504 at the timeout, 502s, drain vs cut |

@@ -131,6 +131,7 @@ nav:
       - D3 IAM: 04-cloud/03-iam.md
       - D4 Multi-account strategy: 04-cloud/04-multi-account.md
       - D5 EKS specifics: 04-cloud/05-eks.md
+      - D6 Load balancers: 04-cloud/06-load-balancers.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
       - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md

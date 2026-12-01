@@ -257,3 +257,54 @@ planned four times. `d5.py` holds the VPC CNI model, the subnet allocator and th
   contradicted itself (8 pods hold 20 addresses by default, 30 from 10 pods), and an overstatement that a node holds
   30 addresses whatever it runs; and labelled unsourced Fargate claims as practice. Runs 3 and 4 are of this version,
   with identical output.
+
+## Part D6: load balancers (`run-d6.sh`, runs 4 and 5)
+
+**Status: tested.** `run-d6.sh` (6 checks) passed 6/6 on runs 4 and 5 on 2026-12-01 (Terraform 1.17.1, AWS provider
+6.74.0, HAProxy 3.2.9, netshoot v0.9, Docker Desktop 29.9.3 with WSL 2). **Time:** about 2 minutes.
+
+```bash
+bash labs/20-cloud/run-d6.sh
+```
+
+Terraform runs in the container `d6-tf` on a copy of `tf/lb` (an ALB, an NLB and a GWLB with target groups and
+listeners), planned five times, in the work folder `labs/20-cloud/out/d6-DATE-TIME/`. The analogue runs on an internal
+Docker network `d6-net` (no outside access, no host ports): HAProxy in `d6-lb` with `net/d6-haproxy.cfg` (its runtime
+API on port 9999 of that network only), three backends `d6-b1` to `d6-b3` running `net/d6-backend.py`, and a client
+`d6-client`. Lock file `out/d6.lock`.
+
+| Section | What it does | Measured or computed (runs 4 and 5) |
+|---|---|---|
+| 1. Plans | three load balancer types; four documented constraints | 9 resources; deregistration delay 4000 refused (exit 1); one-subnet ALB, least outstanding requests with slow start, NLB slow start planned (exit 2) |
+| 2. Status codes | slow, resetting, malformed, unhealthy and absent targets | 504 after the 3 s server timeout, 502 for reset and malformed responses, 503 for all unhealthy and none in service (an ALB fails open for the first) |
+| 3. Client address | HTTP, TCP, TCP with PROXY protocol v2 | the HTTP target saw the client in X-Forwarded-For; TCP only the proxy until PROXY v2 carried the client |
+| 4. Draining | a 6 s request on a draining target; the drain period ending first | 200 from the draining target, new requests elsewhere; cut at 3.5-3.6 s (curl exit 52) |
+| 5. Cross-zone | the documented rule against AWS's example; other layouts | example reproduced; [1, 3] targets per AZ: the lone target 3x the others with cross-zone off |
+
+### Break it
+
+1. Raise `timeout server` above 5 s and request `/slow?s=5`.
+2. Send the PROXY-protocol frontend to the plain TCP port.
+3. Plan the NLB's IP target group without `preserve_client_ip` and read the planned value.
+4. Compute cross-zone shares for [2, 2, 6] targets per AZ.
+
+### What you should now be able to explain
+
+- ALB, NLB and GWLB, and their target types.
+- The causes of an ALB's 502, 503 and 504, and failing open.
+- Client addresses through X-Forwarded-For, client IP preservation and PROXY protocol v2.
+- Draining, the deregistration delay, and cross-zone load balancing.
+
+### What the earlier runs taught (D6)
+
+- **Run 1** passed 5 of 6: the request meant to be in flight while its target drained was started as a background
+  job inside the client container's shell and was not in flight when expected, so the cut never happened (and the
+  first draining result could not be trusted either). Both requests now start from the host as background `docker
+  exec` calls, and the script confirms the session is on the backend (`show sess`) before draining. **Run 2** behaved
+  correctly but failed its check on a newline in the response; **run 3** passed 6 of 6 before a last tidy-up.
+- **Review.** A re-read against the saved AWS pages (by the author, not an independent reviewer) changed the design
+  and the text: the first configuration combined least outstanding requests with slow start, which AWS documents
+  cannot be combined (now a plan variant that plan accepts); ALBs and NLBs fail open when all targets are unhealthy,
+  so HAProxy's 503 in that case is labelled as a difference, and a test with no targets in service was added for
+  the ALB's real 503; AWS documents a 502 when the deregistration delay ends mid-request, where HAProxy closed the
+  connection. Runs 4 and 5 are of this version.
