@@ -219,6 +219,8 @@ a compromised build (short-lived credentials, isolated runners), a bad shared te
 **Follow-ups.** *How do you cut queue times without doubling cost?* Scale to the working-day curve, cache, test
 selection. *Flaky tests?* Quarantine with owners and a deadline.
 
+**Worked in full:** [K3](../11-system-design/03-cicd-platform.md), with a simulation of the runner fleet checked against Erlang C.
+
 </details>
 
 ### SD-08 "Builds take 40 minutes and engineers wait. Redesign the pipeline."
@@ -244,6 +246,8 @@ dependencies, test selection missing a real dependency.
 **Follow-ups.** *Target?* Agree one, such as feedback in under ten minutes. *How do you keep it fast?* Track pipeline
 time as a metric with an owner.
 
+**Chapter:** [K3](../11-system-design/03-cicd-platform.md) (split queue time from run time; warm pools).
+
 </details>
 
 ### SD-09 "Design safe production deploys for 300 microservices."
@@ -267,6 +271,8 @@ budgets ([G1](../07-observability-sre/01-slis-slos-error-budgets.md)).
 cannot be rolled back, the deploy system itself down.
 
 **Follow-ups.** *Low traffic?* Longer bake times, synthetic traffic. *Config changes?* Same pipeline as code.
+
+**Chapter:** [K3](../11-system-design/03-cicd-platform.md) (delivery through GitOps, trust in the pipeline).
 
 </details>
 

@@ -99,3 +99,39 @@ are removed at the end.
 1. Turn `track_commit_timestamp` off and rerun section 1.
 2. Resolve section 2 with `ALTER SUBSCRIPTION ... SKIP` and the LSN from the log.
 3. Record events instead of updating a balance in section 1.
+
+## K3: sizing a CI runner fleet (`run-k3.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k3.sh` (3 checks) passed 3/3 on runs 2 and 3 on 2026-12-02, with identical output (the
+simulation is seeded). Everything is **simulated or computed**; nothing is measured on a real CI system. **Time:**
+about 15 seconds. Python 3 only.
+
+```bash
+bash labs/21-system-design/run-k3.sh
+python3 labs/21-system-design/k3sim.py day autoscale 30 2 1000 scheduled
+```
+
+`k3sim.py` is a discrete-event simulation of one FIFO queue served by runners. Its assumptions: 12,000 jobs a day,
+an hourly working-day profile peaking at 20.2 a minute, exponential job times with a mean of 8 minutes, and a 2-minute
+start for new autoscaled runners. Autoscaling follows ARC's documented `minRunners` rule. Each policy runs 20 seeded
+days.
+
+| Section | What it does | Result (runs 2 and 3) |
+|---|---|---|
+| 1. Validation | M/M/c, 10 runners, 8 erlangs, 300,000 jobs | P(wait) 0.404 against Erlang C 0.409; mean wait 1.58 against 1.64 min |
+| 2. Static | 77 (average), 175 (Erlang C at peak), 190 runners | median wait 255 min; worst-day p95 2.66 min; never queued, 34% busy |
+| 3. Autoscale | from zero; warm pool 50 in 08-18; warm pool 50 all day | every job waits 2 min, 1,998 runner-hours; 6.8% of working-hour jobs wait, 2,140; 6%, 2,815 |
+
+### Break it
+
+1. A 5-minute start time.
+2. `maxRunners` 150.
+3. Fixed 8-minute jobs instead of exponential.
+
+### What the earlier runs taught (K3)
+
+- **Before run 1** the Erlang C function overflowed for pools over about 170 (factorials); it now uses the Erlang B
+  recursion. A single simulated day showed one bad hour for the 175-runner pool, so every policy now runs 20 seeded
+  days and reports the typical and the worst day. A claim that the warm pool's waiting jobs were all outside its hours
+  was checked and found partly wrong (6.8% of working-hour jobs waited too); the simulator now prints the split.
+  **Run 1** passed 3 of 3 before that split was added.

@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K2.
+Sections are added as each Part K chapter is written. Written so far: K0 to K3.
 
 ## K0 Method and scoring rubric
 
@@ -49,3 +49,17 @@ zones need 3x the load.
 | Capacity | R/(R-1) x Z/(Z-1): 2x3 = 3.0, 3x3 = 2.25 |
 | Sync writes | 30 ms RTT: 32/s per key; 80 ms: 12/s |
 | Failover | detect, decide (person), runbook (data plane), DNS caches; fence the old Region |
+
+## K3 CI/CD platform
+
+**The 60-second version.** Size runners from offered load (jobs a minute x minutes per job) at the peak, with margin
+below full utilisation. Ephemeral runners in pools by trust and size, autoscaled with a scheduled warm pool, remote
+caches with complete keys, OIDC credentials, signed artefacts promoted by digest, GitOps delivery. Watch queue time.
+
+| | |
+|---|---|
+| SD-07 load | 12,000 jobs a day, 8 min each, peak 20/min: 162 erlangs (67 average) |
+| Static (simulated) | 77: median wait 255 min · 175 (Erlang C): worst-day p95 2.7 min · 190: never queued, 34% busy |
+| Autoscale (simulated) | from zero: every job +2 min, half the runner-hours · warm 50 in 08-18: 93% start at once, +7% |
+| ARC | target = minRunners + assigned jobs, cap maxRunners; no schedule (cron) |
+| Trust | ephemeral, pools by trust, OIDC, SHA pins, env vars for untrusted text, signed digests |

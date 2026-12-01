@@ -279,3 +279,56 @@ immediately."
 **Chapter:** [E7](../05-iac-cicd-gitops/07-runners-caching-artefacts.md#registry-deletes-and-garbage-collection-measured-registry3).
 
 </details>
+
+### CI-09 How many CI runners do 1,000 engineers need?
+
+`DevOps, Platform · senior · capacity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Turning usage into offered load, and knowing why the average is the wrong size.
+
+**Strong spoken answer.** Start from jobs a day, minutes per job and the working-day peak. With 12,000 jobs of 8
+minutes and a peak of about 20 jobs a minute, about 160 runners are busy at once at peak against 67 on the daily
+average; that number, arrival rate times job length, is the offered load in erlangs. In a simulation checked against
+Erlang C, a pool sized for the average had a median wait of over four hours. The Erlang-sized pool of 175 met its
+target on typical days but not on bad ones at 92% busy. About 190 never queued, but ran about 34% busy over the day.
+Ephemeral autoscaled runners cost about half as much and turn the question into start time and warm pools.
+
+**Follow-up chain.**
+
+1. *Where do the inputs come from?* The CI system's history: jobs per hour and durations.
+2. *Why leave margin above Erlang C?* Near full utilisation, an ordinary busier hour builds a backlog.
+3. *One pool or several?* Larger pools queue less, but trust levels and machine sizes need separate pools.
+
+**Weak answer and red flags.** "One runner per engineer." Sizing for the daily average.
+
+**Chapter:** [K3](../11-system-design/03-cicd-platform.md#deep-dive-1-sizing-the-runner-fleet-simulated).
+
+</details>
+
+### CI-10 After moving to autoscaled ephemeral runners, every build is two minutes slower. What do you do?
+
+`DevOps, Platform · senior · runners`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Cold starts and warm pools.
+
+**Strong spoken answer.** Scaling from zero means each job waits for a runner to start, plus cold caches. In a
+simulation with a 2-minute start, every job waited exactly that. Actions Runner Controller's `minRunners` keeps idle
+runners ready: its documented target is `minRunners` plus assigned jobs, capped by `maxRunners`. Size the warm pool
+near arrival rate times start time (20 a minute x 2 minutes = 40, so 50) and schedule it for working hours. ARC has
+no schedule, and its documentation suggests a cron job. In the simulation that started 93% of working-hour jobs at
+once for 7% more runner-hours. Also shorten the start: smaller images, pre-pulled images, remote caches.
+
+**Follow-up chain.**
+
+1. *Why not keep a large static pool?* It pays for the night: about 34% busy in the simulation.
+2. *Off-hours jobs?* They still pay the start; usually acceptable.
+
+**Weak answer and red flags.** "Go back to persistent runners" (they leak between jobs, measured in E7).
+
+**Chapter:** [K3](../11-system-design/03-cicd-platform.md#deep-dive-1-sizing-the-runner-fleet-simulated).
+
+</details>

@@ -3,7 +3,8 @@
 ---
 
 Source files: `labs/21-system-design/run-k0.sh` and the helper `estimate.py`; `run-k1.sh` with `k1/kind.yaml`,
-`k1/tenant.yaml` and `k1/guard.yaml`; `run-k2.sh`. Chapters:
+`k1/tenant.yaml` and `k1/guard.yaml`; `run-k2.sh`; `run-k3.sh` with `k3sim.py`. Chapters:
 [K0: System design method and scoring rubric](../11-system-design/00-method-and-rubric.md),
 [K1: Multi-tenant Kubernetes platform](../11-system-design/01-multi-tenant-kubernetes.md),
-[K2: Multi-region active-active service](../11-system-design/02-multi-region-active-active.md).
+[K2: Multi-region active-active service](../11-system-design/02-multi-region-active-active.md),
+[K3: CI/CD platform for 1,000 engineers](../11-system-design/03-cicd-platform.md).
