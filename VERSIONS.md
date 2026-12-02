@@ -15,7 +15,7 @@ Re-check this file before an interview loop: several of these change every few m
 | kind | v0.33.0, default node image `kindest/node:v1.37.0` | Installed (CLI only; no Docker here) | <https://github.com/kubernetes-sigs/kind/releases> |
 | Helm | v4.3.2 | Installed | `helm version --short` |
 | Kyverno | v1.20.0 (2026-11-12), Helm chart 3.10.0; supports Kubernetes 1.34 to 1.37 | CLI installed; controller from docs | <https://github.com/kyverno/kyverno/releases/tag/v1.20.0> |
-| Cosign | v3.1.4 (2026-10-20) | Installed | <https://github.com/sigstore/cosign/releases> |
+| Cosign | v3.1.4 (2026-10-20) | Installed on 2026-11-17; on 2026-12-02 not on PATH, F6 runs the image `ghcr.io/sigstore/cosign/cosign:v3.1.4` by digest | <https://github.com/sigstore/cosign/releases> |
 | sigstore/cosign-installer (GitHub Action) | v4.1.3 (v4 is required for Cosign v3) | Docs | <https://github.com/sigstore/cosign-installer/releases> |
 | Syft | v1.55.0 installed; v1.57.1 is latest upstream | Installed | <https://github.com/anchore/syft/releases> |
 | Grype | v0.121.3; vulnerability DB schema v6 | Installed | <https://github.com/anchore/grype/releases> |

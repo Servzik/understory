@@ -20,6 +20,8 @@ pinned by digest, Terraform 1.17.1 with AWS provider 6.74.0 for offline plans; a
 kind; about 12 minutes). See the F4 part below.
 **Also:** F5 (`run-f5.sh`, runs 1 and 2 on 2026-12-02; Syft 1.55.0, Grype 0.121.3, Trivy 0.76.2; about 6
 minutes). See the F5 part below.
+**Also:** F6 (`run-f6.sh`, runs 2 and 3 on 2026-12-02; Cosign 3.1.4 as a container image pinned by digest;
+about 1.5 minutes). See the F6 part below.
 
 ## Goal
 
@@ -451,3 +453,17 @@ Builds `f5-pip` (Python 3.9.0 base, `requests` 2.19.1 by pip) and `f5-vendored` 
 of one image with Grype; prints gate counts; and runs one OpenVEX statement through both scanners in
 several identifier forms (`f5/make_vex.py`, `f5/alpine-both-scanners.openvex.json`). Counts change as
 the databases update, so it asserts relations only.
+
+## Part F6: Sigstore taken apart (`run-f6.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f6.sh
+```
+
+No identity of our own is needed: the script verifies the keyless signatures Sigstore's release
+pipeline put on `ghcr.io/sigstore/cosign/cosign:v3.1.4` and on that release's `cosign_checksums.txt`.
+It lists the two signature referrers, decodes the Fulcio certificate with openssl, runs `verify` and
+`verify-blob` with right, wrong and wildcard identities and a tampered file, verifies offline with a
+cached TUF root and with an explicit `trusted_root.json`, checks the Rekor inclusion proof and
+checkpoint signature by hand (`f6/rekor_proof.py`) and a consistency proof against today's log
+(`f6/rekor_consistency.py`).

@@ -122,3 +122,14 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | SBOM interchange | Debian purls need `upstream=`; Grype on Trivy's SBOM: 82 vs 535 |
 | Gates | new findings; critical + fixable or KEV; one scanner; rebuild bases |
 | VEX in Trivy | `pkg:oci` product, Trivy purls, registry scan; Grype: repo-digest product, Syft purls |
+
+## F6 Sigstore in depth
+
+| | |
+|---|---|
+| Cert | 10 min; SAN identity; `57264.1.8` issuer; SCT = logged to CT |
+| Time | logged time inside cert window (measured 1 s after issuance) |
+| Policy | pin `--certificate-identity` and `--certificate-oidc-issuer`; `.*` verifies anyone |
+| Rekor | inclusion proof + signed checkpoint; consistency proof = append-only |
+| Offline | `--trusted-root trusted_root.json`; TUF cache alone failed |
+| Compromise | detect via CT log and Rekor monitoring; deny digests or window; rotate; re-sign |

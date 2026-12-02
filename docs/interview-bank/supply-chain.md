@@ -1,8 +1,9 @@
 # Interview bank: Supply chain, policy as code and signed-image admission
 
-Nineteen entries here plus three worked in
+Twenty-three entries here plus three worked in
 [F1](../06-devsecops-supply-chain/01-threat-model.md#interview-section), five in
-[F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md#interview-section) and six in
+[F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md#interview-section), four in
+[F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md#interview-section) and six in
 [F8](../06-devsecops-supply-chain/08-signed-image-admission.md#interview-section). Answer aloud before
 opening each block. Tags use the format `track · level · topic`.
 
@@ -584,5 +585,110 @@ check the scan target, and keep a test per statement.
 **Weak answer and red flags.** "Add it to the ignore file instead."
 
 **Chapter:** [F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md), [F8](../06-devsecops-supply-chain/08-signed-image-admission.md).
+
+</details>
+
+### SC-20 Our admission policy verifies Cosign signatures. Is that enough to stop an attacker's image?
+
+`Security, Platform · senior · Sigstore policy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that keyless verification is only as strong as its identity policy.
+
+**Strong spoken answer.** Only if it pins who signed. A keyless signature proves that someone who
+obtained an OIDC token signed the digest; anyone can get one with a free account. In a handbook lab,
+verifying Sigstore's own release with `--certificate-identity-regexp '.*'` passed, while the right
+identity with the wrong issuer, or a plausible GitHub workflow identity, failed. So the policy must pin
+the certificate identity (for GitHub, the workflow path and ref) and the issuer, per repository, and
+require digests. I would read the certificate of a known-good artefact to get the exact values.
+
+**Follow-up chain.**
+
+1. *What if the pipeline itself is compromised?* It signs malicious images with the right identity; that is
+   the provenance and build-hardening problem (F7).
+
+**Weak answer and red flags.** "Signed images are safe."
+
+**Chapter:** [F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md), [F8](../06-devsecops-supply-chain/08-signed-image-admission.md).
+
+</details>
+
+### SC-21 What exactly does Rekor prove, and how would you check it without trusting Cosign?
+
+`Security · staff · transparency logs`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Understanding transparency logs beyond "it's a ledger".
+
+**Strong spoken answer.** Rekor proves to anyone holding its public key that an entry is in a log whose
+state Rekor signed. A bundle carries the entry, an inclusion proof and a signed checkpoint. In a lab I
+recomputed the Merkle root from the entry and 24 sibling hashes (leaf is SHA-256 of 0x00 plus the
+entry, nodes SHA-256 of 0x01 plus both children), matched the checkpoint, and verified the checkpoint
+signature with openssl and the key from the trusted root; one flipped bit broke each step. Inclusion
+alone does not show Rekor gives everyone the same log; consistency proofs between signed tree heads do,
+and in the lab a 32-hash proof showed the log had only grown by 870 million entries since signing.
+
+**Follow-up chain.**
+
+1. *Who runs consistency checks?* Monitors and auditors; verifiers should consume their alerts.
+
+**Weak answer and red flags.** "Rekor stops bad signatures."
+
+**Chapter:** [F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md).
+
+</details>
+
+### SC-22 We verify signatures in an air-gapped cluster. What do we need?
+
+`Platform, Security · senior · offline verification`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing which parts of verification need the network.
+
+**Strong spoken answer.** The bundle is self-contained: certificate, signature, Rekor proof, signed
+checkpoint and timestamps. What the verifier needs from outside is the trust root: Fulcio CA
+certificates, Rekor and CT log keys and timestamp authority certificates. Cosign gets it through TUF,
+and in a lab a full TUF cache was not enough offline, because the TUF client first checks for a newer
+root; passing `--trusted-root trusted_root.json` verified with no network. So we mirror the trust root
+into the air gap through a controlled channel, refresh it on a schedule because Sigstore rotates keys,
+and test offline verification in CI.
+
+**Follow-up chain.**
+
+1. *And admission controllers?* Configure them with the same trust root; check how each one loads it.
+
+**Weak answer and red flags.** "Cache the images and it works."
+
+**Chapter:** [F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md).
+
+</details>
+
+### SC-23 What happens if Fulcio, Rekor or the OIDC provider is compromised?
+
+`Security · staff · threat model`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Sigstore's threat model and the role of monitoring.
+
+**Strong spoken answer.** If the OIDC provider or an account is compromised, Fulcio issues valid
+certificates for that identity and signatures verify. Sigstore's docs say every certificate goes to a
+CT log and every signature to Rekor, so the compromise is detectable, but Fulcio does not watch the log:
+the identity owner must monitor it. If Fulcio is compromised it can issue certificates for anyone; the
+CT log makes that visible and the trust root can be updated. If Rekor misbehaves, signed tree heads and
+consistency checks expose a forked or rewritten log. In every case the defence is detection plus a
+response: deny the affected digests or time window at admission, rotate, and re-sign from a clean
+pipeline.
+
+**Follow-up chain.**
+
+1. *What do you monitor concretely?* Certificates and Rekor entries for your identities that your pipelines did not make.
+
+**Weak answer and red flags.** "Sigstore can't be compromised" or "then signing is pointless".
+
+**Chapter:** [F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md).
 
 </details>
