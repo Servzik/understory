@@ -1231,3 +1231,78 @@ standby to full size in regular drills.
 **Chapter:** [D10](../04-cloud/10-resilience.md#quotas-documentation-computed).
 
 </details>
+
+### CA-46 Design a three-region network in GCP. What is different from AWS?
+
+`Platform, Network · senior · GCP networking`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The global VPC.
+
+**Strong spoken answer.** Google's docs say a VPC network, with its routes and firewall rules, is global and subnets
+are regional, so one network with a subnet per region connects all three regions without peering or a transit hub.
+For many teams I would use Shared VPC: a host project owns the network and service projects use its subnets. The
+trade-off is blast radius: a bad firewall rule or route is global, so I would use hierarchical firewall policies,
+restrict network admin roles, and stage changes. In AWS the same estate is three regional VPCs joined by peering or
+Transit Gateway, with regional isolation by default.
+
+**Follow-up chain.**
+
+1. *Is VPC Network Peering transitive?* No, as in AWS and Azure; Network Connectivity Center is the hub option.
+
+**Weak answer and red flags.** Drawing one VPC per region with peering out of AWS habit, or not mentioning blast radius.
+
+**Chapter:** [D12](../04-cloud/12-gcp-azure-equivalents.md).
+
+</details>
+
+### CA-47 How is Azure's identity and access model different from AWS IAM?
+
+`Security, Platform · senior · Azure identity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Directory versus resource authorisation.
+
+**Strong spoken answer.** Identities (users, groups, service principals, managed identities) live in Microsoft
+Entra ID, a directory separate from the resources. Access to Azure resources is Azure RBAC: role assignments at one
+of four scopes (management group, subscription, resource group, resource) that children inherit. Management groups
+nest up to six levels and each subscription has one parent. So the questions are which directory, which scope, and
+what is inherited, rather than AWS's per-account IAM policies plus SCPs. Machine identity is a managed identity;
+for AKS pods it is Microsoft Entra Workload ID with a federated identity credential.
+
+**Follow-up chain.**
+
+1. *What is the equivalent of an SCP?* Azure Policy assignments on management groups, as guardrails rather than permissions.
+
+**Weak answer and red flags.** "Azure has IAM users like AWS."
+
+**Chapter:** [D12](../04-cloud/12-gcp-azure-equivalents.md), [D3](../04-cloud/03-iam.md).
+
+</details>
+
+### CA-48 Compare pod networking on EKS, GKE and AKS.
+
+`Platform · senior · managed Kubernetes`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** IP planning and modes.
+
+**Strong spoken answer.** EKS's VPC CNI gives pods VPC IPs, so VPC address space is the constraint (prefix
+delegation helps). GKE VPC-native clusters use alias IP ranges from subnet secondary ranges, so pods are routable in
+the VPC. AKS offers Azure CNI Overlay, where pods get IPs from a separate CIDR and traffic leaving the cluster is
+SNAT'd to the node, saving VNet space but making pods unaddressable from other VNets; flat modes give VNet IPs;
+kubenet retires on 31 March 2028. All three offer an eBPF data plane (Cilium-based on GKE Dataplane V2 and Azure
+CNI Powered by Cilium).
+
+**Follow-up chain.**
+
+1. *What changes on GKE Autopilot?* Google manages nodes and bills general-purpose pods by their requests.
+
+**Weak answer and red flags.** Assuming pods always get VPC IPs.
+
+**Chapter:** [D12](../04-cloud/12-gcp-azure-equivalents.md), [D5](../04-cloud/05-eks.md), [C11](../03-kubernetes/11-cluster-networking.md).
+
+</details>

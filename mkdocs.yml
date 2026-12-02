@@ -145,6 +145,7 @@ nav:
       - D9 RDS and Aurora: 04-cloud/09-rds-aurora.md
       - D10 Resilience: 04-cloud/10-resilience.md
       - D11 Cost optimisation and FinOps: 04-cloud/11-cost-finops.md
+      - D12 GCP and Azure equivalents: 04-cloud/12-gcp-azure-equivalents.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
       - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md

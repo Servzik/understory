@@ -41,7 +41,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
 | [Release engineering](release-engineering.md) | 7, plus 10 in chapters E10 and E11 | in progress |
 | [Database reliability](database-reliability.md) | 11, plus 5 in chapter G16 | in progress |
-| [Cloud (AWS)](cloud-aws.md) | 45, plus 50 in chapters D1 to D10 | in progress |
+| [Cloud (AWS, with GCP and Azure equivalents)](cloud-aws.md) | 48, plus 54 in chapters D1 to D10 and D12 | complete for Part D |
 | [FinOps and cloud cost](finops.md) | 8, plus 4 in chapter D11 | complete for D11 |
 | [Security](security.md) | 12 (with chapters D3, F9 and F10), plus 9 in chapters F9 and F10 | in progress |
 | [Platform engineering](platform.md) | 14 (one from C24), plus 26 in chapters J1 to J8 | complete for Part J |
@@ -56,7 +56,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 865 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 868 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

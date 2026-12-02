@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D11.
+Sections are added as each Part D chapter is written. Written so far: D1 to D12 (Part D complete).
 
 ## D1 VPC design
 
@@ -172,3 +172,14 @@ redundant failures multiply. DR from backup/restore to active/active. Quotas are
 | Transfer | cross-AZ $0.01/GB each way; NAT $0.045/GB; S3 gateway endpoint free; egress from $0.09/GB |
 | Telemetry | CloudWatch Logs $0.50/GB ingested |
 | FinOps | Inform -> Optimize -> Operate; unit cost; owners and budgets |
+
+## D12 GCP and Azure equivalents
+
+| | AWS | GCP | Azure |
+|---|---|---|---|
+| Container | account | project | subscription |
+| Network | regional VPC | global VPC, regional subnets | regional VNet, subnets span zones |
+| Peering | non-transitive | non-transitive | nontransitive |
+| Access | IAM + SCPs | IAM on org > folders > projects | Entra ID + RBAC at 4 scopes + Azure Policy |
+| Pod identity | IRSA / Pod Identity | Workload Identity Federation | Entra Workload ID |
+| Pod IPs | VPC CNI | VPC-native alias IPs | CNI Overlay (kubenet retires 2028-03-31) |
