@@ -155,6 +155,7 @@ nav:
       - E6 CI/CD architecture and engines: 05-iac-cicd-gitops/06-cicd-architecture.md
       - E7 Runners, caching and artefacts: 05-iac-cicd-gitops/07-runners-caching-artefacts.md
       - E8 GitOps with Argo CD and Flux: 05-iac-cicd-gitops/08-gitops-argocd-flux.md
+      - E9 Progressive delivery: 05-iac-cicd-gitops/09-progressive-delivery.md
       - E10 Trunk-based development and release safety: 05-iac-cicd-gitops/10-trunk-based-release-safety.md
       - E11 Database migrations in pipelines: 05-iac-cicd-gitops/11-database-migrations.md
   - F. DevSecOps and Supply Chain:

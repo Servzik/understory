@@ -14,6 +14,6 @@ are in `PROGRESS.md`.
 | E6 | [CI/CD architecture and engines](06-cicd-architecture.md) | P0 | written |
 | E7 | [Runners, caching and artefacts](07-runners-caching-artefacts.md) | P0 | written |
 | E8 | [GitOps with Argo CD and Flux](08-gitops-argocd-flux.md) | P0 | written |
-| E9 | Progressive delivery | P1 | planned |
+| E9 | [Progressive delivery](09-progressive-delivery.md) | P1 | written |
 | E10 | [Trunk-based development and release safety](10-trunk-based-release-safety.md) | P0 | written |
 | E11 | [Database migrations in pipelines](11-database-migrations.md) | P0 | written |

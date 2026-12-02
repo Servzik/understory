@@ -226,3 +226,13 @@ ALTER TABLE t ADD CONSTRAINT k CHECK (c >= 0) NOT VALID;  ALTER TABLE t VALIDATE
 CREATE INDEX CONCURRENTLY t_c ON t (c);    -- not inside BEGIN; no short statement_timeout; check pg_index.indisvalid
 SELECT pid, pg_blocking_pids(pid), wait_event_type, now() - xact_start, query FROM pg_stat_activity ORDER BY xact_start;
 ```
+
+## E9 Progressive delivery
+
+| | |
+|---|---|
+| Canary | setWeight -> analysis -> ...; replica ratio without a traffic router |
+| Blue/green | preview Service, pre-promotion analysis, switch active; old RS 30 s |
+| Analysis | SLIs of the new version; Job metric exit 0 = pass; failureLimit; initialDelay |
+| Lab | bad canary aborted in 20 s with 2.5 to 3.9% user errors; blue/green 0%; good canary 33 s |
+| Exposure | weight x error rate x time |

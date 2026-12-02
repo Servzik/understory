@@ -39,7 +39,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Terraform and IaC](terraform-iac.md) | 13, plus 20 in chapters E1 to E4 | in progress |
 | [CI/CD](cicd.md) | 10, plus 10 in chapters E6 and E7 | in progress |
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
-| [Release engineering](release-engineering.md) | 7, plus 10 in chapters E10 and E11 | in progress |
+| [Release engineering](release-engineering.md) | 10, plus 14 in chapters E9 to E11 | complete for E9 to E11 |
 | [Database reliability](database-reliability.md) | 11, plus 5 in chapter G16 | in progress |
 | [Cloud (AWS, with GCP and Azure equivalents)](cloud-aws.md) | 48, plus 54 in chapters D1 to D10 and D12 | complete for Part D |
 | [FinOps and cloud cost](finops.md) | 8, plus 4 in chapter D11 | complete for D11 |
@@ -56,7 +56,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 868 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 871 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

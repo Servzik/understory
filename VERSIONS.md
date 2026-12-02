@@ -82,6 +82,10 @@ Re-check this file before an interview loop: several of these change every few m
 | metrics-server | 0.9.0 (chart 3.14.0) | Installed on kind (C22 lab) | <https://github.com/kubernetes-sigs/metrics-server/releases> |
 | vCluster | chart 0.38.0 (2026-11-17; the docs call 0.38 a limited-availability release) | Installed on kind (C24 lab) | <https://www.vcluster.com/docs> |
 | KWOK | v0.8.0 (2026-06-23) | Installed on kind (C25 lab) | <https://github.com/kubernetes-sigs/kwok/releases> |
+| Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |
+| Crossplane | 2.5.0 (2026-11-24), provider-kubernetes v1.4.1 | Installed on kind (E5 lab) | <https://github.com/crossplane/crossplane/releases> |
+| Pulumi | 3.277.0 (2026-11-18), pulumi-kubernetes 4.35.0 | Run in a container (E5 lab) | <https://github.com/pulumi/pulumi/releases> |
+| ansible-core | 2.22.1, kubernetes.core 6.6.0 | Run in a container (E5 lab) | <https://pypi.org/project/ansible-core/> |
 | Python | 3.14.3 | Installed | `py --version` |
 | MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 (Material end of life announced for 2027-05-05; successor Zensical) | Installed | `pip list`; notice printed by `mkdocs serve` |
 | Docker Desktop | 29.9.3 (WSL2 backend) | Installed | `docker version` |

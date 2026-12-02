@@ -165,3 +165,19 @@ What the earlier runs taught:
   `NOT NULL ... NOT VALID`, `NOT NULL` and `now()` defaults, foreign-key and `DROP COLUMN` locks, WAL and
   dead tuples of the backfill, the app running during the expand step.
 - **Run 4:** a value set inside a `{ } | tee` block was lost in the subshell; it now goes through a file.
+
+## Part E9: canary and blue/green with Argo Rollouts (`run-e9.sh`)
+
+**Status: tested.** Runs 2 and 3 passed on 2026-12-03 (run 1 had the same rollout results but read the users'
+figures before the load finished; fixed).
+
+```bash
+bash labs/13-gitops-argocd/run-e9.sh   # about 6 minutes; KEEP=1 keeps cluster e9
+```
+
+Argo Rollouts v1.10.2 (release manifest applied server-side: its CRDs are too large for client-side apply) on kind
+cluster `e9`. `e9/flaky.py` serves a version and an error rate from the environment; `e9/check.py` is the analysis
+Job (200 requests, fail above 2%); `e9/rollouts.yaml` holds the AnalysisTemplate, a canary Rollout `web` (5 replicas;
+20%, analysis, 60%, 10 s pause) and a blue/green Rollout `bg` (3 replicas, pre-promotion analysis), and a Fortio pod
+that plays the users. The script sends a good and a bad version through each strategy and reports the decision,
+its time and the users' errors.

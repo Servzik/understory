@@ -216,3 +216,76 @@ carry a service's full load before its weight reaches 100%. Finish by decommissi
 **Chapter:** [K7](../11-system-design/07-zero-downtime-migration.md#deep-dive-3-moving-200-services-to-a-new-cluster-sd-20-method).
 
 </details>
+
+### RE-08 Your canary was aborted, yet customers still complained. Why, and what do you change?
+
+`SRE · senior · canary exposure`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Exposure is weight x error rate x time.
+
+**Strong spoken answer.** A canary limits who sees a bad version; it does not prevent it. In a handbook lab one pod in
+five served a version with a 30% error rate for the 20 seconds its analysis took, and 2.5 to 3.9% of users' requests
+failed before the abort. Levers: a smaller first step (a traffic router gives exact small weights; replica counting
+cannot go below one pod), a faster or more sensitive analysis, synthetic checks before real traffic, and blue/green
+or flags for changes where any exposure is unacceptable.
+
+**Follow-up chain.**
+
+1. *Why not make the analysis instant?* Too few samples cannot tell a bad version from noise; there is a floor.
+
+**Weak answer and red flags.** "The canary failed, so nobody was affected."
+
+**Chapter:** [E9](../05-iac-cicd-gitops/09-progressive-delivery.md).
+
+</details>
+
+### RE-09 Your canary analysis fails good releases about once a week. Diagnose.
+
+`SRE · senior · analysis noise`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Measurement quality.
+
+**Strong spoken answer.** Check what the analysis measures and when. Common causes: measuring a target in
+transition (in a lab, a pre-promotion run that started while the preview Service's endpoints were changing counted
+connection errors and failed a good version at 3%; an initial delay fixed it), too few samples for the threshold,
+absolute thresholds that background errors cross, and metrics that include the stable version. Fixes: wait for
+readiness, more samples, compare canary with stable rather than with a fixed number, and an inconclusive state
+instead of failure when data is thin.
+
+**Follow-up chain.**
+
+1. *What did the fix cost?* The delay lengthened exposure to genuinely bad canaries (7 errors became 20 to 31 in the lab).
+
+**Weak answer and red flags.** Raising the threshold until it never fails.
+
+**Chapter:** [E9](../05-iac-cicd-gitops/09-progressive-delivery.md).
+
+</details>
+
+### RE-10 Canary, blue/green or feature flags?
+
+`Platform · fundamental · release strategies`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Exposure, capacity and reversibility.
+
+**Strong spoken answer.** Canary sends a growing share of real traffic to the new version with analysis between
+steps: limited exposure, no double capacity, needs good metrics. Blue/green runs a full new copy behind a preview
+Service and switches all traffic after analysis: in the lab users saw zero errors from a bad version, but it costs
+double capacity and the switch is all-at-once. Flags release behaviour without deploying, per user or tenant, and
+turn off instantly, at the cost of flag debt. They combine: deploy with a canary, release risky features behind flags.
+
+**Follow-up chain.**
+
+1. *Which for a payment flow?* Flags for the behaviour, canary or blue/green for the binary, with a tight SLI gate.
+
+**Weak answer and red flags.** Treating them as interchangeable names.
+
+**Chapter:** [E9](../05-iac-cicd-gitops/09-progressive-delivery.md), [E10](../05-iac-cicd-gitops/10-trunk-based-release-safety.md).
+
+</details>
