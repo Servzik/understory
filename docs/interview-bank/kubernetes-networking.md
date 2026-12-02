@@ -180,3 +180,51 @@ differs too).
 **Chapter:** [C14](../03-kubernetes/14-ingress-gateway.md#what-ingress-nginx-did-that-the-gateway-does-not-measured).
 
 </details>
+
+### KN-06 After you applied default-deny, every request fails, even ones you allowed. Why?
+
+`Platform, SRE · fundamental · NetworkPolicy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** DNS is egress too.
+
+**Strong spoken answer.** Default-deny egress also blocks DNS, so requests by Service name fail before they start; in
+a handbook lab they timed out exactly like requests by pod IP. The fix is an egress allow to the kube-dns pods in
+`kube-system` on UDP and TCP 53, applied before the deny. Then I check the other usual suspects: a namespaceSelector
+using a label the namespace does not have (use `kubernetes.io/metadata.name`), and `policyTypes` defaulting to Ingress
+when a policy has no egress rules.
+
+**Follow-up chain.**
+
+1. *Why TCP 53 too?* Large DNS responses fall back to TCP.
+
+**Weak answer and red flags.** "Restart CoreDNS."
+
+**Chapter:** [C15](../03-kubernetes/15-networkpolicy.md).
+
+</details>
+
+### KN-07 You removed an allow during an incident. The attacker's connection is still open. How?
+
+`Security, SRE · senior · NetworkPolicy semantics`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that existing connections are implementation-defined.
+
+**Strong spoken answer.** The Kubernetes docs leave it to the CNI whether a policy change affects existing
+connections. In a lab, after port 9000 was removed from the allow, a stream kept flowing on kindnet (7 lines before,
+22 to 23 after 15 seconds) while new connections were refused; on Cilium the same stream stopped. So during an incident I
+do not rely on the policy change alone: I quarantine the pod with a deny-all policy and restart or delete it after
+preserving evidence, or use a CNI-specific deny that I have tested.
+
+**Follow-up chain.**
+
+1. *How would you know which behaviour you have?* Test it, as the lab does; it is a property of the CNI version.
+
+**Weak answer and red flags.** "NetworkPolicy drops every packet immediately."
+
+**Chapter:** [C15](../03-kubernetes/15-networkpolicy.md), [F10](../06-devsecops-supply-chain/10-runtime-security.md).
+
+</details>

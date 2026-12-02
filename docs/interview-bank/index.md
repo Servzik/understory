@@ -26,7 +26,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Containers](containers.md) | 8, plus 13 in chapters C1 to C3 | in progress |
 | [Kubernetes internals](kubernetes-internals.md) | 13, plus 30 in chapters C4 to C9 | in progress |
 | [Kubernetes workloads](kubernetes-workloads.md) | 4, plus 5 in chapter C10 | in progress |
-| [Kubernetes networking](kubernetes-networking.md) | 5, plus 20 in chapters C11 to C14 | in progress |
+| [Kubernetes networking](kubernetes-networking.md) | 7, plus 24 in chapters C11 to C15 | in progress |
 | [Kubernetes storage](kubernetes-storage.md) | 2, plus 5 in chapter C18 | in progress |
 | [Kubernetes security](kubernetes-security.md) | 5, plus 10 in chapters C19 and C20 | in progress |
 | [Kubernetes operations](kubernetes-operations.md) | 7, plus 10 in chapters C23 and C26 | in progress |
@@ -53,7 +53,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 815 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 821 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

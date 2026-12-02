@@ -1,0 +1,9 @@
+# C15 lab cluster: no default CNI; the script installs Cilium for its extended policies.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c15-cilium
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

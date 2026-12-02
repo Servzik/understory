@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C14, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C15, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -386,3 +386,12 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | Cache | manifests first, narrow COPY, strict `.dockerignore`; keyed on content |
 | Harden | non-root, read-only root, drop ALL, RuntimeDefault, no privilege escalation |
 | Debug | `kubectl debug pod --image=busybox --target=app --profile=restricted`; inherits pod UID; cannot remove |
+
+## C15 NetworkPolicy
+
+| | |
+|---|---|
+| Default deny | `podSelector: {}`, `policyTypes: [Ingress, Egress]` + DNS allow (UDP/TCP 53 to kube-dns) |
+| Does nothing? | missing namespace label; `policyTypes` defaulted to Ingress; another allow |
+| Existing connections | implementation-defined: kindnet kept, Cilium cut |
+| Beyond the API | Cilium L7 (403), toFQDNs, ingressDeny; AdminNetworkPolicy/ClusterNetworkPolicy |

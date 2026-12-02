@@ -158,3 +158,16 @@ Nothing to do: the script deletes its clusters (unless `KEEP_CLUSTER=1`; then
 - How a ClusterIP connection is translated and kept, which client address a pod sees, and why iptables mode scales worse than nftables or eBPF.
 - How many queries one lookup costs, what each dnsPolicy gives a pod, and what NodeLocal DNSCache changes.
 - Who owns each Gateway API resource, what each status condition means, and what changes when moving off ingress-nginx.
+
+## Part C15: NetworkPolicy on kindnet and Cilium (`run-c15.sh`)
+
+**Status: tested.** runs 5 and 6 (earlier runs exposed test races, fixed) passed on 2026-12-02.
+
+```bash
+bash labs/06-kubernetes-networking/run-c15.sh   # about 12 minutes; KEEP=1 keeps c15 and c15-cilium
+```
+
+Cluster `c15` (kindnet): default deny in both directions (`c15-policies.yaml`), DNS and app allows, and two
+policies that do nothing useful (`c15-mistakes.yaml`). An established connection is tested on kindnet and on cluster
+`c15-cilium` (Cilium 1.20.4, one operator replica because the default two cannot be scheduled on one node). Then
+CiliumNetworkPolicies (`c15-cilium-policies.yaml`): an L7 HTTP rule, FQDN egress and an explicit deny.

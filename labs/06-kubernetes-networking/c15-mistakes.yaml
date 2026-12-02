@@ -1,0 +1,20 @@
+# Two policies that look right and do nothing useful:
+#  1. allow from namespace "other" by a label the namespace does not have (name: other)
+#  2. an "egress lockdown" for web that only lists ingress rules, so policyTypes defaults to [Ingress]
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: web-from-other-wrong-label, namespace: c15}
+spec:
+  podSelector: {matchLabels: {app: web}}
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {name: other}}}]
+      ports: [{port: 8080}]
+---
+# 2. Meant to lock down the client in "other", but with no policyTypes and no egress section it only
+#    selects Ingress: the pod's outbound traffic is untouched.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: lockdown-client, namespace: other}
+spec:
+  podSelector: {matchLabels: {app: client}}
+  ingress: []
