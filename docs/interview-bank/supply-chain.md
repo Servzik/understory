@@ -1,6 +1,8 @@
 # Interview bank: Supply chain, policy as code and signed-image admission
 
-Twelve entries here plus six worked in
+Nineteen entries here plus three worked in
+[F1](../06-devsecops-supply-chain/01-threat-model.md#interview-section), five in
+[F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md#interview-section) and six in
 [F8](../06-devsecops-supply-chain/08-signed-image-admission.md#interview-section). Answer aloud before
 opening each block. Tags use the format `track · level · topic`.
 
@@ -478,5 +480,109 @@ proves the code is benign, so least privilege and runtime hardening stay.
 **Weak answer and red flags.** A list of tools with no mapping to threats. "We scan images, so we're covered."
 
 **Chapter:** [F1](../06-devsecops-supply-chain/01-threat-model.md).
+
+</details>
+
+### SC-16 The scanner shows no findings for a library we know is vulnerable. How can that happen?
+
+`Security, DevOps · senior · SBOM coverage`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that SBOMs and scanners see metadata, not code.
+
+**Strong spoken answer.** The cataloguer lists what left metadata: package databases, language
+metadata such as dist-info, build information in Go and Rust binaries, and binaries it can fingerprint.
+In a handbook lab, `requests` 2.19.1 installed with pip was found with five CVEs by Syft, Grype and
+Trivy; the same code copied in without its dist-info still ran but was invisible to all three. Other
+causes: an SBOM from another tool whose identifiers the scanner cannot use, a stale database, or a
+filter such as only-fixed. I would check the SBOM for the package first, then the scanner's match
+details.
+
+**Follow-up chain.**
+
+1. *How do you prevent it?* Ban unmanaged copies; record vendored code at build time; track package
+   counts per image as a coverage signal.
+
+**Weak answer and red flags.** "The scanner says it's clean, so it's clean."
+
+**Chapter:** [F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md).
+
+</details>
+
+### SC-17 Grype reports 505 findings and Trivy 296 for the same image. Which is right?
+
+`Security · senior · scanner disagreement`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Explaining disagreement from evidence instead of picking a favourite.
+
+**Strong spoken answer.** Probably both, for what each claims. In the handbook's lab, most of Grype's
+extra findings were self-compiled `python` and `openssl` binaries matched against NVD by CPE, which
+Trivy's docs say it does not support; on an end-of-life Alpine image Grype added NVD CPE matches with no
+known fix, while Trivy listed only the 48 the distro had fixed; and 24 shared findings had different
+severities because Grype used Debian's rating and Trivy fell back to NVD. Where both understood the
+package, such as `requests` and `urllib3`, the CVE lists were identical. I compare by match type and
+data source, pick one scanner for the gate, and use the other as a second opinion.
+
+**Follow-up chain.**
+
+1. *Which would you gate on?* Whichever your team can triage consistently; keep its database fresh.
+
+**Weak answer and red flags.** "Trivy is more accurate" or "more findings means better" with no evidence.
+
+**Chapter:** [F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md).
+
+</details>
+
+### SC-18 A supplier sends CycloneDX SBOMs. Can you just scan those?
+
+`Security, Platform · staff · SBOM interchange`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that valid SBOMs are not equally useful.
+
+**Strong spoken answer.** Only after checking their identifiers. In a lab, Grype scanned two valid
+CycloneDX SBOMs of the same image: 535 matches from Syft's and 82 from Trivy's. Syft's Debian purls
+carried `upstream=` with the source package that Debian's advisories use; Trivy kept the source name
+in its own property, so Grype matched 11 Debian packages instead of 59. I would check purl qualifiers,
+distro information and source packages, rescan the artefact myself where I have it, index SBOMs by
+digest for incident queries, and agree a format profile with suppliers.
+
+**Follow-up chain.**
+
+1. *And their VEX?* Test that each statement suppresses in your scanners; identifier forms differ.
+
+**Weak answer and red flags.** "CycloneDX is a standard, so any tool reads it the same."
+
+**Chapter:** [F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md).
+
+</details>
+
+### SC-19 You published a VEX statement and the finding still shows. Debug it.
+
+`Security · senior · VEX`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing how scanners match VEX.
+
+**Strong spoken answer.** A VEX statement applies only when its product and subcomponent identifiers
+equal what the scanner computed. In the handbook's lab one OpenVEX statement for an Alpine OpenSSL CVE
+worked in Grype with the image's repository digest as product and Syft-style purls; Trivy ignored it
+until the product was a `pkg:oci` purl and the package purls used Trivy's `distro=3.14.0` form, and
+even then not for a scan of a saved tar, only of the registry image. A single document listing both
+forms worked in both. So I compare the identifiers in the scanner's own SBOM output with the VEX,
+check the scan target, and keep a test per statement.
+
+**Follow-up chain.**
+
+1. *Who may write VEX?* Owners of the product; sign it, or anyone can suppress findings.
+
+**Weak answer and red flags.** "Add it to the ignore file instead."
+
+**Chapter:** [F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md), [F8](../06-devsecops-supply-chain/08-signed-image-admission.md).
 
 </details>

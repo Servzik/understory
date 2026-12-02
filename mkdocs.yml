@@ -153,6 +153,7 @@ nav:
       - F2 Policy as code on IaC: 06-devsecops-supply-chain/02-policy-as-code-iac.md
       - F3 Admission control with Kyverno: 06-devsecops-supply-chain/03-kyverno-admission.md
       - F4 Kyverno vs Gatekeeper vs VAP: 06-devsecops-supply-chain/04-kyverno-gatekeeper-vap.md
+      - F5 SBOMs and vulnerability management: 06-devsecops-supply-chain/05-sbom-vuln-management.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
   - G. Observability and SRE:
       - 07-observability-sre/index.md

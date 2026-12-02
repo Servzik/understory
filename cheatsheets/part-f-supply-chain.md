@@ -112,3 +112,13 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | Audit existing | no | PolicyReports | constraint status (60 s, 20 listed) |
 | Webhook scope | n/a | what policies match | everything |
 | Cost per check (kind) | ~0.01-0.03 ms | ~1.3 ms | ~0.7-1 ms |
+
+## F5 SBOMs, scanners, VEX
+
+| | |
+|---|---|
+| Blind spot | no metadata = not in the SBOM (vendored `requests`: 0 findings in both scanners) |
+| Grype > Trivy | binaries by NVD CPE; NVD fallbacks; Debian vs NVD severity |
+| SBOM interchange | Debian purls need `upstream=`; Grype on Trivy's SBOM: 82 vs 535 |
+| Gates | new findings; critical + fixable or KEV; one scanner; rebuild bases |
+| VEX in Trivy | `pkg:oci` product, Trivy purls, registry scan; Grype: repo-digest product, Syft purls |

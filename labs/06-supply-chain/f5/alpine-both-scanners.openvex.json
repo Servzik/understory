@@ -1,0 +1,53 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://example.invalid/vex/alpine-3.14.0-both-scanners",
+  "author": "Shop platform team",
+  "timestamp": "2026-12-02T10:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2021-3711"
+      },
+      "products": [
+        {
+          "@id": "index.docker.io/library/alpine@sha256:adab3844f497ab9171f070d4cae4114b5aec565ac772e2f2579405b78be67c96",
+          "subcomponents": [
+            {
+              "@id": "pkg:apk/alpine/libssl1.1@1.1.1k-r0?arch=x86_64&distro=alpine-3.14.0"
+            },
+            {
+              "@id": "pkg:apk/alpine/libssl1.1@1.1.1k-r0?arch=x86_64&distro=3.14.0"
+            },
+            {
+              "@id": "pkg:apk/alpine/libcrypto1.1@1.1.1k-r0?arch=x86_64&distro=alpine-3.14.0"
+            },
+            {
+              "@id": "pkg:apk/alpine/libcrypto1.1@1.1.1k-r0?arch=x86_64&distro=3.14.0"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/alpine@sha256%3Aadab3844f497ab9171f070d4cae4114b5aec565ac772e2f2579405b78be67c96?repository_url=index.docker.io%2Flibrary%2Falpine",
+          "subcomponents": [
+            {
+              "@id": "pkg:apk/alpine/libssl1.1@1.1.1k-r0?arch=x86_64&distro=alpine-3.14.0"
+            },
+            {
+              "@id": "pkg:apk/alpine/libssl1.1@1.1.1k-r0?arch=x86_64&distro=3.14.0"
+            },
+            {
+              "@id": "pkg:apk/alpine/libcrypto1.1@1.1.1k-r0?arch=x86_64&distro=alpine-3.14.0"
+            },
+            {
+              "@id": "pkg:apk/alpine/libcrypto1.1@1.1.1k-r0?arch=x86_64&distro=3.14.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The service never calls the SM2 decryption routine affected by this CVE."
+    }
+  ]
+}

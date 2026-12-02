@@ -18,6 +18,8 @@ pinned by digest, Terraform 1.17.1 with AWS provider 6.74.0 for offline plans; a
 `kindest/node:v1.37.0`; about 12 minutes). See the F3 part below.
 **Also:** F4 (`run-f4.sh`, runs 2 and 3 on 2026-12-02; Kyverno 1.20.0, Gatekeeper 3.23.1, Kubernetes 1.37.0 on
 kind; about 12 minutes). See the F4 part below.
+**Also:** F5 (`run-f5.sh`, runs 1 and 2 on 2026-12-02; Syft 1.55.0, Grype 0.121.3, Trivy 0.76.2; about 6
+minutes). See the F5 part below.
 
 ## Goal
 
@@ -436,3 +438,16 @@ namespace; the same default as a Kyverno `MutatingPolicy`, Gatekeeper `Assign` m
 `MutatingAdmissionPolicy`. The script reads each engine's webhook defaults, audits pods that existed
 before the policies, scales each engine to zero, and reads per-webhook and per-policy admission latency
 from the API server's `/metrics` (`f4/admission_metrics.py`). Manifests are in `f4/manifests/`.
+
+## Part F5: SBOM coverage, scanner disagreement and VEX (`run-f5.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f5.sh
+```
+
+Builds `f5-pip` (Python 3.9.0 base, `requests` 2.19.1 by pip) and `f5-vendored` (the same code without
+`dist-info`) from `f5/pip` and `f5/vendored`; writes Syft SBOMs in three formats; scans both images and
+`alpine:3.14.0` with Grype and Trivy and compares them (`f5/compare.py`); scans Syft's and Trivy's SBOMs
+of one image with Grype; prints gate counts; and runs one OpenVEX statement through both scanners in
+several identifier forms (`f5/make_vex.py`, `f5/alpine-both-scanners.openvex.json`). Counts change as
+the databases update, so it asserts relations only.
