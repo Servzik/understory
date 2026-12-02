@@ -1,0 +1,72 @@
+# A platform API: teams ask for a database by intent (engine, size, storage); a controller (not part of
+# this lab) would create the StatefulSet, Service and backups. The API server alone enforces the schema,
+# the defaults and the CEL rules below.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: databases.platform.example.com
+spec:
+  group: platform.example.com
+  scope: Namespaced
+  names: {plural: databases, singular: database, kind: Database, shortNames: [pdb]}
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: false
+      deprecated: true
+      deprecationWarning: "platform.example.com/v1alpha1 Database is deprecated; use v1 (sizeGB is now storageGB)"
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [engine]
+              properties:
+                engine: {type: string, enum: [postgres, mysql]}
+                sizeGB: {type: integer, minimum: 1}
+    - name: v1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - {name: Engine, type: string, jsonPath: .spec.engine}
+        - {name: Size, type: string, jsonPath: .spec.size}
+        - {name: Storage, type: integer, jsonPath: .spec.storageGB}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              description: What the team needs; the platform decides how to run it.
+              required: [engine, size]
+              properties:
+                engine:
+                  type: string
+                  description: Database engine. Cannot be changed after creation.
+                  enum: [postgres, mysql]
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: engine is immutable; create a new Database and migrate
+                size:
+                  type: string
+                  description: Instance class.
+                  enum: [small, medium, large]
+                storageGB:
+                  type: integer
+                  description: Disk size in GB. Can only grow.
+                  minimum: 10
+                  maximum: 1000
+                  default: 20
+                  x-kubernetes-validations:
+                    - rule: self >= oldSelf
+                      message: storageGB can only grow
+                backup:
+                  type: object
+                  default: {}
+                  properties:
+                    enabled: {type: boolean, default: true}
+                    retentionDays: {type: integer, minimum: 1, maximum: 35, default: 7}
+              x-kubernetes-validations:
+                - rule: "self.size != 'large' || self.storageGB >= 100"
+                  message: size large needs storageGB of at least 100

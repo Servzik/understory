@@ -22,3 +22,17 @@ repeats them on a copy edited the way services drift, and finally builds and run
 with a read-only root filesystem.
 
 Needs: the repository's `.venv` with Checkov, a Kyverno 1.20 CLI, Docker. About 1 minute. Output: `out/`.
+
+## Part J3: a platform API as a CRD (`run-j3.sh`)
+
+**Status: tested.** Runs 2 and 3 passed on 2026-12-02 with identical results (run 1 gave the same results
+but failed to delete the cluster; teardown now retries).
+
+```bash
+bash labs/23-platform/run-j3.sh          # KEEP=1 keeps the cluster j3
+```
+
+Installs the `Database` CRD (`j3/crd.yaml`) on kind cluster `j3`, with no controller, and checks what the
+API server alone enforces: schema enums, ranges, required fields and defaults; cross-field and transition
+CEL rules; unknown fields with and without strict validation; a deprecated `v1alpha1` with a renamed field
+and conversion strategy `None`; and RBAC that grants the Database API but not StatefulSets or Secrets.

@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1, J2.
+Sections are added as each Part J chapter is written. Written so far: J1 to J3.
 
 ## J1 Platform as a product
 
@@ -20,3 +20,13 @@ Sections are added as each Part J chapter is written. Written so far: J1, J2.
 | Golden path | Dockerfile, manifests, CI, `catalog-info.yaml`, docs + pipeline, signing, dashboards, support |
 | Test it | generate, run every guardrail, build, run (lab: 0 failures; drifted copy 5 of 7 failing) |
 | Drift | versioned templates, upgrade PRs, shared bases, scorecards |
+
+## J3 Platform APIs
+
+| | |
+|---|---|
+| Expose | intent and needed knobs; hide mechanism; documented escape hatch |
+| CRD validation | enum, ranges, required, default; CEL `self == oldSelf`, `self >= oldSelf`, cross-field |
+| Unknown fields | kubectl strict rejects; server prunes silently |
+| Versioning | additive + defaults; `None` conversion drops renamed fields; watch `storedVersions` |
+| RBAC | grant the API, not StatefulSets and Secrets |

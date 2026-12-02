@@ -1,6 +1,6 @@
 # Part J: Platform Engineering
 
-Chapters are written in order; J1 and J2 are written. The outline, learning objectives and the questions each
+Chapters are written in order; J1 to J3 are written. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -8,7 +8,7 @@ are in `PROGRESS.md`.
 |---|---|---|---|
 | J1 | [Platform as a product](01-platform-as-a-product.md) | P1 | written |
 | J2 | [Internal developer platforms: Backstage and golden paths](02-idp-backstage-golden-paths.md) | P1 | written |
-| J3 | Self-service infrastructure and platform APIs | P1 | planned |
+| J3 | [Self-service infrastructure and platform APIs](03-self-service-platform-apis.md) | P1 | written |
 | J4 | Multi-tenant cluster design | P1 | planned |
 | J5 | Policy and guardrails | P1 | planned |
 | J6 | Developer experience metrics: DORA and SPACE | P1 | planned |

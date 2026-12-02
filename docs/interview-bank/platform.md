@@ -132,3 +132,54 @@ build the golden path first and add the portal when discovery is the problem.
 **Chapter:** [J2](../10-platform-engineering/02-idp-backstage-golden-paths.md).
 
 </details>
+
+### PLAT-06 We renamed a field in our platform CRD and served both versions. What can go wrong?
+
+`Platform · senior · API versioning`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** CRD conversion and stored versions.
+
+**Strong spoken answer.** With conversion strategy `None` the API server only changes `apiVersion`, assuming
+the schemas are the same. In a handbook lab, a Database created through the old version with `sizeGB: 200`
+was stored as the new version with the old field pruned, so it read back with the 20 GB default: a silent
+value change. Because the new version also added a required field, the old object could not even be
+relabelled until fixed. For a rename I would add a conversion webhook or migrate objects, keep both fields
+for a while, prefer optional fields with defaults, emit deprecation warnings, and drop a version only after
+`status.storedVersions` no longer lists it.
+
+**Follow-up chain.**
+
+1. *How do clients learn about the deprecation?* `deprecationWarning` is returned to kubectl on every use; publish dates too.
+
+**Weak answer and red flags.** "Kubernetes converts between versions automatically."
+
+**Chapter:** [J3](../10-platform-engineering/03-self-service-platform-apis.md).
+
+</details>
+
+### PLAT-07 How do you stop developers from going around your platform API?
+
+`Platform, Security · senior · abstraction and RBAC`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** RBAC as part of API design.
+
+**Strong spoken answer.** Grant the abstraction, not the mechanism. In a lab, a Role let a developer create
+`databases.platform.example.com` while `kubectl auth can-i` answered no for StatefulSets and Secrets; the
+controller holds the broader permissions. Then make the abstraction good enough that going around it is not
+attractive: the knobs teams need, defaults that are right, status they can read, and a documented escape
+hatch for the rare team that must own the details. If many teams ask for exceptions, the API is missing a
+knob.
+
+**Follow-up chain.**
+
+1. *What validates their input?* The CRD schema and CEL rules in the API server, before any controller runs.
+
+**Weak answer and red flags.** "We tell them not to."
+
+**Chapter:** [J3](../10-platform-engineering/03-self-service-platform-apis.md).
+
+</details>
