@@ -1,0 +1,7 @@
+# F10 lab cluster: runtime security tools need the node's kernel (Docker Desktop's WSL2 kernel here).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: f10
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

@@ -218,3 +218,106 @@ bootstrap secrets, etcd encryption at rest everywhere, and alerts on sync errors
 **Chapter:** [F9](../06-devsecops-supply-chain/09-secrets-vault-eso-sops.md).
 
 </details>
+
+### SEC-09 Falco alerted that a container read /etc/shadow. What happened, and what do you do?
+
+`Security, SRE · senior · runtime detection`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that detection is not prevention, and how to respond.
+
+**Strong spoken answer.** The read happened: Falco reports, it does not block. In a lab, every action its
+default rules flagged (reading /etc/shadow, running a dropped binary, calling the API server from a pod, a
+private-key search, netcat with -e) completed. So I treat it as a possible compromise: check the alert's
+pod, image and process tree, correlate with the API server's audit log for exec sessions, then contain the
+pod with a quarantine label and a deny-all NetworkPolicy rather than deleting it, preserve evidence,
+rotate anything the pod could reach, and redeploy from a known-good image. Then ask why the read was
+possible at all: root user, writable filesystem, exec rights.
+
+**Follow-up chain.**
+
+1. *Could it have been blocked?* With in-kernel enforcement such as Tetragon's Sigkill, or by a non-root user.
+
+**Weak answer and red flags.** "Falco would have stopped it."
+
+**Chapter:** [F10](../06-devsecops-supply-chain/10-runtime-security.md).
+
+</details>
+
+### SEC-10 What does runtime security see that admission control cannot?
+
+`Security, Platform · senior · defence in depth`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Layering, with a concrete example.
+
+**Strong spoken answer.** Admission judges the object at create or update: image, securityContext,
+volumes. It never sees `kubectl exec`, an exploited process, a downloaded payload or a network
+connection. In a lab, Pod Security "restricted" refused a privileged pod but admitted a compliant one
+that then ran a binary copied into /tmp; Falco flagged it as executing a binary not part of the base
+image. The same pod with `readOnlyRootFilesystem: true` could not even write the binary. So I use three
+layers: admission for what may start, securityContext for what a container may do, runtime tools for what
+it actually does, and RBAC on `pods/exec`.
+
+**Follow-up chain.**
+
+1. *Which layer is cheapest?* Hardened securityContext: it removes attack classes before anyone has to detect them.
+
+**Weak answer and red flags.** "We have Pod Security, so we're covered."
+
+**Chapter:** [F10](../06-devsecops-supply-chain/10-runtime-security.md), [C20](../03-kubernetes/20-pod-security-secrets.md).
+
+</details>
+
+### SEC-11 Detection or enforcement at runtime: Falco or Tetragon?
+
+`Security, Platform · senior · runtime tools`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Trade-offs, not brand preference.
+
+**Strong spoken answer.** Both use eBPF; the question is whether you can afford to stop things. Falco has a
+broad default rule set and only alerts, which is safe to deploy everywhere. Tetragon can act in the kernel:
+in a lab, a namespaced policy killed any read of /etc/shadow in one namespace (exit 137) while another
+namespace and other files were unaffected, with no race between alert and response. A wrong enforcement
+policy kills production, so I run detection broadly, write a few high-confidence enforcement policies,
+observe them first with the same selectors, and enforce namespace by namespace.
+
+**Follow-up chain.**
+
+1. *What did Falco see when Tetragon killed the read?* The open, which happened before the read check.
+
+**Weak answer and red flags.** Enforcing broad rules everywhere on day one.
+
+**Chapter:** [F10](../06-devsecops-supply-chain/10-runtime-security.md).
+
+</details>
+
+### SEC-12 How do you respond to a compromised pod without destroying evidence?
+
+`Security, SRE · senior · incident response`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Contain, preserve, investigate, recover, in that order.
+
+**Strong spoken answer.** Contain first: label the pod so a deny-all NetworkPolicy selects it, and take it
+out of its Service. In a lab that cut both its peer traffic and its API-server access to timeouts while the
+pod kept running and `kubectl exec` still worked, because exec goes through the kubelet. Preserve: runtime
+events, logs, the container's filesystem, memory if the runtime supports checkpoints, the API audit log.
+Investigate: image, entry point, which credentials the ServiceAccount and mounted secrets exposed; rotate
+them. Recover: redeploy from a known-good, verified image and fix the cause. Deleting the pod first destroys
+the evidence and lets the controller start an identical replica.
+
+**Follow-up chain.**
+
+1. *What if the attacker had node access?* Then the node is in scope: cordon, drain the rest, and rebuild it.
+
+**Weak answer and red flags.** "Delete the pod and move on."
+
+**Chapter:** [F10](../06-devsecops-supply-chain/10-runtime-security.md), [G4](../07-observability-sre/index.md).
+
+</details>

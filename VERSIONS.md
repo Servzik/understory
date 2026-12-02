@@ -62,6 +62,9 @@ Re-check this file before an interview loop: several of these change every few m
 | External Secrets Operator | chart and app 2.15.0 | F9 lab | `helm show chart external-secrets` |
 | SOPS | 3.13.3 (checksum verified against the release file) | F9 lab, in a container | `sops --version` |
 | age | 1.4.0; `age-keygen` now defaults to post-quantum hybrid keys (`-pq=false` for X25519) | F9 lab | `age --version` |
+| Falco | 0.45.2 (chart 9.2.2), modern eBPF probe | F10 lab | Falco startup log |
+| Tetragon | 1.8.0 (chart 1.8.0) | F10 lab | `helm show chart tetragon` |
+| kube-bench | v0.17.0 (image `aquasec/kube-bench:v0.17.0`, project `job.yaml`) | F10 lab | kube-bench output |
 | Gateway API | v1.7.0 | Docs | <https://github.com/kubernetes-sigs/gateway-api/releases> |
 | Envoy Gateway | v1.10.0 | Docs | <https://gateway.envoyproxy.io/docs/tasks/quickstart/> |
 | NGINX Gateway Fabric | v2.8.1 | Docs | <https://docs.nginx.com/nginx-gateway-fabric/install/helm/> |

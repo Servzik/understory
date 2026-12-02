@@ -26,6 +26,8 @@ about 1.5 minutes). See the F6 part below.
 BuildKit 0.34.2; about 2 minutes). See the F7 part below.
 **Also:** F9 (`run-f9.sh`, runs 1 and 2 on 2026-12-02; Vault 2.2.2 dev mode, PostgreSQL 18.7, ESO chart 2.15.0,
 SOPS 3.13.3, age 1.4.0, kind with `kindest/node:v1.37.0`; about 10 minutes). See the F9 part below.
+**Also:** F10 (`run-f10.sh`, runs 1 and 2 on 2026-12-02; Falco 0.45.2 modern eBPF, Tetragon 1.8.0, kube-bench
+v0.17.0, kind on Docker Desktop's WSL2 kernel 6.18; about 8 minutes). See the F10 part below.
 
 ## Goal
 
@@ -497,3 +499,15 @@ syncs a Vault secret with ESO and times the Secret, a mounted file and an env va
 ESO's access and deletes the key and the ExternalSecret, and runs SOPS with age in a container
 (`f9/sops-lab.sh`): recipients, tampering, `updatekeys` and `rotate`. SOPS is checked against its
 release checksums file; the age archive's SHA-256 is printed.
+
+## Part F10: runtime security (`run-f10.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f10.sh         # KEEP=1 keeps the cluster f10
+```
+
+Needs a kernel with BTF (`/sys/kernel/btf/vmlinux`; Docker Desktop's WSL2 kernel 6.18 has it). Installs
+Falco (modern eBPF probe) and Tetragon on kind cluster `f10`, triggers five Falco default rules from a pod,
+kills reads of `/etc/shadow` in one namespace with a Tetragon `TracingPolicyNamespaced`
+(`f10/manifests/kill-shadow-read.yaml`), compares Pod Security "restricted" pods with and without a
+read-only root filesystem, quarantines a pod with a NetworkPolicy, and runs kube-bench's Job.

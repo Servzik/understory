@@ -1,0 +1,29 @@
+# Namespace enforcing Pod Security "restricted", and two compliant pods: one with a writable root
+# filesystem, one read-only. Admission accepts both; what happens inside them is runtime's business.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: locked
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: writable, namespace: locked}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: c
+      image: busybox:1.37
+      command: ["sleep", "infinity"]
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: readonly, namespace: locked}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: c
+      image: busybox:1.37
+      command: ["sleep", "infinity"]
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}

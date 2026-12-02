@@ -1,0 +1,22 @@
+# Tetragon enforcement, adapted from its quickstart (examples/quickstart/file_monitoring_enforce.yaml, v1.8.0):
+# in namespace shop, a process that reads /etc/shadow is killed in the kernel (SIGKILL) at the read check.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: kill-shadow-read
+  namespace: shop
+spec:
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      return: true
+      args:
+        - {index: 0, type: file}      # struct file *: gives the path
+        - {index: 1, type: int}       # mask: 4 = MAY_READ, 2 = MAY_WRITE
+      returnArg: {index: 0, type: int}
+      selectors:
+        - matchArgs:
+            - {index: 0, operator: Equal, values: ["/etc/shadow"]}
+            - {index: 1, operator: Equal, values: ["4"]}
+          matchActions:
+            - action: Sigkill

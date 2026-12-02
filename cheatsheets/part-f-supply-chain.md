@@ -154,3 +154,13 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | ESO | Secret ~10 s, file ~1 min, env never; errors keep last value; Owner deletes Secret with ExternalSecret |
 | SOPS | MAC over whole file; `updatekeys` keeps data key; `rotate` new data key; history stays readable |
 | Remove access | updatekeys + rotate + change the values at the source |
+
+## F10 Runtime security
+
+| | |
+|---|---|
+| Falco | modern eBPF (BTF); 25 default rules; detects, never blocks |
+| Tetragon | kprobe + `Sigkill`; namespaced; observe before enforcing |
+| Admission gap | restricted pod ran a dropped binary; read-only root fs stopped it |
+| Incident | contain (label + deny-all NetworkPolicy), preserve, investigate, recover |
+| CIS | kube-bench Job; FAILs are flags; manual WARNs are the real work |
