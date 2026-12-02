@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K5.
+Sections are added as each Part K chapter is written. Written so far: K0 to K6.
 
 ## K0 Method and scoring rubric
 
@@ -89,3 +89,16 @@ SBOMs; search every name; block bad digests only where pods name digests.
 | SBOM (measured) | 3-11 s per image; 0.2 s to search six; zlib1g vs zlib; Go modules in binaries |
 | Admission (measured) | digest denylist admitted the same image by tag; require digests closes it |
 | Default | allowlist of CI-signed digests; denylist for incidents; init and ephemeral containers too |
+
+## K6 GPU cloud (P2 depth)
+
+**The 60-second version.** Pool GPUs behind Kueue: per-team quotas in a cohort, borrowing, preemption only of borrowed
+quota with checkpoints, all-or-nothing for gangs, packing placement, separate pools for small work (MIG or
+time-slicing) and for serving.
+
+| | |
+|---|---|
+| GPUs | whole units in limits; time-slicing (no isolation) vs MIG (isolated) |
+| Gang (computed) | two 96-GPU jobs pod by pod: 8 of 12 pods each, 128 GPUs held, no progress |
+| Quotas (simulated) | strict p95 10.9 h · borrow 0.52 h · preempt 0.19 h, 141 / 355 GPU-h lost a week (30-min / no ckpts) |
+| Placement (simulated) | spread small jobs: 16+ GPU p95 3.1 -> 17.2 h |

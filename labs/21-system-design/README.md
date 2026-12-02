@@ -186,3 +186,28 @@ section 3 and deleted at the end (`KEEP_CLUSTER=1` keeps it); policies are bound
 
 - **Run 1**: the Alpine control `apk info -v zlib` printed the package description, not its version; `apk info -v`
   (all installed packages) with a filter gives the version. Section 2 failed only on that control.
+
+## K6: scheduling a shared GPU cluster (`run-k6.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k6.sh` (5 checks) passed 5/5 on runs 2 and 3 on 2026-12-02, with identical output (seeded).
+Everything is **simulated or computed**; no GPU is involved. **Time:** about 20 seconds. Python 3 only.
+
+```bash
+bash labs/21-system-design/run-k6.sh
+```
+
+`k6sim.py` simulates 16 nodes of 8 GPUs and four teams with 32 GPUs of nominal quota each, bursty demand at 75% on
+average, jobs of 1 to 32 GPUs lasting 2 hours on average, best-effort FIFO. It is checked against Erlang C first.
+
+| Section | What it does | Result (runs 2 and 3) |
+|---|---|---|
+| 1. Validation | one team, 1-GPU jobs, quota 32, 90% busy, 30,000 h | P(wait) 0.449 against 0.458; mean wait 0.277 against 0.286 h |
+| 2. Gangs | two 96-GPU jobs, pod by pod against all-or-nothing | 8 of 12 pods each, 128 GPUs held; then one runs, one waits |
+| 3. Quotas | strict, borrowing, borrowing with preemption (30-min checkpoints) | p95 10.9 h, 0.52 h, 0.19 h; 141 GPU-hours lost a week |
+| 4. Checkpoints | preemption without them | 355 GPU-hours lost a week |
+| 5. Placement | packing against spreading small jobs | 16+ GPU jobs p95 3.1 h against 17.2 h |
+
+### What the earlier runs taught (K6)
+
+- **Before run 1** the validation ran 3,000 simulated hours and was 10-15% off Erlang C; at 30,000 hours it agreed
+  within 3%. Near saturation, short simulations are noisy: run long enough before calling a model right or wrong.

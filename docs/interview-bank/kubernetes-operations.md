@@ -152,3 +152,53 @@ events.
 **Chapter:** [K1](../11-system-design/01-multi-tenant-kubernetes.md#deep-dive-1-what-the-bundle-stops-and-what-a-tenant-can-still-undo-measured).
 
 </details>
+
+### KOPS-06 Two distributed training jobs were submitted together and the GPU cluster is full, but nothing is training. What happened?
+
+`Platform, AI-infra · senior · GPU scheduling`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Gang scheduling.
+
+**Strong spoken answer.** Each job's pods were placed one at a time, so each job got part of the nodes it needs and
+waits for the rest, which the other job holds. For two 96-GPU jobs on 128 GPUs placed alternately, each gets 8 of its
+12 pods and all 128 GPUs are held with no progress. The fix is all-or-nothing admission: a queueing layer such as Kueue
+admits a workload only as a whole, and its `waitForPodsReady` setting evicts and requeues a workload whose pods are not
+all ready within a timeout. Kueue's documentation describes exactly this deadlock for jobs that need all pods at once.
+
+**Follow-up chain.**
+
+1. *Immediate fix?* Delete or suspend one job so the other can complete.
+2. *Timeout value?* From measured startup times (image pulls, data loading), so healthy jobs are not evicted.
+
+**Weak answer and red flags.** "Add more GPUs." "The scheduler will sort it out."
+
+**Chapter:** [K6](../11-system-design/06-gpu-cloud.md#deep-dive-1-gangs-and-deadlock-computed).
+
+</details>
+
+### KOPS-07 Teams own fixed GPU quotas, yet one team queues for hours while GPUs sit idle. What do you change?
+
+`Platform, AI-infra · senior · quotas`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Borrowing, preemption and their cost.
+
+**Strong spoken answer.** Put the teams' queues in one cohort so idle quota can be borrowed, and let owners reclaim it
+by preempting jobs that run on borrowed quota. In a simulation of four bursty teams on 128 GPUs, checked against Erlang
+C, strict quotas gave a p95 wait of about 11 hours. Borrowing cut it to half an hour, and preemption to about 11
+minutes. Preemption lost 141 GPU-hours a week with 30-minute checkpoints and 355 without, so checkpointing must be a
+requirement for borrowing.
+
+**Follow-up chain.**
+
+1. *Who gets preempted?* Only work on borrowed quota, newest first.
+2. *Large jobs?* They can starve behind smaller ones; reserve or order them strictly.
+
+**Weak answer and red flags.** "Raise every team's quota." "Preemption is free."
+
+**Chapter:** [K6](../11-system-design/06-gpu-cloud.md#deep-dive-2-quotas-borrowing-and-preemption-simulated).
+
+</details>

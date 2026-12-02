@@ -470,6 +470,8 @@ quota.
 
 **Follow-ups.** *Why gang scheduling?* A partly placed distributed job holds GPUs and does no work.
 
+**Worked in full:** [K6](../11-system-design/06-gpu-cloud.md), with a scheduling simulation checked against Erlang C.
+
 </details>
 
 ### SD-17 "Design an LLM inference platform serving several models."
@@ -492,6 +494,8 @@ continuous batching in the serving engine, admission control and rate limits per
 
 **Follow-ups.** *Scaling signal?* Queue depth or in-flight requests rather than CPU.
 
+**Chapter:** [K6](../11-system-design/06-gpu-cloud.md) (serving belongs in its own pool; Part H will cover serving in depth).
+
 </details>
 
 ### SD-18 "Our GPUs are 30% utilised. Design the fix."
@@ -513,6 +517,8 @@ reclamation, sharing for small jobs, and per-team reports.
 **Failure analysis.** Reclaiming a GPU in the middle of interactive work, preemption without checkpoints.
 
 **Follow-ups.** *Chargeback?* Showback first, to build trust in the numbers.
+
+**Chapter:** [K6](../11-system-design/06-gpu-cloud.md) (allocated is not busy; placement and sharing).
 
 </details>
 
