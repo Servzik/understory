@@ -1,0 +1,5 @@
+"CNCF platform attributes?","Platform as a product, user experience, documentation and onboarding, self-service, reduced cognitive load, optional and composable, secure by default.","part-j j1 fundamental"
+"How do you know a platform is working?","User outcomes: adoption and retention, time to first production deploy, lead time and failure rate, satisfaction, cost per service vs the alternative.","part-j j1 senior"
+"Mandate or attract?","Mandate risk outcomes (security, compliance, cost) as guardrails; attract usage by being better and optional.","part-j j1 senior"
+"CNCF platform maturity model aspects and levels?","Aspects: investment, adoption, interfaces, operations, measurement. Levels: provisional, operational, scalable, optimizing.","part-j j1 fundamental"
+"What is a thinnest viable platform?","The smallest set of capabilities (often docs plus one golden path) that removes a real bottleneck for a real team.","part-j j1 fundamental"

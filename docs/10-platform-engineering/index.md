@@ -1,14 +1,12 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part J: Platform Engineering
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapters are written in order; J1 is written. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| J1 | Platform as a product | P1 | planned |
+| J1 | [Platform as a product](01-platform-as-a-product.md) | P1 | written |
 | J2 | Internal developer platforms: Backstage and golden paths | P1 | planned |
 | J3 | Self-service infrastructure and platform APIs | P1 | planned |
 | J4 | Multi-tenant cluster design | P1 | planned |

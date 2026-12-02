@@ -180,6 +180,7 @@ nav:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
       - 10-platform-engineering/index.md
+      - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md
   - K. System Design:
       - 11-system-design/index.md
       - K0 Method and scoring rubric: 11-system-design/00-method-and-rubric.md
@@ -242,6 +243,7 @@ nav:
       - Database reliability: interview-bank/database-reliability.md
       - Cloud (AWS): interview-bank/cloud-aws.md
       - Security: interview-bank/security.md
+      - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md
       - Prometheus: interview-bank/prometheus.md
       - Observability: interview-bank/observability.md

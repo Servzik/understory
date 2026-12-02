@@ -1,0 +1,83 @@
+# Interview bank: Platform engineering
+
+Entries for Part J. Answer aloud before opening each block. Tags use the format `track · level · topic`.
+Entries are added with each chapter; questions worked inside a chapter's interview section are not
+repeated here.
+
+---
+
+### PLAT-01 You join as the first platform engineer. What do you build first?
+
+`Platform · senior · platform as a product`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Product thinking before tooling.
+
+**Strong spoken answer.** Nothing, for the first weeks: I find the users and their bottlenecks. I would
+interview teams, shadow a new service from idea to production, read on-call pages and tickets, and measure
+how long the common journeys take (new service, new database, first deploy). Then I pick the one journey
+that costs the most teams the most time, write down the paved road that already exists, and make the
+thinnest improvement that removes the bottleneck for one willing team, measured before and after. The CNCF
+platforms white paper's attributes (self-service, documented, optional and composable, secure by default)
+guide what "done" looks like.
+
+**Follow-up chain.**
+
+1. *What if leadership wants a portal next quarter?* Show the journey data; a portal over missing capabilities is a front end for nothing.
+
+**Weak answer and red flags.** Starting with a tool choice (Backstage, an operator) before naming a user problem.
+
+**Chapter:** [J1](../10-platform-engineering/01-platform-as-a-product.md).
+
+</details>
+
+### PLAT-02 Leadership asks whether the platform is worth its cost. How do you answer?
+
+`Platform, Leadership · staff · measurement`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Outcome measures and an honest baseline.
+
+**Strong spoken answer.** With user outcomes compared to a baseline, not the platform team's output.
+Adoption and retention on the paved road; time from new service to production with monitoring, for teams
+on and off the platform; lead time and change failure rate (DORA); satisfaction; and cost per service or
+per deploy against the cost of each team running the same capability, including their engineering time.
+I would also say what the platform does not yet do well, with the roadmap for it. Uptime of platform
+components alone does not answer the question.
+
+**Follow-up chain.**
+
+1. *And if the numbers are bad?* Then the platform is not yet a product; the next quarter goes to the worst user journey.
+
+**Weak answer and red flags.** "Everyone uses it" (because it is mandated).
+
+**Chapter:** [J1](../10-platform-engineering/01-platform-as-a-product.md).
+
+</details>
+
+### PLAT-03 Should using the platform be mandatory?
+
+`Platform · senior · adoption`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Separating outcomes from tools.
+
+**Strong spoken answer.** Mandate outcomes, attract usage. Security, compliance and cost requirements
+(signed images, no public buckets, budgets) are guardrails everyone must meet, enforced at admission or in
+the account. Everything else should win by being better: faster, documented, and optional, so teams can
+take parts of it. The CNCF maturity model describes mature adoption as drawn by the value of the offering
+rather than by mandates or incentives. A mandate without a better path produces shadow infrastructure;
+an attractive path with no guardrails lets risk build up off it.
+
+**Follow-up chain.**
+
+1. *How do you retire an old path?* Announce dates, provide migration tooling and help, and keep the date.
+
+**Weak answer and red flags.** "Yes, otherwise people won't use it."
+
+**Chapter:** [J1](../10-platform-engineering/01-platform-as-a-product.md).
+
+</details>
