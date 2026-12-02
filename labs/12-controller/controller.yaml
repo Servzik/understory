@@ -1,0 +1,62 @@
+# website-controller deployment: two replicas with leader election, least-privilege RBAC, restricted pod.
+apiVersion: v1
+kind: Namespace
+metadata: {name: website-system}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: registry}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: website-controller, namespace: website-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: website-controller}
+rules:
+  - apiGroups: [handbook.example.com]
+    resources: [websites]
+    verbs: [get, list, watch, update, patch]
+  - apiGroups: [handbook.example.com]
+    resources: [websites/status, websites/finalizers]
+    verbs: [get, update, patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [services, configmaps]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: website-controller}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: website-controller}
+subjects: [{kind: ServiceAccount, name: website-controller, namespace: website-system}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: website-controller, namespace: website-system}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: website-controller}}
+  template:
+    metadata: {labels: {app: website-controller}}
+    spec:
+      serviceAccountName: website-controller
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: manager
+          image: website-controller:c21
+          imagePullPolicy: Never
+          ports: [{name: metrics, containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /readyz, port: 8081}, periodSeconds: 2}
+          livenessProbe: {httpGet: {path: /healthz, port: 8081}}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

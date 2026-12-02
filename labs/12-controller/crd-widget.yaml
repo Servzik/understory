@@ -1,0 +1,30 @@
+# Widget: two versions of one resource for the conversion test (C21).
+#   v1 (storage)  spec.count
+#   v2            spec.size  (the same number, renamed)
+# Applied first with conversion strategy None; run-c21.sh then patches in a conversion webhook.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.handbook.example.com
+spec:
+  group: handbook.example.com
+  scope: Namespaced
+  names: {plural: widgets, singular: widget, kind: Widget, listKind: WidgetList}
+  conversion: {strategy: None}
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec: {type: object, properties: {count: {type: integer}}}
+    - name: v2
+      served: true
+      storage: false
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec: {type: object, properties: {size: {type: integer}}}

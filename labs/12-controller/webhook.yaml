@@ -1,0 +1,47 @@
+# The C21 webhook server (server.py) and the registrations that use it. CABUNDLE, FAILURE, TIMEOUT and PATH are
+# replaced by run-c21.sh. The ConfigMap with server.py and the TLS Secret are created by the script.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: webhook, namespace: hooks}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: webhook}}
+  template:
+    metadata: {labels: {app: webhook}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: server
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/server.py]
+          ports: [{containerPort: 8443}]
+          readinessProbe: {tcpSocket: {port: 8443}, periodSeconds: 2}
+          volumeMounts: [{name: app, mountPath: /app}, {name: tls, mountPath: /tls}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      volumes:
+        - {name: app, configMap: {name: webhook-app}}
+        - {name: tls, secret: {secretName: webhook-tls}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: webhook, namespace: hooks}
+spec:
+  selector: {app: webhook}
+  ports: [{port: 443, targetPort: 8443}]
+---
+# Validating webhook for ConfigMaps, scoped to namespaces labelled c21-webhook=on.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata: {name: c21-configmaps}
+webhooks:
+  - name: configmaps.c21.handbook.example.com
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: FAILURE
+    timeoutSeconds: TIMEOUT
+    namespaceSelector: {matchLabels: {c21-webhook: "on"}}
+    rules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [configmaps]}
+    clientConfig:
+      caBundle: CABUNDLE
+      service: {name: webhook, namespace: hooks, path: PATH, port: 443}

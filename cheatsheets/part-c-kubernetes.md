@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C17, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -416,3 +416,15 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | Cilium Cluster Mesh | direct pod to pod; unique CIDRs and cluster IDs; one trust domain; policy per cluster |
 | Istio | single or multi-network; primary/remote/external control plane; remote secrets; shared root CA |
 | Cluster down | stale endpoints: TTLs, outlier detection, locality preference, short timeouts |
+
+## C21 Extensibility
+
+| | |
+|---|---|
+| CRD schema | defaults, bounds, CEL, transition rules (`oldSelf`), ratcheting; unknown fields pruned unless strict |
+| Status | `/status` subresource; generation counts spec; `observedGeneration` in status and conditions |
+| Reconcile | level-triggered, idempotent, `Owns()` children, write only owned fields, 409 = retry |
+| Finalizers | cleanup GC cannot do; controller down = Terminating; uninstall CRs before the controller |
+| Leader election | takeover after about the lease duration (16 to 17 s for 15 s) |
+| Conversion | `None` relabels only; webhook down = other version unreadable, namespaces stuck |
+| Admission webhook | Fail refuses when down; slow costs the timeout even with Ignore; alert on fail-open count |

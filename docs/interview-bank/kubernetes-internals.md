@@ -457,3 +457,103 @@ mechanism.
 **Chapter:** [C9](../03-kubernetes/09-resources.md#cpu-throttling-at-a-low-average).
 
 </details>
+
+### KI-14 Our namespace has been Terminating for a day. What do you check?
+
+`SRE, Platform · senior · finalizers`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Finalizers and the namespace controller's dependencies.
+
+**Strong spoken answer.** `kubectl get ns <name> -o yaml` and read `status.conditions`: they name what is left
+(`NamespaceContentRemaining`, `NamespaceFinalizersRemaining`) or what failed (`NamespaceDeletionContentFailure`). The
+usual causes are custom resources with finalizers whose controller is gone or failing, an aggregated API that is
+down so discovery fails, or a conversion webhook that is down so the namespace controller cannot read the objects:
+in a handbook lab the condition carried the conversion webhook's connection error. The fix is to bring the
+controller or webhook back so cleanup happens; removing finalizers by hand is the last resort, because it skips
+whatever cleanup they stood for.
+
+**Follow-up chain.**
+
+1. *How do you prevent it?* Document uninstall order: custom resources first, then the controller, then the CRD.
+
+**Weak answer and red flags.** Starting with "patch the finalizers to empty".
+
+**Chapter:** [C21](../03-kubernetes/21-extensibility.md).
+
+</details>
+
+### KI-15 Why does a controller need observedGeneration?
+
+`Platform · fundamental · status`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** generation versus status.
+
+**Strong spoken answer.** With the status subresource, `metadata.generation` increases only when spec (or other
+non-metadata, non-status content) changes; status writes do not touch it. The controller copies the generation it
+acted on into `status.observedGeneration` (and into each condition). A reader then knows whether `Ready=True` refers
+to the current spec: in the lab, after `replicas` went from 2 to 3, the Website showed generation 2,
+observedGeneration 2 and readyReplicas 3 only once the controller had caught up.
+
+**Follow-up chain.**
+
+1. *What does observedGeneration < generation for a long time mean?* The controller is down, not leader, erroring or backlogged.
+
+**Weak answer and red flags.** "Ready is enough."
+
+**Chapter:** [C21](../03-kubernetes/21-extensibility.md).
+
+</details>
+
+### KI-16 A validating webhook is slow, but it is set to Ignore. Is that safe?
+
+`SRE · senior · admission`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Failure policy versus latency.
+
+**Strong spoken answer.** No. Ignore only decides what happens after the call fails; until then every matching
+request waits up to `timeoutSeconds` (default 10, maximum 30). In the lab a webhook that slept 5 s with a 2 s
+timeout added about 2.2 to 2.5 s to every ConfigMap create, with Ignore as with Fail. I would shorten the timeout,
+narrow the scope with `namespaceSelector`, `objectSelector` and `matchConditions`, look at
+`apiserver_admission_webhook_admission_duration_seconds`, and move the rule to a ValidatingAdmissionPolicy if CEL
+can express it.
+
+**Follow-up chain.**
+
+1. *And if it is down rather than slow?* With Ignore requests pass unchecked; alert on `apiserver_admission_webhook_fail_open_count`.
+
+**Weak answer and red flags.** "Ignore means it can never hurt."
+
+**Chapter:** [C21](../03-kubernetes/21-extensibility.md), [C4](../03-kubernetes/04-api-server.md).
+
+</details>
+
+### KI-17 Leader election: the leader pod died. How long until work resumes, and can you shorten it?
+
+`Platform, SRE · senior · controllers`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Leases and their timing.
+
+**Strong spoken answer.** A standby takes over when the Lease has not been renewed for its duration. In the lab
+the deleted leader did not release the Lease, so the standby took over after 16 to 17 s against a 15 s lease
+duration. A planned shutdown can be faster with controller-runtime's `LeaderElectionReleaseOnCancel`, whose
+documentation says it is only safe if the binary exits immediately when the manager stops. A crash still costs the
+lease duration; shortening it trades faster failover for more API traffic and a higher risk of two leaders after a
+pause, which is why reconciles must be idempotent anyway.
+
+**Follow-up chain.**
+
+1. *What does the standby do meanwhile?* It runs no reconciles until it wins the Lease: its log had zero in the lab.
+
+**Weak answer and red flags.** "Kubernetes load-balances the controller across replicas."
+
+**Chapter:** [C21](../03-kubernetes/21-extensibility.md), [C7](../03-kubernetes/07-controllers.md).
+
+</details>
