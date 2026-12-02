@@ -1,0 +1,6 @@
+"Rounds in an infrastructure loop?","Screen, then coding/scripting, system design, deep technical, troubleshooting, behavioural.","part-n n1 fundamental"
+"Amazon's published SDE II process?","Online assessment (90 min, two coding questions, 20 min design scenarios, work-style survey), then a loop of four 55-minute interviews.","part-n n1 fundamental"
+"Four moves for a question you don't know?","Say what you know, reason aloud from first principles, say how you would verify, give a labelled best answer.","part-n n3 fundamental"
+"Before coding in an interview?","Clarify (2-3 questions), explain approaches and trade-offs, state complexity, get agreement.","part-n n3 fundamental"
+"Active recall and spaced repetition?","Try to remember instead of rereading; review just before forgetting, with growing intervals (Anki).","part-n n4 fundamental"
+"Gap rating 0-3?","0 never met; 1 words only; 2 explains mechanism and failures, passes the self-check; 3 staff-level trade-offs, ran and broke the lab.","part-n n5 fundamental"

@@ -196,6 +196,12 @@ nav:
       - M6 Negotiation basics: 13-behavioural/06-negotiation-basics.md
   - N. Interview Operations:
       - 14-interview-ops/index.md
+      - N1 How loops work: 14-interview-ops/01-how-loops-work.md
+      - N2 Senior and staff expectations: 14-interview-ops/02-senior-vs-staff.md
+      - N3 Unknown questions, thinking aloud: 14-interview-ops/03-unknown-questions-thinking-aloud.md
+      - N4 Study plan: 14-interview-ops/04-study-plan.md
+      - N5 Gap checklist: 14-interview-ops/05-gap-checklist.md
+      - N6 Mock interviews: 14-interview-ops/06-mock-interviews.md
   - Interview bank:
       - interview-bank/index.md
       - Linux: interview-bank/linux.md

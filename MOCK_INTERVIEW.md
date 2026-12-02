@@ -4,8 +4,9 @@ Paste one of these prompts into a new Claude conversation, then paste (or attach
 interview-bank file so Claude has the answer key. Answer by voice if you can, using dictation; spoken
 answers are what you are training.
 
-Only the topics written so far have answer keys: Part B (Life of a Request) and chapter F8
-(signed-image admission). More prompts are added as chapters are written.
+Answer keys exist for every written chapter: Parts A, B, C (P0 chapters), D (D1 to D10), E (P0 chapters), F8,
+G (P0 chapters), K (K0 to K10) and M (M1 to M6). How to fit mocks into a study plan is in Part N
+(`docs/14-interview-ops/`).
 
 ## 1. Deep technical round on one topic
 
@@ -66,16 +67,29 @@ principles or get something wrong. Then tell me where my explanation was weakest
 chapter as the reference.
 ```
 
-## 5. System design round (for when Part K is written)
+## 5. System design round
 
 ```text
-Run a 45-minute infrastructure system design interview: {PROMPT}. Behave like a staff interviewer:
-let me drive, answer clarifying questions with realistic constraints, interrupt to probe failure
-modes and numbers, and ask what I would cut if given half the time. Grade on requirements, capacity
-maths, design, failure analysis, operability, trade-offs and communication.
+Run a 45-minute infrastructure system design interview: {PROMPT from docs/interview-bank/system-design.md}.
+The attached K chapter that works this prompt and K0's rubric are your answer key; do not show them to me.
+Behave like a staff interviewer: let me drive, answer clarifying questions with realistic constraints,
+interrupt to probe failure modes and numbers, and ask what I would cut if given half the time. Grade with
+K0's rubric (problem navigation, numbers, design, depth, failure and operations, trade-offs,
+communication), quoting my words, and name the K chapter section for each gap.
 ```
 
-## Suggested topics with answer keys today
+## 6. Behavioural round
+
+```text
+Run a 45-minute behavioural interview for a {senior | staff} {SRE | Platform | DevOps} role, using the
+attached docs/interview-bank/behavioural.md and the Part M chapters as your guide. Ask four or five prompts,
+one at a time, and dig into each with follow-ups (what else did you consider, what would you do
+differently, how did you measure that, what was your part versus the team's). Do not suggest content
+for my answers: my stories must be my own. Grade structure (context, decision, trade-off, result,
+learning), first-person ownership, sourced numbers, and the level my stories show, quoting my words.
+```
+
+## Suggested topics with answer keys
 
 | Topic | Attach |
 |---|---|
@@ -85,3 +99,10 @@ maths, design, failure analysis, operability, trade-offs and communication.
 | AWS load balancers and EKS networking | `docs/02-life-of-a-request/07-aws-variant.md` |
 | Supply-chain security and signed-image admission | `docs/06-devsecops-supply-chain/08-signed-image-admission.md`, `docs/interview-bank/supply-chain.md` |
 | Troubleshooting | `docs/interview-bank/troubleshooting-scenarios.md` |
+| Linux and networking foundations | the Part A chapter, `docs/interview-bank/linux.md` or `networking.md` |
+| Kubernetes (any C chapter) | the chapter and its `kubernetes-*.md` bank |
+| AWS (D1 to D10) | the chapter, `docs/interview-bank/cloud-aws.md` |
+| IaC, CI/CD, GitOps, releases | the E chapter and its bank |
+| SRE and observability (G chapters) | the chapter and its bank |
+| System design | a prompt from `docs/interview-bank/system-design.md`, the K chapter, K0 |
+| Behavioural | `docs/interview-bank/behavioural.md`, Part M, your story cards |
