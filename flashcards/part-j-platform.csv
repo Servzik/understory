@@ -3,3 +3,8 @@
 "Mandate or attract?","Mandate risk outcomes (security, compliance, cost) as guardrails; attract usage by being better and optional.","part-j j1 senior"
 "CNCF platform maturity model aspects and levels?","Aspects: investment, adoption, interfaces, operations, measurement. Levels: provisional, operational, scalable, optimizing.","part-j j1 fundamental"
 "What is a thinnest viable platform?","The smallest set of capabilities (often docs plus one golden path) that removes a real bottleneck for a real team.","part-j j1 fundamental"
+"Backstage's four main parts?","Software Catalog (ownership and metadata), Software Templates (scaffolder), TechDocs (docs like code), plugins.","part-j j2 fundamental"
+"Backstage Component: required fields?","apiVersion, kind, metadata.name (1-63 chars, [a-zA-Z0-9] separated by -_.), spec.type, spec.lifecycle, spec.owner.","part-j j2 fundamental"
+"Golden path vs guardrail?","Guardrails check; the golden path is defaults that pass the checks by construction (lab: 0 failures vs 5 of 7 failing after edits).","part-j j2 senior"
+"Which drift slipped past every guardrail in the J2 lab?","Pinning actions/checkout by tag v7 instead of a commit SHA.","part-j j2 senior"
+"When is Backstage the wrong answer?","Few services, no portal owner, hand-fed catalogue, or missing self-service capabilities behind it.","part-j j2 senior"

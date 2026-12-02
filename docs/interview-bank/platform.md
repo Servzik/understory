@@ -81,3 +81,54 @@ an attractive path with no guardrails lets risk build up off it.
 **Chapter:** [J1](../10-platform-engineering/01-platform-as-a-product.md).
 
 </details>
+
+### PLAT-04 What goes into a golden path, and how do you know it is still golden?
+
+`Platform · senior · golden paths`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A concrete inventory and a test for it.
+
+**Strong spoken answer.** A template for the code skeleton, Dockerfile, Kubernetes manifests, CI workflow,
+catalogue entry and docs, plus the platform behind it: the release pipeline that pins and signs images,
+default dashboards, alerts and an SLO starter, and support. I test the template like code: generate a
+service, run every guardrail on it, build and run it. In a handbook lab the generated service passed all of
+Checkov's Kubernetes, Dockerfile and Actions checks, F8's Kyverno policies and the Backstage catalogue rules,
+and built and ran read-only; a copy edited the way services drift failed five of seven guardrails. That test
+runs on every template change.
+
+**Follow-up chain.**
+
+1. *What did the guardrails miss?* An action pinned by tag instead of SHA; the template's default is what prevented it.
+
+**Weak answer and red flags.** "A cookiecutter repo" with nothing about the platform or testing.
+
+**Chapter:** [J2](../10-platform-engineering/02-idp-backstage-golden-paths.md).
+
+</details>
+
+### PLAT-05 We want to adopt Backstage. What do you ask first?
+
+`Platform · senior · developer portals`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing what Backstage is and is not.
+
+**Strong spoken answer.** What problem it solves for us. Backstage is a framework for a portal around a
+software catalogue, templates, TechDocs and plugins; it is not the platform. It pays off when there are
+enough services that finding owners, docs and dependencies is a real cost, and when someone will own the
+portal as a product and keep the catalogue fed from `catalog-info.yaml` files in each repository. If the
+bottleneck is missing self-service capabilities, a portal over them is a front end for nothing; I would
+build the golden path first and add the portal when discovery is the problem.
+
+**Follow-up chain.**
+
+1. *How do you keep the catalogue accurate?* Entries live next to the code and are discovered automatically; ownership checks in CI.
+
+**Weak answer and red flags.** "Backstage will give us a platform."
+
+**Chapter:** [J2](../10-platform-engineering/02-idp-backstage-golden-paths.md).
+
+</details>
