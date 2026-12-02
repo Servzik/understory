@@ -1,0 +1,121 @@
+# E9: one canary Rollout and one blue/green Rollout of the same app, an AnalysisTemplate that measures the error rate
+# of the new version with a Job, and a Fortio pod that plays the users. run-e9.sh creates ConfigMap "e9-app" from
+# flaky.py and check.py first.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata: {name: error-rate, namespace: e9}
+spec:
+  args: [{name: url}]
+  metrics:
+    - name: error-rate
+      # without a delay, a blue/green pre-promotion run once started while the preview Service's endpoints were still
+      # changing and failed a good version on connection errors (6 of 200)
+      initialDelay: 10s
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: check
+                    image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+                    command: [python, -u, /app/check.py]
+                    env: [{name: URL, value: "{{args.url}}"}, {name: "N", value: "200"}, {name: MAX_ERRORS, value: "0.02"}]
+                    volumeMounts: [{name: app, mountPath: /app}]
+                volumes: [{name: app, configMap: {name: e9-app}}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: web, namespace: e9}
+spec:
+  replicas: 5
+  revisionHistoryLimit: 5
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - name: web
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/flaky.py]
+          env: [{name: VERSION, value: v1}, {name: ERROR_RATE, value: "0"}]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: e9-app}}]
+  strategy:
+    canary:
+      canaryService: web-canary
+      stableService: web-stable
+      steps:
+        - setWeight: 20
+        - analysis:
+            templates: [{templateName: error-rate}]
+            args: [{name: url, value: "http://web-canary.e9:8080/"}]
+        - setWeight: 60
+        - pause: {duration: 10s}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: e9}
+spec: {selector: {app: web}, ports: [{port: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web-canary, namespace: e9}
+spec: {selector: {app: web}, ports: [{port: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web-stable, namespace: e9}
+spec: {selector: {app: web}, ports: [{port: 8080}]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: {name: bg, namespace: e9}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector: {matchLabels: {app: bg}}
+  template:
+    metadata: {labels: {app: bg}}
+    spec:
+      containers:
+        - name: web
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/flaky.py]
+          env: [{name: VERSION, value: v1}, {name: ERROR_RATE, value: "0"}]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: e9-app}}]
+  strategy:
+    blueGreen:
+      activeService: bg-active
+      previewService: bg-preview
+      autoPromotionEnabled: true
+      prePromotionAnalysis:
+        templates: [{templateName: error-rate}]
+        args: [{name: url, value: "http://bg-preview.e9:8080/"}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bg-active, namespace: e9}
+spec: {selector: {app: bg}, ports: [{port: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bg-preview, namespace: e9}
+spec: {selector: {app: bg}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: users, namespace: e9}
+spec:
+  selector: {matchLabels: {app: users}}
+  template:
+    metadata: {labels: {app: users}}
+    spec:
+      containers: [{name: fortio, image: "fortio/fortio:1.69.5", args: [server, -http-port, "9999"]}]
