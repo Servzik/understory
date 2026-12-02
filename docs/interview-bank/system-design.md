@@ -625,6 +625,8 @@ partial failures.
 
 **Follow-ups.** *How long does DNS failover take?* Detection plus caches (measured in D7).
 
+**Worked in full:** [K8](../11-system-design/08-global-load-balancing.md), with a lab on long-lived connections and scale-out.
+
 </details>
 
 ### SD-23 "Design the edge: TLS termination, WAF and routing for 100 public services."
@@ -648,6 +650,8 @@ change for everyone.
 
 **Follow-ups.** *TLS to the backends?* Yes, with internal PKI ([A13](../01-foundations/13-tls-pki.md)).
 
+**Chapter:** [K8](../11-system-design/08-global-load-balancing.md) (deep dive 2).
+
 </details>
 
 ### SD-24 "Design load balancing inside a Region for a service with long-lived connections."
@@ -670,6 +674,8 @@ load rebalances.
 **Failure analysis.** All clients reconnecting at once, imbalance after scale-out, drains cut short.
 
 **Follow-ups.** *L4 or L7?* L7 when one connection carries many requests.
+
+**Chapter:** [K8](../11-system-design/08-global-load-balancing.md) (deep dive 1: measured with a scale-out).
 
 </details>
 

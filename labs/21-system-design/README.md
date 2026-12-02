@@ -240,3 +240,23 @@ tables; the backfill procedure `backfill(tbl, batch, maxlag)` commits each batch
   batching. The batches now run inside the server in a procedure. With half a CPU and a 16 MB threshold the throttle
   still never paused (the replica never fell that far behind between batches); the replica now has a fifth of a CPU
   and the threshold is 4 MB, both adjustable.
+
+## K8: long-lived connections and a scale-out (`run-k8.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k8.sh` (1 check) passed on runs 1, 2 and 3 on 2026-12-02 (HAProxy 3.2.9). **Time:** about
+2 minutes. Needs Docker and Python 3.
+
+```bash
+bash labs/21-system-design/run-k8.sh
+```
+
+Four backends `k8-a` to `k8-d` (`k8/backend.py`, HTTP/1.1 keep-alive), HAProxy `k8-lb` (`k8/haproxy.cfg`: an L4
+frontend on 8001 and an L7 frontend on 8002, c and d declared disabled) and a client `k8-client` running
+`k8/client.py` on the internal network `k8-net`; removed at the end. The client enables c and d through the runtime
+API 10 s into each 30 s run.
+
+| Case | Share on the new backends, last 10 s (runs 2 and 3) |
+|---|---|
+| L4, connections kept | 0% (a and b about 760 requests each, c and d none) |
+| L4, 5-second maximum connection age | 49-50% |
+| L7, connections kept | 50% |

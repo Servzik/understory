@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K7.
+Sections are added as each Part K chapter is written. Written so far: K0 to K8.
 
 ## K0 Method and scoring rubric
 
@@ -115,3 +115,16 @@ weighted traffic, service by service.
 | Batches (measured) | writers p99 14-18 ms; replica still 371-379 MB behind |
 | Throttled at 4 MB (measured) | replica 16.5-17.2 MB; 4x longer |
 | Upgrade | replicate, freeze DDL, pause, catch up, setval, switch, keep old |
+
+## K8 Global load balancing
+
+**The 60-second version.** Steer with a global entry (fast for new connections) or DNS (after caches); balance per
+request at L7 in each Region; bound connection lifetime with jitter so scale-outs, dials and drains take effect; size
+each Region for a neighbour's load.
+
+| | |
+|---|---|
+| Measured (HAProxy, 8 keep-alive clients) | scale-out 2 -> 4: L4 0% to new · L4 + 5-s max age 49-50% · L7 50% at once |
+| Dials | new connections only (Global Accelerator docs) |
+| DNS failover | detection + caches (D7: 18-19 s at TTL 20) |
+| Capacity | 4 Regions x 3 zones: 2x load |

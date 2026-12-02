@@ -1232,3 +1232,30 @@ pauses, noisy neighbours and hot partitions. Then measure the user-facing latenc
 **Chapter:** [A18](../01-foundations/18-numbers.md#tail-latency-at-scale-fan-out).
 
 </details>
+
+### NET-40 We added backends, and even set the old Region's traffic dial to zero, but traffic did not move. Why?
+
+`SRE, Network · senior · load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Decisions that apply only to new connections.
+
+**Strong spoken answer.** Clients hold long-lived connections, and a connection-level balancer or dial decides only
+when a connection opens. In a lab with eight keep-alive clients behind HAProxy in TCP mode, two backends added after
+10 seconds got 0% of the traffic for the next 20 seconds. AWS documents the same for Global Accelerator: a traffic
+dial change applies only to new connections, and existing ones are not terminated. Fixes: balance per request at L7
+(the same lab moved half the traffic to the new backends at once), or bound connection lifetime. A 5-second maximum
+age moved half within five seconds; Envoy's `max_connection_duration` does it from the proxy. Add jitter so clients do
+not all reconnect together.
+
+**Follow-up chain.**
+
+1. *gRPC?* HTTP/2 multiplexes on few connections, so it is the worst case; use L7 or client-side balancing.
+2. *How do you know it is happening?* Per-backend request counts and connection ages.
+
+**Weak answer and red flags.** "The load balancer is broken." "Restart the clients."
+
+**Chapter:** [K8](../11-system-design/08-global-load-balancing.md#deep-dive-1-connections-outlive-decisions-measured).
+
+</details>

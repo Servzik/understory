@@ -181,6 +181,7 @@ nav:
       - K5 Secure supply chain: 11-system-design/05-supply-chain.md
       - K6 GPU cloud: 11-system-design/06-gpu-cloud.md
       - K7 Zero-downtime migration: 11-system-design/07-zero-downtime-migration.md
+      - K8 Global load balancing: 11-system-design/08-global-load-balancing.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
   - M. Behavioural:
