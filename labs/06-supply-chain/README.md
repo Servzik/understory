@@ -24,6 +24,8 @@ minutes). See the F5 part below.
 about 1.5 minutes). See the F6 part below.
 **Also:** F7 (`run-f7.sh`, runs 1 and 2 on 2026-12-02; Cosign 3.1.4 image, Go 1.27.4 image, buildx 0.38.1 with
 BuildKit 0.34.2; about 2 minutes). See the F7 part below.
+**Also:** F9 (`run-f9.sh`, runs 1 and 2 on 2026-12-02; Vault 2.2.2 dev mode, PostgreSQL 18.7, ESO chart 2.15.0,
+SOPS 3.13.3, age 1.4.0, kind with `kindest/node:v1.37.0`; about 10 minutes). See the F9 part below.
 
 ## Goal
 
@@ -481,3 +483,17 @@ SLSA provenance (`f7/provenance.py`), checks the subject digest against the tarb
 provenance with Cosign under several identity and certificate-field pins. Then builds `app/` with Go in
 two directories with and without `-trimpath`, and a one-file image from `f7/image/` with BuildKit with
 and without cache, `SOURCE_DATE_EPOCH` and `rewrite-timestamp`, comparing digests.
+
+## Part F9: secrets with Vault, ESO and SOPS (`run-f9.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f9.sh          # KEEP=1 keeps the cluster f9
+```
+
+A kind cluster `f9` with Vault in **dev mode** (root token `root`; lab only), PostgreSQL and External
+Secrets Operator (`f9/manifests/`). The script tests Vault's Kubernetes auth from two client pods
+(`f9/login.sh`), issues, expires and revokes dynamic PostgreSQL users and rotates the root credential,
+syncs a Vault secret with ESO and times the Secret, a mounted file and an env var after a rotation, breaks
+ESO's access and deletes the key and the ExternalSecret, and runs SOPS with age in a container
+(`f9/sops-lab.sh`): recipients, tampering, `updatekeys` and `rotate`. SOPS is checked against its
+release checksums file; the age archive's SHA-256 is printed.

@@ -157,6 +157,7 @@ nav:
       - F6 Sigstore in depth: 06-devsecops-supply-chain/06-sigstore-in-depth.md
       - F7 SLSA, provenance, reproducible builds: 06-devsecops-supply-chain/07-slsa-provenance-reproducible.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
+      - F9 Secrets with Vault, ESO and SOPS: 06-devsecops-supply-chain/09-secrets-vault-eso-sops.md
   - G. Observability and SRE:
       - 07-observability-sre/index.md
       - G1 SLIs, SLOs, SLAs and error budgets: 07-observability-sre/01-slis-slos-error-budgets.md

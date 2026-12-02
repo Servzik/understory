@@ -1,0 +1,45 @@
+# External Secrets Operator reads secret/app/db from Vault as ServiceAccount eso-reader and writes the
+# Kubernetes Secret db-creds. A pod consumes it twice: as an environment variable and as a mounted file.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: eso-reader, namespace: app}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: {name: vault, namespace: app}
+spec:
+  provider:
+    vault:
+      server: http://vault.vault.svc:8200
+      path: secret
+      version: v2
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso
+          serviceAccountRef: {name: eso-reader, audiences: [vault]}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: db-creds, namespace: app}
+spec:
+  refreshInterval: 10s
+  secretStoreRef: {name: vault, kind: SecretStore}
+  target: {name: db-creds}
+  data:
+    - secretKey: password
+      remoteRef: {key: app/db, property: password}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: consumer, namespace: app}
+spec:
+  containers:
+    - name: c
+      image: nicolaka/netshoot:v0.9
+      command: ["sleep", "infinity"]
+      env: [{name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db-creds, key: password}}}]
+      volumeMounts: [{name: creds, mountPath: /etc/creds, readOnly: true}]
+  volumes:
+    - name: creds
+      secret: {secretName: db-creds}

@@ -90,3 +90,131 @@ with my ID only. For AWS services acting on my resources, resource-policy condit
 **Chapter:** [D3](../04-cloud/03-iam.md#the-confused-deputy-and-the-external-id-documentation-computed).
 
 </details>
+
+### SEC-04 How does a pod authenticate to Vault, and what stops another pod from using the same role?
+
+`Security, Platform · senior · Vault auth`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The chain of checks, not "it uses a token".
+
+**Strong spoken answer.** The pod sends a ServiceAccount token to Vault's Kubernetes auth method. Vault
+asks the API server's TokenReview who it is, then the role decides: which ServiceAccount names and
+namespaces may log in, which audience the token must have, which policies and TTL the Vault token gets.
+In a handbook lab, the pod's default token failed on audience, a pod with another ServiceAccount failed
+on the role, and the right pod still got permission denied outside its policy path. So: a projected
+token for Vault's audience, one role per ServiceAccount, policies by path, short TTLs. Anyone who can
+create pods with that ServiceAccount in that namespace can log in, which is why RBAC on pod creation and
+ServiceAccount use matters.
+
+**Follow-up chain.**
+
+1. *Why the audience?* So a token issued for the API server or another service cannot be replayed to Vault.
+
+**Weak answer and red flags.** "The pod has the Vault token in a Secret."
+
+**Chapter:** [F9](../06-devsecops-supply-chain/09-secrets-vault-eso-sops.md).
+
+</details>
+
+### SEC-05 Explain dynamic secrets. Why are they better than a password in a Secret?
+
+`Security, DBRE · senior · dynamic secrets`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Leases, revocation and root rotation.
+
+**Strong spoken answer.** Vault holds a privileged database login and creates a separate database user
+for each request, with a lease. In a lab with a 45-second lease, Vault dropped the user when the lease
+ended, an immediately revoked credential stopped working, and `lease revoke -prefix` dropped every user
+the role had issued: one command for incident response. After `rotate-root`, the original admin password
+stopped working, so only Vault knows it. A leaked dynamic credential is useful for minutes and is
+attributable to one lease; a static password in a Secret is shared, long-lived and copied everywhere.
+
+**Follow-up chain.**
+
+1. *Cost?* Vault is on the critical path for new connections; apps must handle renewal or reconnect.
+
+**Weak answer and red flags.** "Dynamic means it rotates every day."
+
+**Chapter:** [F9](../06-devsecops-supply-chain/09-secrets-vault-eso-sops.md).
+
+</details>
+
+### SEC-06 We rotated a password in Vault. Why is the app still using the old one?
+
+`SRE, Platform · senior · rotation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** How each delivery path picks up a change.
+
+**Strong spoken answer.** It depends on the path. With External Secrets Operator in a lab, the Kubernetes
+Secret changed within the 10-second refresh interval, the mounted file in the running pod within about
+a minute (kubelet sync), and the environment variable never, because env vars are fixed at container
+start. If ESO lost access to Vault, it kept the old value and reported `SecretSyncedError`. So I check the
+ExternalSecret status, how the app consumes the value, and either roll the pods (a checksum annotation or a
+reloader) or make the app re-read the file, with an overlap window before revoking the old credential.
+
+**Follow-up chain.**
+
+1. *How do you rotate without downtime?* Two valid credentials overlap; move consumers; then revoke.
+
+**Weak answer and red flags.** "Restart Vault."
+
+**Chapter:** [F9](../06-devsecops-supply-chain/09-secrets-vault-eso-sops.md), [C20](../03-kubernetes/20-pod-security-secrets.md).
+
+</details>
+
+### SEC-07 We keep secrets in Git with SOPS. An engineer leaves. What do you do?
+
+`Security, Platform · senior · SOPS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that encryption in Git does not revoke history.
+
+**Strong spoken answer.** Removing their recipient is not enough. In a lab, after `sops updatekeys`
+removed a recipient, that key could no longer decrypt the new file but still decrypted the old version,
+as anyone could from Git history, and the value ciphertext was unchanged because `updatekeys` re-wraps the
+same data key. So: remove the recipient, `sops rotate` for a new data key, rotate every secret they could
+read at its source, and prefer KMS recipients with IAM and audit logs over personal age keys, so access
+can be removed centrally.
+
+**Follow-up chain.**
+
+1. *What does SOPS's MAC protect?* The whole file: changing even an unencrypted field failed with `MAC mismatch`.
+
+**Weak answer and red flags.** "Remove their key from .sops.yaml and re-encrypt."
+
+**Chapter:** [F9](../06-devsecops-supply-chain/09-secrets-vault-eso-sops.md).
+
+</details>
+
+### SEC-08 Vault, External Secrets or SOPS: which would you choose for a Kubernetes platform?
+
+`Platform · staff · secrets architecture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Trade-offs, blast radius and operations.
+
+**Strong spoken answer.** They solve different parts. SOPS keeps secrets reviewable in Git for GitOps, but
+a leaked recipient key exposes every historical version, and rotation is manual. ESO keeps apps unchanged
+and supports many stores, but copies secrets into etcd and pods, and its identity can read everything it
+syncs. Vault at runtime, with dynamic credentials, gives the smallest blast radius and real revocation, at
+the cost of Vault being on the critical path. A common design: a secrets store of record (Vault or a cloud
+secret manager), ESO scoped per namespace for most apps, dynamic credentials for databases, SOPS only for
+bootstrap secrets, etcd encryption at rest everywhere, and alerts on sync errors.
+
+**Follow-up chain.**
+
+1. *What did ESO do when Vault refused it?* Kept the last value and reported an error; that needs monitoring.
+
+**Weak answer and red flags.** One tool for everything with no blast-radius reasoning.
+
+**Chapter:** [F9](../06-devsecops-supply-chain/09-secrets-vault-eso-sops.md).
+
+</details>

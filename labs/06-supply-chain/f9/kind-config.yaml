@@ -1,0 +1,7 @@
+# F9 lab cluster: Vault (dev mode), PostgreSQL and External Secrets Operator.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: f9
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

@@ -1,0 +1,10 @@
+# A psql client in its own pod: connections go through the Service and use password authentication
+# (the server trusts 127.0.0.1 inside its own pod, so logins there prove nothing).
+apiVersion: v1
+kind: Pod
+metadata: {name: psql, namespace: db}
+spec:
+  containers:
+    - name: c
+      image: postgres:18.7
+      command: ["sleep", "infinity"]

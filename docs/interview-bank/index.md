@@ -40,7 +40,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Release engineering](release-engineering.md) | 7, plus 10 in chapters E10 and E11 | in progress |
 | [Database reliability](database-reliability.md) | 11, plus 5 in chapter G16 | in progress |
 | [Cloud (AWS)](cloud-aws.md) | 45, plus 50 in chapters D1 to D10 | in progress |
-| [Security](security.md) | 3 (with chapter D3) | in progress |
+| [Security](security.md) | 8 (with chapters D3 and F9), plus 5 in chapter F9 | in progress |
 | [SRE and SLOs](sre-slo.md) | 4, plus 10 in chapters G1 and G2 | in progress |
 | [Prometheus](prometheus.md) | 8, plus 10 in chapters G3 and G4 | in progress |
 | [Observability](observability.md) | 10, plus 15 in chapters G6 to G8 | in progress |
@@ -52,7 +52,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 753 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 763 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

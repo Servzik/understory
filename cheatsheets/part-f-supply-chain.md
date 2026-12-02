@@ -144,3 +144,13 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | L3 | isolated builds; unforgeable provenance |
 | Go | `-trimpath`, pinned Go, explicit `-buildvcs` |
 | Image | `SOURCE_DATE_EPOCH` + `rewrite-timestamp=true`; test `--no-cache` |
+
+## F9 Secrets: Vault, ESO, SOPS
+
+| | |
+|---|---|
+| Vault auth | projected token `audience: vault`; role = SA + ns; policy = paths |
+| Dynamic | lease expiry drops the user; `lease revoke -prefix`; `rotate-root` |
+| ESO | Secret ~10 s, file ~1 min, env never; errors keep last value; Owner deletes Secret with ExternalSecret |
+| SOPS | MAC over whole file; `updatekeys` keeps data key; `rotate` new data key; history stays readable |
+| Remove access | updatekeys + rotate + change the values at the source |

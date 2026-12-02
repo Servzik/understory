@@ -1,0 +1,12 @@
+# The application namespace: one ServiceAccount Vault trusts, one it does not.
+apiVersion: v1
+kind: Namespace
+metadata: {name: app}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: web, namespace: app}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: other, namespace: app}
