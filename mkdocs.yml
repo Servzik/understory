@@ -126,6 +126,7 @@ nav:
       - C19 RBAC, ServiceAccounts and workload identity: 03-kubernetes/19-rbac-identity.md
       - C20 Pod security and secrets: 03-kubernetes/20-pod-security-secrets.md
       - C21 Extensibility: 03-kubernetes/21-extensibility.md
+      - C22 Autoscaling: 03-kubernetes/22-autoscaling.md
       - C23 Cluster operations and upgrades: 03-kubernetes/23-cluster-operations.md
       - C26 Disaster recovery for clusters: 03-kubernetes/26-disaster-recovery.md
       - C27 Troubleshooting playbook: 03-kubernetes/27-troubleshooting.md
@@ -243,6 +244,7 @@ nav:
       - Kubernetes networking: interview-bank/kubernetes-networking.md
       - Service mesh: interview-bank/service-mesh.md
       - Kubernetes storage: interview-bank/kubernetes-storage.md
+      - Autoscaling: interview-bank/autoscaling.md
       - Kubernetes security: interview-bank/kubernetes-security.md
       - Kubernetes operations: interview-bank/kubernetes-operations.md
       - Networking fundamentals: interview-bank/networking.md

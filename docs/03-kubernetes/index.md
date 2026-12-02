@@ -27,7 +27,7 @@ are in `PROGRESS.md`.
 | C19 | [RBAC, ServiceAccounts and workload identity](19-rbac-identity.md) | P0 | written |
 | C20 | [Pod security and secrets](20-pod-security-secrets.md) | P0 | written |
 | C21 | [Extensibility: CRDs, operators, webhooks, admission policy](21-extensibility.md) | P1 | written |
-| C22 | Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter | P1 | planned |
+| C22 | [Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter](22-autoscaling.md) | P1 | written |
 | C23 | [Cluster operations: upgrades and node lifecycle](23-cluster-operations.md) | P0 | written |
 | C24 | Multi-tenancy and cost | P1 | planned |
 | C25 | Scale limits and large clusters | P1 | planned |

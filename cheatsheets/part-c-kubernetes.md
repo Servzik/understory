@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C22, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -428,3 +428,14 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | Leader election | takeover after about the lease duration (16 to 17 s for 15 s) |
 | Conversion | `None` relabels only; webhook down = other version unreadable, namespaces stuck |
 | Admission webhook | Fail refuses when down; slow costs the timeout even with Ignore; alert on fail-open count |
+
+## C22 Autoscaling
+
+| | |
+|---|---|
+| HPA | `ceil(current x metric/target)`, 10% tolerance (per-HPA since 1.37), sync 15 s; no request = `<unknown>` |
+| HPA defaults | up: +100% or +4 pods per 15 s; down: 300 s window (lab: 326 to 347 s against 75 s with a 30 s window) |
+| KEDA | 0<->1 by KEDA, 1<->N by its HPA; lab: first worker 4 s, back to 0 about 30 s after the queue emptied |
+| In-place resize | `--subresource resize`; CPU 0.19 s no restart; memory RestartContainer restarted once |
+| VPA | InPlaceOrRecreate resized in place; keeps limit ratio (476m -> 9520m limit); min memory 250 MB |
+| Nodes | CA: node groups, 50% requests/10 min; Karpenter: NodePools, consolidation, budgets 10% |

@@ -1,0 +1,113 @@
+# C22 workloads. run-c22.sh creates the ConfigMap "burn" from burn.py in namespace hpa first.
+#   web-default, web-fast  the same CPU-burning server (200m request), scaled by HPAs that differ only in scale-down
+#   nores                  the same server without a CPU request, to show what HPA does then
+#   load                   Fortio, used as the load generator
+apiVersion: v1
+kind: Namespace
+metadata: {name: hpa}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web-default, namespace: hpa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: web-default}}
+  template:
+    metadata: {labels: {app: web-default}}
+    spec:
+      containers:
+        - name: web
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/burn.py]
+          env: [{name: BURN_MS, value: "20"}]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          resources: {requests: {cpu: 200m, memory: 32Mi}, limits: {cpu: "1", memory: 128Mi}}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: burn}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web-default, namespace: hpa}
+spec: {selector: {app: web-default}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web-fast, namespace: hpa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: web-fast}}
+  template:
+    metadata: {labels: {app: web-fast}}
+    spec:
+      containers:
+        - name: web
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/burn.py]
+          env: [{name: BURN_MS, value: "20"}]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          resources: {requests: {cpu: 200m, memory: 32Mi}, limits: {cpu: "1", memory: 128Mi}}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: burn}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web-fast, namespace: hpa}
+spec: {selector: {app: web-fast}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: nores, namespace: hpa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: nores}}
+  template:
+    metadata: {labels: {app: nores}}
+    spec:
+      containers:
+        - name: web
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/burn.py]
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: burn}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: load, namespace: hpa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: load}}
+  template:
+    metadata: {labels: {app: load}}
+    spec:
+      containers: [{name: fortio, image: "fortio/fortio:1.69.5", args: [server, -http-port, "9999"]}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: web-default, namespace: hpa}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web-default}
+  minReplicas: 1
+  maxReplicas: 10
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: web-fast, namespace: hpa}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web-fast}
+  minReplicas: 1
+  maxReplicas: 10
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}}]
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 30}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: nores, namespace: hpa}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: nores}
+  minReplicas: 1
+  maxReplicas: 10
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}}]

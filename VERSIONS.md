@@ -77,6 +77,9 @@ Re-check this file before an interview loop: several of these change every few m
 | OpenVEX specification | v0.2.0 | Docs | <https://github.com/openvex/spec> |
 | Go | go1.27.4 | Installed | `go version` |
 | controller-runtime | v0.25.3 (2026-11-15), with k8s.io v0.37.0 | Built and run on kind (C21 lab) | <https://github.com/kubernetes-sigs/controller-runtime/releases> |
+| KEDA | 2.21.1 (chart 2.21.1, 2026-11-16) | Installed on kind (C22 lab) | <https://github.com/kedacore/keda/releases> |
+| Vertical Pod Autoscaler | 1.8.1 (chart 0.17.0, 2026-11-17) | Installed on kind (C22 lab) | <https://github.com/kubernetes/autoscaler/releases> |
+| metrics-server | 0.9.0 (chart 3.14.0) | Installed on kind (C22 lab) | <https://github.com/kubernetes-sigs/metrics-server/releases> |
 | Python | 3.14.3 | Installed | `py --version` |
 | MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 (Material end of life announced for 2027-05-05; successor Zensical) | Installed | `pip list`; notice printed by `mkdocs serve` |
 | Docker Desktop | 29.9.3 (WSL2 backend) | Installed | `docker version` |

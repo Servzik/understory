@@ -1,0 +1,54 @@
+# C22 vertical scaling.
+#   vpa-demo   the CPU-burning server requesting far less CPU than it uses, under a VPA in InPlaceOrRecreate mode
+#   resize     a single pod resized by hand through the resize subresource; CPU may change without a restart,
+#              memory is declared RestartContainer
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vpa-demo, namespace: hpa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: vpa-demo}}
+  template:
+    metadata: {labels: {app: vpa-demo}}
+    spec:
+      containers:
+        - name: web
+          image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+          command: [python, -u, /app/burn.py]
+          env: [{name: BURN_MS, value: "20"}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          resources: {requests: {cpu: 50m, memory: 32Mi}, limits: {cpu: "1", memory: 256Mi}}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: burn}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vpa-demo, namespace: hpa}
+spec: {selector: {app: vpa-demo}, ports: [{port: 8080}]}
+---
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata: {name: vpa-demo, namespace: hpa}
+spec:
+  targetRef: {apiVersion: apps/v1, kind: Deployment, name: vpa-demo}
+  updatePolicy: {updateMode: InPlaceOrRecreate, minReplicas: 1}
+  resourcePolicy:
+    containerPolicies:
+      - containerName: web
+        minAllowed: {cpu: 50m, memory: 32Mi}
+        maxAllowed: {cpu: "1", memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: resize, namespace: hpa}
+spec:
+  containers:
+    - name: web
+      image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+      command: [python, -u, /app/burn.py]
+      resizePolicy:
+        - {resourceName: cpu, restartPolicy: NotRequired}
+        - {resourceName: memory, restartPolicy: RestartContainer}
+      resources: {requests: {cpu: 100m, memory: 64Mi}, limits: {cpu: 200m, memory: 128Mi}}
+      volumeMounts: [{name: app, mountPath: /app}]
+  volumes: [{name: app, configMap: {name: burn}}]
