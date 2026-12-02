@@ -21,7 +21,7 @@ are in `PROGRESS.md`.
 | C13 | [Cluster DNS and CoreDNS](13-dns.md) | P0 | written |
 | C14 | [Ingress and Gateway API](14-ingress-gateway.md) | P0 | written |
 | C15 | [NetworkPolicy](15-networkpolicy.md) | P1 | written |
-| C16 | Service mesh: Istio (sidecar and ambient), Linkerd | P1 | planned |
+| C16 | [Service mesh: Istio (sidecar and ambient), Linkerd](16-service-mesh.md) | P1 | written |
 | C17 | Multi-cluster networking | P2 | planned |
 | C18 | [Storage: CSI, PV/PVC, topology, snapshots](18-storage.md) | P0 | written |
 | C19 | [RBAC, ServiceAccounts and workload identity](19-rbac-identity.md) | P0 | written |

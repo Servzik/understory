@@ -1,0 +1,7 @@
+# C16 lab cluster: Istio 1.32.0 (ambient profile, which also supports sidecar injection).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c16
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

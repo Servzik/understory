@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C15, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C16, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -395,3 +395,14 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | Does nothing? | missing namespace label; `policyTypes` defaulted to Ingress; another allow |
 | Existing connections | implementation-defined: kindnet kept, Cilium cut |
 | Beyond the API | Cilium L7 (403), toFQDNs, ingressDeny; AdminNetworkPolicy/ClusterNetworkPolicy |
+
+## C16 Service mesh
+
+| | |
+|---|---|
+| Sidecar capture | iptables in pod netns: in → 15006, out → 15001, UID 1337 exempt; proxy injected as a native sidecar |
+| Ambient | ztunnel per node (L4, HBONE 15008), listening inside each pod netns; waypoint (Envoy) for L7 |
+| Latency, p50 (lab, 500 qps) | no mesh 0.6 ms < ambient 1.2 to 1.5 < sidecar 1.6 to 2.8 < waypoint 3.1 to 3.3 |
+| Memory (lab) | sidecar about 29 MiB per pod · ztunnel about 8 MiB per node · waypoint about 28 MiB |
+| mTLS | UNSET → PERMISSIVE; STRICT refuses plaintext; no DISABLE in ambient |
+| Ambient authz traps | selector + HTTP rule → ztunnel skips it (ALLOW blocks all, DENY blocks nothing); pod IP bypasses waypoint |

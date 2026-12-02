@@ -1,0 +1,42 @@
+# C16 Istio security policies. run-c16.sh applies them one at a time, by name.
+#  strict             PeerAuthentication: only mTLS into the namespace (applied to sidecar and ambient)
+#  allow-get          ALLOW with an HTTP attribute (methods), bound by selector, so ztunnel enforces it with no waypoint
+#  deny-echo          DENY with only an HTTP attribute (paths), bound by selector: ztunnel has no rule left to enforce
+#  waypoint-get-echo  the same intent attached to the Service with targetRefs, so the waypoint enforces it
+#  require-waypoint   L4 policy on the server: only the waypoint's identity may connect (closes the bypass by pod IP)
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: strict, namespace: NS}
+spec: {mtls: {mode: STRICT}}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: allow-get, namespace: ambient}
+spec:
+  selector: {matchLabels: {app: server}}
+  action: ALLOW
+  rules: [{to: [{operation: {methods: ["GET"]}}]}]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: deny-echo, namespace: ambient}
+spec:
+  selector: {matchLabels: {app: server}}
+  action: DENY
+  rules: [{to: [{operation: {paths: ["/echo"]}}]}]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: waypoint-get-echo, namespace: ambient}
+spec:
+  targetRefs: [{kind: Service, group: "", name: server}]
+  action: ALLOW
+  rules: [{to: [{operation: {methods: ["GET"], paths: ["/echo"]}}]}]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: require-waypoint, namespace: ambient}
+spec:
+  selector: {matchLabels: {app: server}}
+  action: ALLOW
+  rules: [{from: [{source: {principals: ["cluster.local/ns/ambient/sa/waypoint"]}}]}]

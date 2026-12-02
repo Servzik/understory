@@ -69,7 +69,8 @@ Re-check this file before an interview loop: several of these change every few m
 | Envoy Gateway | v1.10.0 | Docs | <https://gateway.envoyproxy.io/docs/tasks/quickstart/> |
 | NGINX Gateway Fabric | v2.8.1 | Docs | <https://docs.nginx.com/nginx-gateway-fabric/install/helm/> |
 | Cilium | v1.20.4 | Docs | <https://docs.cilium.io/en/stable/> |
-| Istio | v1.32.0 (2026-11-09) | Docs | <https://istio.io/latest/docs/releases/supported-releases/> |
+| Istio | v1.32.0 (2026-11-09) | Installed on kind with istioctl 1.32.0, ambient profile (C16 lab, 2026-12-02) | <https://istio.io/latest/docs/releases/supported-releases/> |
+| Fortio | 1.69.5 (image `fortio/fortio:1.69.5`) | Run on kind as load generator and server (C16 lab) | <https://github.com/fortio/fortio/releases> |
 | AWS Load Balancer Controller | v3.6.3 | Docs | <https://github.com/kubernetes-sigs/aws-load-balancer-controller/releases> |
 | cloud-provider-kind | v0.12.0 | Docs | <https://github.com/kubernetes-sigs/cloud-provider-kind/releases> |
 | SLSA specification | v1.2 (approved 2025-11-24) | Docs | <https://slsa.dev/spec/> |

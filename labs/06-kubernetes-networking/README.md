@@ -171,3 +171,18 @@ Cluster `c15` (kindnet): default deny in both directions (`c15-policies.yaml`), 
 policies that do nothing useful (`c15-mistakes.yaml`). An established connection is tested on kindnet and on cluster
 `c15-cilium` (Cilium 1.20.4, one operator replica because the default two cannot be scheduled on one node). Then
 CiliumNetworkPolicies (`c15-cilium-policies.yaml`): an L7 HTTP rule, FQDN egress and an explicit deny.
+
+## Part C16: Istio sidecar and ambient mode (`run-c16.sh`)
+
+**Status: tested.** Runs 2 to 4 passed on 2026-12-02.
+
+```bash
+bash labs/06-kubernetes-networking/run-c16.sh   # about 8 minutes; KEEP=1 keeps c16
+```
+
+Cluster `c16` with Istio 1.32.0 (`istioctl install --set profile=ambient`; istioctl is downloaded to `out/istio/` and
+checked against the release's `.sha256`). The same Fortio 1.69.5 server and client in namespaces `plain`, `sidecar`
+and `ambient` (`c16-apps.yaml`): latency at 500 requests per second, proxy memory, the redirect rules and listeners
+inside each pod's network namespace, STRICT mTLS, and ambient authorisation (`c16-policies.yaml`): HTTP rules bound
+by selector without a waypoint, a waypoint with `targetRefs`, the bypass by pod IP and the policy that closes it.
+Gateway API v1.6.1 CRDs are installed for the waypoint, as Istio's waypoint docs specify.
