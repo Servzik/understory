@@ -188,6 +188,12 @@ nav:
       - 12-coding-rounds/index.md
   - M. Behavioural:
       - 13-behavioural/index.md
+      - M1 Answer structure: 13-behavioural/01-answer-structure.md
+      - M2 Story bank template: 13-behavioural/02-story-bank-template.md
+      - M3 Senior and staff story types: 13-behavioural/03-senior-staff-story-types.md
+      - M4 Resume positioning: 13-behavioural/04-resume-positioning.md
+      - M5 Scope and impact with numbers: 13-behavioural/05-scope-and-impact.md
+      - M6 Negotiation basics: 13-behavioural/06-negotiation-basics.md
   - N. Interview Operations:
       - 14-interview-ops/index.md
   - Interview bank:
@@ -218,6 +224,7 @@ nav:
       - Reliability patterns: interview-bank/reliability-patterns.md
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
       - System design prompts: interview-bank/system-design.md
+      - Behavioural prompts: interview-bank/behavioural.md
   - Labs:
       - labs/index.md
       - Linux internals: labs/linux-internals.md
