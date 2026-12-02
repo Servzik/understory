@@ -23,3 +23,8 @@
 "Where should an important rule run?","In the pull request (fast feedback) and at admission or in the account (cannot be skipped by the team).","part-j j5 senior"
 "Measured feedback times for guardrails?","Checkov 15-21 s, Kyverno CLI ~3 s, skip lint 0.25 s, admission webhook ~1 ms, VAP ~0.01 ms.","part-j j5 fundamental"
 "Policy rollout order?","Paved road complies, audit, warn, burn down with owners and expiring exceptions, enforce.","part-j j5 senior"
+"DORA's five metrics (current model)?","Change lead time, deployment frequency, failed deployment recovery time, change fail rate, deployment rework rate.","part-j j6 fundamental"
+"DORA throughput vs instability metrics?","Throughput: lead time, deploy frequency, failed deployment recovery time. Instability: change fail rate, rework rate.","part-j j6 fundamental"
+"SPACE dimensions?","Satisfaction and well-being, Performance, Activity, Communication and collaboration, Efficiency and flow. Use at least three together.","part-j j6 fundamental"
+"How did splitting deploys game DORA in the J6 computation?","3.5 to 7.5 deploys a week and fail rate 0.21 to 0.10, with the same changes shipped.","part-j j6 senior"
+"What exposed relabelled rollbacks?","Deployment rework rate stayed 0.21 while change fail rate dropped to 0: metrics with tension.","part-j j6 senior"

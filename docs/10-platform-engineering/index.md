@@ -1,6 +1,6 @@
 # Part J: Platform Engineering
 
-Chapters are written in order; J1 to J5 are written. The outline, learning objectives and the questions each
+Chapters are written in order; J1 to J6 are written. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -11,6 +11,6 @@ are in `PROGRESS.md`.
 | J3 | [Self-service infrastructure and platform APIs](03-self-service-platform-apis.md) | P1 | written |
 | J4 | [Multi-tenant cluster design](04-multi-tenant-cluster-design.md) | P1 | written |
 | J5 | [Policy and guardrails](05-policy-and-guardrails.md) | P1 | written |
-| J6 | Developer experience metrics: DORA and SPACE | P1 | planned |
+| J6 | [Developer experience metrics: DORA and SPACE](06-devex-metrics-dora-space.md) | P1 | written |
 | J7 | Cost showback and chargeback | P1 | planned |
 | J8 | Build vs buy | P1 | planned |

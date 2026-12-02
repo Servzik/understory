@@ -260,3 +260,29 @@ pull request, so teams learn in seconds instead of at deploy time.
 **Chapter:** [J5](../10-platform-engineering/05-policy-and-guardrails.md), [F3](../06-devsecops-supply-chain/03-kyverno-admission.md).
 
 </details>
+
+### PLAT-11 Your platform team is asked to prove it improved delivery. What do you measure, and what do you refuse to measure?
+
+`Platform, Leadership · senior · metrics`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** DORA and SPACE used honestly.
+
+**Strong spoken answer.** Per key service, DORA's five metrics as trends: change lead time, deployment
+frequency, failed deployment recovery time, change fail rate and deployment rework rate, with written
+definitions. Plus time to first production deploy for new services, developer satisfaction and friction from a
+survey (SPACE asks for several dimensions together), platform adoption, and SLO attainment. I refuse rankings,
+individual activity counts and single-metric targets. On a synthetic log in the handbook, splitting healthy
+deploys three ways doubled frequency and halved the fail rate without shipping anything new, and relabelling
+rollbacks zeroed the fail rate while the rework rate still showed the incidents: that is why the set matters.
+
+**Follow-up chain.**
+
+1. *Where does the data come from?* Deployment events emitted by the platform's pipeline, so every team gets the same definitions.
+
+**Weak answer and red flags.** "Commits per engineer" or "deploys per day for every team".
+
+**Chapter:** [J6](../10-platform-engineering/06-devex-metrics-dora-space.md).
+
+</details>

@@ -51,3 +51,13 @@ bash labs/23-platform/run-j4.sh          # about 10 minutes; KEEP=1 keeps the cl
 Tenant `latency` runs `j4/probe.py`; tenant `noisy` runs 8 busy loops (`j4/noisy.yaml`). Four scenarios
 (alone; noise BestEffort; probe requesting 1 CPU; noise limited to 200m per pod) are measured with the kind
 node limited to 4 CPUs as a cpuset and then as a CPU quota.
+
+## Part J6: DORA metrics from a deployment log (`j6/dora.py`)
+
+**Status: computed.** `j6/events.csv` is a **synthetic** log (14 deployments of one service over four weeks,
+invented for the lab). The script computes DORA's five metrics from it and then applies two common "gaming"
+changes (splitting deployments, relabelling automatic rollbacks) to show how the numbers move.
+
+```bash
+python labs/23-platform/j6/dora.py labs/23-platform/j6/events.csv
+```

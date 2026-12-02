@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1 to J5.
+Sections are added as each Part J chapter is written. Written so far: J1 to J6.
 
 ## J1 Platform as a product
 
@@ -47,3 +47,12 @@ Sections are added as each Part J chapter is written. Written so far: J1 to J5.
 | Feedback | Checkov 15-21 s, Kyverno CLI ~3 s, webhook ~1 ms, VAP ~0.01 ms |
 | Rollout | paved road complies → audit → warn → burn down → enforce |
 | Exceptions | narrow, owned, reasoned, expiring, reviewed, counted |
+
+## J6 DORA and SPACE
+
+| | |
+|---|---|
+| DORA 5 | lead time · deploy frequency · failed deployment recovery · change fail rate · rework rate |
+| SPACE | satisfaction · performance · activity · communication · efficiency and flow (3+ together) |
+| Gaming | split deploys inflates frequency and deflates fail rate; tension between metrics exposes it |
+| Never | rankings, individual activity, single-metric targets |
