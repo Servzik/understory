@@ -33,3 +33,8 @@
 "Allocation by usage: who escapes?","Over-requesters: a team reserving 2 idle CPUs paid $0 in the lab.","part-j j7 senior"
 "Idle under max(request, usage) in the J7 lab?","4% of the node (37% by requests, 58% by usage).","part-j j7 senior"
 "Showback vs chargeback?","Showback shows teams their cost; chargeback moves it to their budgets. Start with showback.","part-j j7 fundamental"
+"Costs people forget when building?","Maintenance forever, on-call, security fixes, docs, and the team's opportunity cost.","part-j j8 fundamental"
+"Costs people forget when buying?","Integration, identity setup, data export, renewal price increases, and exit.","part-j j8 fundamental"
+"In the J8 model, what flipped buy to self-host?","Counting the exit cost, 550+ engineers, or a seat price of $480+ (all assumptions).","part-j j8 senior"
+"When do you build?","When it differentiates the business, nothing fits hard constraints, or scale makes buying cost more than a team.","part-j j8 senior"
+"Exit before entry: what to check?","Data export, open interfaces, contract price caps and data return, an internal abstraction, a costed exit.","part-j j8 senior"

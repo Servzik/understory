@@ -311,3 +311,29 @@ reconcile the allocation with the invoice every month.
 **Chapter:** [J7](../10-platform-engineering/07-cost-showback-chargeback.md).
 
 </details>
+
+### PLAT-13 Should we build our own internal developer portal or buy one?
+
+`Platform, Leadership · senior · build vs buy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A framework, not a preference.
+
+**Strong spoken answer.** First, is it differentiating? A portal usually is not, so the default is not to build.
+Then a three-year TCO for build, buy and self-hosting open source, counting people for integration, operation,
+upgrades and support, not only licences, and the cost of leaving. In a worked model in the handbook with invented
+numbers for 400 engineers, buying won, but self-hosting won at 550 engineers, at a higher seat price, or once the
+exit was counted, and building won nowhere. So I would verify the inputs that decide it (seat growth, renewal
+pricing, real operating effort), negotiate exit terms, keep a thin abstraction in front of it, and record the
+decision with a date to revisit.
+
+**Follow-up chain.**
+
+1. *When would you build?* If it were our differentiation, if nothing met a hard constraint, or if scale made buying cost more than a team.
+
+**Weak answer and red flags.** "Open source is free" or "we can build it in a quarter".
+
+**Chapter:** [J8](../10-platform-engineering/08-build-vs-buy.md).
+
+</details>

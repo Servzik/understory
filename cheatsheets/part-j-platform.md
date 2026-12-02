@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1 to J7.
+Sections are added as each Part J chapter is written. Written so far: J1 to J8 (Part J complete).
 
 ## J1 Platform as a product
 
@@ -65,3 +65,12 @@ Sections are added as each Part J chapter is written. Written so far: J1 to J7.
 | Lab | by requests: BestEffort pays $0; by usage: over-requester pays $0; by max: idle 4% |
 | Inputs | real capacity and billed prices (node reported 32 CPUs, had 4) |
 | Rollout | showback, unit cost per service, monthly reconciliation, then chargeback |
+
+## J8 Build vs buy
+
+| | |
+|---|---|
+| TCO | people + licences + infrastructure + exit, 3 years |
+| Model (assumptions) | buy $632k, self-host $772k, build $1.2M; with exit, buy $832k |
+| Decides it | seat count, seat price, real operating effort, exit cost |
+| Build when | differentiating, nothing fits, scale |

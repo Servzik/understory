@@ -75,3 +75,13 @@ Kind cluster `j7`, pinned to 4 cores, with metrics-server (chart 3.14.0). Three 
 `reserve` requests 2 CPUs and idles, `tight` requests what it uses, `burst` is BestEffort and uses 2 CPUs.
 `j7/showback.py` allocates the node's cost by requests, by usage and by `max(request, usage)` (the OpenCost
 rule) with assumed prices, and shows the idle remainder.
+
+## Part J8: build vs buy (`j8/tco.py`)
+
+**Status: computed.** Every input is an assumption written at the top of the script (a developer portal for 400
+engineers, three years). It prints the three-year cost of building, buying (with and without leaving) and
+self-hosting open source, then varies one input at a time to show which assumption changes the cheapest option.
+
+```bash
+python labs/23-platform/j8/tco.py
+```
