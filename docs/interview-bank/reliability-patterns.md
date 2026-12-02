@@ -409,3 +409,30 @@ describe keys whose first result is saved and replayed, and rejected if the para
 **Chapter:** [K2](../11-system-design/02-multi-region-active-active.md#deep-dive-2-idempotency-across-a-failover-measured).
 
 </details>
+
+### RP-14 Each of our three gateway replicas enforces the customer's limit of 100 a second. Customers still exceed it. Why, and what is the fix?
+
+`SRE, Platform · senior · rate limiting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Distributed rate limiting and its failure modes.
+
+**Strong spoken answer.** Each replica sees a share of the traffic, so the total allowed is the limit times the
+replica count. In a lab, three replicas each enforcing 100 a second admitted 200 a second, everything offered.
+Splitting the limit (33 each) admitted 100 when traffic was spread evenly, but only 33 when the customer was pinned to
+one replica by source hashing. A shared counter admitted exactly 100 for about 0.3 ms more per request. The usual design is two
+stages: a generous local token bucket, then a shared counter sharded by customer with a short timeout. When the
+counter was down, fail-open admitted everything and added its 50 ms timeout to every request, and fail-closed refused
+everything. Choose per endpoint, add a circuit breaker, and alert on fail-open.
+
+**Follow-up chain.**
+
+1. *What hung in the first version of the lab?* Name resolution of the dead counter, outside the 50 ms timeout.
+2. *What do clients get?* 429 with Retry-After, and they should back off with jitter.
+
+**Weak answer and red flags.** "Divide by the replica count and done." "Fail open is harmless."
+
+**Chapter:** [K9](../11-system-design/09-rate-limiter-api-gateway.md#deep-dive-1-where-the-counter-lives-measured).
+
+</details>

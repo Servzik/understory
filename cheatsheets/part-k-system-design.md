@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K8.
+Sections are added as each Part K chapter is written. Written so far: K0 to K9.
 
 ## K0 Method and scoring rubric
 
@@ -128,3 +128,15 @@ each Region for a neighbour's load.
 | Dials | new connections only (Global Accelerator docs) |
 | DNS failover | detection + caches (D7: 18-19 s at TTL 20) |
 | Capacity | 4 Regions x 3 zones: 2x load |
+
+## K9 Rate limiter and API gateway
+
+**The 60-second version.** A limit is a counter; where it lives decides what gets through. Two stages: local token
+bucket, then a shared counter sharded by customer with a short timeout and a circuit breaker; fail open or closed per
+endpoint; 429 with Retry-After; thin gateway.
+
+| | |
+|---|---|
+| Measured (limit 100, offered 200, 3 replicas) | local full 200/s · split 100/s even, 33/s pinned · shared 100/s |
+| Counter down (measured) | fail open 200/s, +50 ms per request · fail closed 0/s |
+| Trap (measured) | a timeout that does not cover DNS resolution hung for seconds |

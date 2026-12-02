@@ -1,6 +1,6 @@
 # Part K: System design for infrastructure roles
 
-Chapters K0 to K8 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters K0 to K9 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -15,5 +15,5 @@ are in `PROGRESS.md`.
 | K6 | [GPU cloud for ML teams](06-gpu-cloud.md) (P2 depth, depends on Part H) | P0 | written |
 | K7 | [Zero-downtime migration (database and platform)](07-zero-downtime-migration.md) | P0 | written |
 | K8 | [Global load balancing](08-global-load-balancing.md) | P0 | written |
-| K9 | Rate limiter and API gateway | P0 | planned |
+| K9 | [Rate limiter and API gateway](09-rate-limiter-api-gateway.md) | P0 | written |
 | K10 | Incident-response and on-call system | P0 | planned |

@@ -260,3 +260,34 @@ API 10 s into each 30 s run.
 | L4, connections kept | 0% (a and b about 760 requests each, c and d none) |
 | L4, 5-second maximum connection age | 49-50% |
 | L7, connections kept | 50% |
+
+## K9: one customer's limit across three gateway replicas (`run-k9.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k9.sh` (1 check) passed on runs 1, 2 and 3 of the final version on 2026-12-02, with
+identical figures (HAProxy 3.2.9). **Time:** about 3 minutes. Needs Docker and Python 3.
+
+```bash
+bash labs/21-system-design/run-k9.sh
+```
+
+Gateways `k9-g1` to `k9-g3` (`k9/gateway.py`), a counter `k9-counter` (`k9/counter.py`, fixed one-second windows),
+HAProxy `k9-lb` (`k9/haproxy.cfg`: round robin on 8001, source hashing on 8002) and a client `k9-client`
+(`k9/client.py`, open loop) on the internal network `k9-net`; removed at the end.
+
+| Case (limit 100/s, offered 200/s) | Admitted (runs 2 and 3) |
+|---|---|
+| local bucket, full limit on each replica | 200/s |
+| local bucket, a third each, round robin | 100/s |
+| local bucket, a third each, pinned | 33.3/s |
+| shared counter | 100/s, p50 2.7 ms |
+| counter down, fail open | 200/s, p50 52.7 ms |
+| counter down, fail closed | 0/s |
+
+### What the earlier runs taught (K9)
+
+- **The first version** resolved the counter's name on every request. With the counter's container stopped, the
+  lookup hung far beyond the 50 ms connect timeout and every request failed in both modes. The gateways now resolve
+  the counter at start. That made the fail-closed case start its gateways while the counter was down, which failed to
+  resolve, and the readiness probe (curl without `-m`) then hung on lookups of the missing gateways; the script now
+  starts the fail-closed gateways before stopping the counter and gives the probe a 1-second limit. One attempt
+  straight after an interrupted run printed nothing; it did not recur in the three later runs.

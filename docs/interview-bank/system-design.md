@@ -705,6 +705,8 @@ skew in window algorithms.
 
 **Follow-ups.** *Fairness between customers under overload?* Per-tenant shares and load shedding.
 
+**Worked in full:** [K9](../11-system-design/09-rate-limiter-api-gateway.md), with a lab on local, split and shared limits and a counter outage.
+
 </details>
 
 ### SD-26 "Design an API gateway for 150 internal services."
@@ -729,6 +731,8 @@ of failure (replicas across zones), added latency under load.
 
 **Follow-ups.** *Gateway or service mesh?* North-south against east-west concerns.
 
+**Chapter:** [K9](../11-system-design/09-rate-limiter-api-gateway.md) (deep dive 3).
+
 </details>
 
 ### SD-27 "A retry storm took down our API after a brief database blip. Redesign for it."
@@ -751,6 +755,8 @@ queues and load shedding; circuit breakers; admission control at the edge.
 **Failure analysis.** The same blip with the new design: shed early, recover as soon as the database is back.
 
 **Follow-ups.** *How do you test it?* Inject the blip under load in a drill.
+
+**Chapter:** [K9](../11-system-design/09-rate-limiter-api-gateway.md) (fail-open latency, Retry-After) and G14 (the metastable failure, measured).
 
 </details>
 
