@@ -306,3 +306,13 @@ async replication loses and `synchronous_mode` does not. Unplanned failover wait
 | Fencing (measured) | never two primaries; isolated primary's last read-write answer 17.3 to 24.0 s after the cut |
 | Partition (measured) | async: 839 to 981 acknowledged writes lost per client; `synchronous_mode`: 0, the commit hangs instead |
 | Failover (measured) | switchover 1462 to 1475 ms without a primary; new primary 25.3 to 29.3 s after a crash, 24.7 to 31.4 s after an isolation |
+
+## G5 Scaling Prometheus
+
+| | |
+|---|---|
+| Models | federation (aggregates) · Thanos sidecar + object storage · remote write to Mimir / Thanos Receive / VictoriaMetrics |
+| Remote write | WAL -> queue -> shards; full queue blocks WAL reading; 5xx retried, 4xx dropped; ~2 h before loss |
+| Lab | 140 s outage: no gap, caught up in 7 s; over-limit tenant: 300 series kept, 4,040 failed, 0 retried |
+| Lag | `highest_timestamp_in_seconds - queue_highest_sent_timestamp_seconds` |
+| Tenancy | `X-Scope-OrgID`; per-tenant limits in runtime config |

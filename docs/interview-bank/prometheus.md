@@ -234,3 +234,77 @@ counter. Add per-tenant limits in the store, a cardinality lint in CI, and serie
 **Chapter:** [K4](../11-system-design/04-observability-platform.md#deep-dive-1-one-teams-cardinality-explosion-measured).
 
 </details>
+
+### PROM-09 The central metrics store was down for an hour. Did you lose data?
+
+`SRE · senior · remote write`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** How remote write buffers.
+
+**Strong spoken answer.** Probably not. Remote write reads samples from the WAL; when a queue fills, Prometheus stops
+reading the WAL rather than dropping samples, and retries 5xx and timeouts. The Prometheus docs say data is safe
+unless the endpoint stays down for more than two hours, when the WAL is compacted. In a handbook lab a 140-second
+Mimir outage left no gap: pending samples capped near the queue's capacity, nothing failed, and the queue caught up
+in seconds. I would confirm with the failed-samples counter and by querying the window, and watch Prometheus's disk
+and memory during long outages.
+
+**Follow-up chain.**
+
+1. *What is not retried?* 4xx responses such as limit violations: those batches are dropped.
+
+**Weak answer and red flags.** "Everything during the outage is gone."
+
+**Chapter:** [G5](../07-observability-sre/05-scaling-prometheus.md).
+
+</details>
+
+### PROM-10 How do you measure remote write lag?
+
+`SRE · senior · pipeline monitoring`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing which timestamp to trust.
+
+**Strong spoken answer.** As the newest sample appended to the WAL minus the newest sample sent:
+`prometheus_remote_storage_highest_timestamp_in_seconds - prometheus_remote_storage_queue_highest_sent_timestamp_seconds`.
+Using the queue's own highest timestamp is a trap: while the queue is blocked it stops reading the WAL, so that
+timestamp stops too. In a lab, the queue-based lag stayed flat at about 35 seconds through a 140-second outage while
+the correct one grew to 145 seconds.
+
+**Follow-up chain.**
+
+1. *What else do you alert on?* `samples_failed_total` (non-retried), `samples_retried_total`, shards at maximum.
+
+**Weak answer and red flags.** Only checking that the receiver is up.
+
+**Chapter:** [G5](../07-observability-sre/05-scaling-prometheus.md).
+
+</details>
+
+### PROM-11 One tenant keeps blowing up the shared metrics store. What do you do?
+
+`Platform · senior · cardinality`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Limits and design.
+
+**Strong spoken answer.** Immediately, a per-tenant series limit in the store (Mimir's `max_global_series_per_user` in
+runtime overrides). Know what it does: in a lab, Mimir kept the tenant at 300 series, including Prometheus's own `up`
+and `scrape_*` series, ingested the samples for existing series and rejected the new ones with a 400; the sender
+counted the whole batch as failed and did not retry. Then fix the cause with the team: drop the offending label at
+the source or with `write_relabel_configs`, pre-aggregate with recording rules, and show them their usage against
+the limit.
+
+**Follow-up chain.**
+
+1. *How do they notice?* Alerts on the store's rejections for their tenant and on the sender's failed samples.
+
+**Weak answer and red flags.** "Give them a bigger limit."
+
+**Chapter:** [G5](../07-observability-sre/05-scaling-prometheus.md), [G3](../07-observability-sre/03-prometheus-internals.md).
+
+</details>

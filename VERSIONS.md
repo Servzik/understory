@@ -83,6 +83,8 @@ Re-check this file before an interview loop: several of these change every few m
 | vCluster | chart 0.38.0 (2026-11-17; the docs call 0.38 a limited-availability release) | Installed on kind (C24 lab) | <https://www.vcluster.com/docs> |
 | KWOK | v0.8.0 (2026-06-23) | Installed on kind (C25 lab) | <https://github.com/kubernetes-sigs/kwok/releases> |
 | Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |
+| Grafana Mimir | 3.2.6 (2026-11-18) | Run in Docker, monolithic (G5 lab) | <https://github.com/grafana/mimir/releases> |
+| VictoriaMetrics | v1.156.0 (2026-11-09) | Run in Docker, single node (G5 lab) | <https://github.com/VictoriaMetrics/VictoriaMetrics/releases> |
 | Crossplane | 2.5.0 (2026-11-24), provider-kubernetes v1.4.1 | Installed on kind (E5 lab) | <https://github.com/crossplane/crossplane/releases> |
 | Pulumi | 3.277.0 (2026-11-18), pulumi-kubernetes 4.35.0 | Run in a container (E5 lab) | <https://github.com/pulumi/pulumi/releases> |
 | ansible-core | 2.22.1, kubernetes.core 6.6.0 | Run in a container (E5 lab) | <https://pypi.org/project/ansible-core/> |

@@ -1,0 +1,18 @@
+# G5: one Prometheus scraping two exporters and remote-writing them to Mimir (two tenants) and to VictoriaMetrics.
+global: {scrape_interval: 5s, external_labels: {cluster: lab}}
+scrape_configs:
+  - job_name: big
+    static_configs: [{targets: ["exp-big:9100"]}]
+  - job_name: small
+    static_configs: [{targets: ["exp-small:9100"]}]
+remote_write:
+  - name: mimir-big
+    url: http://mimir:9009/api/v1/push
+    headers: {X-Scope-OrgID: big}
+    write_relabel_configs: [{source_labels: [job], regex: big, action: keep}]
+  - name: mimir-small
+    url: http://mimir:9009/api/v1/push
+    headers: {X-Scope-OrgID: small}
+    write_relabel_configs: [{source_labels: [job], regex: small, action: keep}]
+  - name: victoriametrics
+    url: http://vm:8428/api/v1/write

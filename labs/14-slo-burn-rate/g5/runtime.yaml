@@ -1,0 +1,3 @@
+overrides:
+  small:
+    max_global_series_per_user: 300

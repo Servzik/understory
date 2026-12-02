@@ -262,3 +262,17 @@ What the earlier runs taught:
   scenario, exposes `VERIFY`, `READ` and `RATE`, computes the error budget from the measured rate, and checks
   detection and the costs against the arithmetic. **Run 4** passed 6 of 6.
 - **Runs 5 and 6** are the final runs.
+
+## Part G5: remote write to Mimir and VictoriaMetrics (`run-g5.sh`)
+
+**Status: tested.** Runs 1 to 3 passed on 2026-12-03; runs 2 and 3 are of the final script (run 1 computed queue lag
+from the queue's own timestamp, which stays flat while the queue is blocked; fixed).
+
+```bash
+bash labs/14-slo-burn-rate/run-g5.sh   # about 6 minutes; Docker only; KEEP=1 keeps the containers
+```
+
+`g5/exporter.py` serves a configurable number of series; `g5/prometheus.yml` scrapes two exporters and has three
+`remote_write` blocks (Mimir tenant `big`, Mimir tenant `small`, VictoriaMetrics); `g5/mimir.yaml` runs Mimir 3.2.6 in
+monolithic mode with filesystem storage, and `g5/runtime.yaml` limits tenant `small` to 300 series. The script pushes
+`small` over its limit, then stops Mimir for 140 s and checks the outage window afterwards.

@@ -176,6 +176,7 @@ nav:
       - G2 Burn-rate alerting: 07-observability-sre/02-burn-rate-alerting.md
       - G3 Prometheus internals: 07-observability-sre/03-prometheus-internals.md
       - G4 PromQL mastery: 07-observability-sre/04-promql.md
+      - G5 Scaling Prometheus: 07-observability-sre/05-scaling-prometheus.md
       - G6 Grafana and dashboard design: 07-observability-sre/06-grafana-dashboards.md
       - G7 OpenTelemetry and tracing: 07-observability-sre/07-opentelemetry-tracing.md
       - G8 Logging, Loki and ELK: 07-observability-sre/08-logging-loki-elk.md

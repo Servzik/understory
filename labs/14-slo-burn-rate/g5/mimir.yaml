@@ -1,0 +1,24 @@
+# G5: Grafana Mimir in monolithic mode (all components in one process), filesystem storage, multi-tenant.
+# Default per-tenant series limit 10,000; tenant "small" is overridden to 300 in runtime.yaml.
+multitenancy_enabled: true
+target: all
+server: {http_listen_port: 9009, grpc_listen_port: 9095, log_level: warn}
+common:
+  storage: {backend: filesystem, filesystem: {dir: /data/blocks-common}}
+blocks_storage:
+  backend: filesystem
+  filesystem: {dir: /data/blocks}
+  bucket_store: {sync_dir: /data/tsdb-sync}
+  tsdb: {dir: /data/tsdb}
+ingester:
+  ring: {replication_factor: 1, instance_addr: 127.0.0.1, kvstore: {store: inmemory}}
+distributor:
+  ring: {instance_addr: 127.0.0.1, kvstore: {store: inmemory}}
+store_gateway:
+  sharding_ring: {replication_factor: 1}
+compactor:
+  data_dir: /data/compactor
+  sharding_ring: {kvstore: {store: inmemory}}
+ruler_storage: {backend: filesystem, filesystem: {dir: /data/rules}}
+limits: {max_global_series_per_user: 10000}
+runtime_config: {file: /etc/mimir/runtime.yaml}

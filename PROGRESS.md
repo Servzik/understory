@@ -3,8 +3,8 @@
 **Current phase:** Phase 3 (build); Part A complete, Part E P0 chapters complete (E1 to E4, E6 to E8, E10, E11; P1 chapters E5 and E9 later), Part C P0 chapters complete (C1, C2, C4 to C14, C18 to C20, C23, C26 and C27 done; P1 chapters C3, C15 to C17, C21, C22, C24, C25 later), Part G P0 chapters complete (G1 to G4, G6 to G8, G10 to G12 and G14 to G16 done; P1 chapters G5, G9 and G13 later), Part D P0 chapters complete (D1 to D10 done; P1 chapters D11 and D12 later), Part K complete (K0 to K10; K6 at P2 depth), Part M complete (M1 to M6, templates only), Part N complete (N1 to N6), Part L written (L1 to L8, L10, L11; L9 planned). All P0 parts are done except L9. P1 started: Part F complete (F1 to F10; F8 was the pilot); Part J complete (J1 to J8); remaining P1 chapters started (Part C complete: C3, C15 to C17, C21, C22, C24, C25). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** the remaining P1 chapters, in this order (Parts C and D, and E9, done):
-E5; G5, G9, G13; then L9 (the controller-runtime controller, `labs/12-controller`). For each, read its
+**Next exact step:** the remaining P1 chapters, in this order (Parts C and D, E9 and G5 done):
+E5; G9, G13; then L9 (the controller-runtime controller, `labs/12-controller`). For each, read its
 `CONTENT_PLAN.md` entry and the part's index, measure on kind or locally what can be measured, label the rest, and
 wire it like the Part J chapters (nav, part index, bank, flashcards, cheat sheet, LABS.md, PROGRESS.md). The E4
 tfpolicy follow-up stays deferred by the user. The user asked (2026-12-02) not to stop between chapters.
@@ -130,15 +130,16 @@ chose not to add for now (2026-11-23).
 | 3 | A16 VPNs and firewalls | Chapter, lab **tested** (7/7; WireGuard from the host kernel, nftables 1.1.3, conntrack), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Measured: WireGuard handshake 148 + 92 bytes, 128-byte data packets, outer packets without DF; PMTUD black hole on a routed path (0 bytes in 5 s) fixed by MSS clamping; drop 3.0 s vs reject 0.02 s; an open connection survived deletion of its allow rule. Reviewer findings (20) applied: a missing AllowedIPs range breaks both directions, `accept` ends only its own base chain, IPv6 and Docker traps |
 | 3 | A15 Load balancing, proxies, CDNs and anycast | Chapter, lab **tested** (9/9; HAProxy 3.0.11 and nginx in a local Debian image), 4 bank entries + 5 in chapter, 23 flashcards, cheat sheet section. Reviewer findings (14 + 5 missing topics) applied; the health-check probe was redesigned after the reviewer showed the first one was serial: in the detection window 11 of 33 requests got 503 after 3 s with default retries, 0 with `option redispatch` |
 | 3 | A14 HTTP/1.1, HTTP/2, HTTP/3 and QUIC | Chapter, lab **tested** (7/7 plus a recorded loss section; local Debian image with nginx 1.26.3 HTTP/3 and curl 8.14.1 HTTP/3), 4 bank entries + 5 in chapter, 24 flashcards, cheat sheet section. Measured: first byte 0.20 / 0.30 / 0.20 s for h1 plain / h2+TLS / h3; one HTTP/2 connection under 2% loss 5.9 to 22.6 s vs 0.8 to 3.1 s for six HTTP/1.1 connections; nginx HTTP/3 slower than HTTP/2 without loss (V-024). Reviewer findings (19) applied: CUBIC cuts to 0.7x, SETTINGS window semantics, HPACK frame vs block length, curl experimental OpenSSL QUIC, gRPC pick_first, GOAWAY two-step, hop-by-hop headers |
+| 3 | G5 Scaling Prometheus (P1) | `labs/14-slo-burn-rate/run-g5.sh` (runs 2 and 3): Prometheus v3.16.0 remote-writing to Mimir 3.2.6 (tenants via X-Scope-OrgID, tenant small limited to 300 series) and VictoriaMetrics v1.156.0: over the limit Mimir kept 300 series (Prometheus's up and scrape_* included) and partially ingested requests, while Prometheus counted 4,040 samples failed and retried none; a 140 s Mimir outage left no gap (pending capped near queue capacity, failed 0, caught up in 7 s); lag from the queue's own timestamp stayed flat at 30 to 35 s while lag from the global newest timestamp grew to 145 s. Bank PROM-09 to PROM-11 + 4 in chapter, 7 flashcards, cheat sheet section |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 141 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
-| Interview entries (full format) | 871 (plus 30 design and 40 behavioural prompts) | 600+ |
+| Chapters written | 142 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
+| Interview entries (full format) | 874 (plus 30 design and 40 behavioural prompts) | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
-| Flashcards | 1992 | about 1,500 |
+| Flashcards | 1999 | about 1,500 |
 | Labs tested | 17 lab folders (coding L, system design K0 to K10, cloud without an account D1 to D10, disaster recovery G15 and database reliability G16, load, capacity and reliability patterns G12 and G14, telemetry stack G7 and G8, SLOs, burn-rate alerts, Prometheus internals, PromQL, Grafana, alerting and incident drills G1 to G4, G6, G10 and G11, GitOps E8, release safety E10 and migrations E11, Terraform E1 to E4, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster + CI/CD E6 and E7, GitOps E8) | 18 |
 
 ## Build order from here
