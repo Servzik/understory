@@ -1,9 +1,10 @@
 # Interview bank: Supply chain, policy as code and signed-image admission
 
-Twenty-three entries here plus three worked in
+Twenty-seven entries here plus three worked in
 [F1](../06-devsecops-supply-chain/01-threat-model.md#interview-section), five in
 [F5](../06-devsecops-supply-chain/05-sbom-vuln-management.md#interview-section), four in
-[F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md#interview-section) and six in
+[F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md#interview-section), four in
+[F7](../06-devsecops-supply-chain/07-slsa-provenance-reproducible.md#interview-section) and six in
 [F8](../06-devsecops-supply-chain/08-signed-image-admission.md#interview-section). Answer aloud before
 opening each block. Tags use the format `track · level · topic`.
 
@@ -690,5 +691,108 @@ pipeline.
 **Weak answer and red flags.** "Sigstore can't be compromised" or "then signing is pointless".
 
 **Chapter:** [F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md).
+
+</details>
+
+### SC-24 What does SLSA Build L3 require that L2 does not, and why does it matter?
+
+`Security, Platform · senior · SLSA`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing the levels as threats, not as badges.
+
+**Strong spoken answer.** L2 means a hosted build platform producing provenance that consumers can
+authenticate. L3 adds two things from SLSA v1.2's requirements: isolated builds, so concurrent or
+successive builds cannot influence each other or poison a shared cache, and unforgeable provenance,
+where every field comes from the platform's control plane and signing secrets are out of reach of the
+user's build steps. It matters because at L2 the steps that build the artefact can also shape what the
+provenance says. A handbook lab showed both threats L3 targets on persistent runners: a leftover process
+reading the next job's token, and a poisonable cache.
+
+**Follow-up chain.**
+
+1. *How do you get L3 on GitHub?* GitHub says reusable workflows; provenance generation is separated from the caller.
+
+**Weak answer and red flags.** Reciting "L3 is more secure" without the two requirements.
+
+**Chapter:** [F7](../06-devsecops-supply-chain/07-slsa-provenance-reproducible.md), [E7](../05-iac-cicd-gitops/07-runners-caching-artefacts.md).
+
+</details>
+
+### SC-25 Walk me through a provenance attestation. What would you check before deploying?
+
+`Security, DevOps · senior · provenance`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Reading real provenance and turning it into a policy.
+
+**Strong spoken answer.** It is an in-toto statement in a signed DSSE envelope: a subject with the
+artefact's digest, and a SLSA predicate with the build type, the external parameters (workflow,
+repository, ref), the resolved source commit, the builder ID and the run. For an npm package I checked
+that the subject's SHA-512 equalled the tarball, then verified with Cosign pinning the workflow identity
+and GitHub's issuer. A tampered tarball and a different commit failed; a "must come from a tag" rule also
+failed, because that package was released from a push to main. So I pin what real provenance shows, and
+I pin certificate fields over predicate fields unless the builder is L3.
+
+**Follow-up chain.**
+
+1. *What does it not prove?* That the code is benign, or that build-time downloads were the intended ones.
+
+**Weak answer and red flags.** Checking only that "an attestation exists".
+
+**Chapter:** [F7](../06-devsecops-supply-chain/07-slsa-provenance-reproducible.md).
+
+</details>
+
+### SC-26 Why are reproducible builds hard, and what did it take in practice?
+
+`DevOps, Platform · senior · reproducible builds`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing concrete sources of nondeterminism.
+
+**Strong spoken answer.** Every input must be pinned and everything that leaks the environment removed:
+paths, timestamps, toolchain versions, file order, randomness. In a lab, a Go binary differed between two
+build directories until `-trimpath` removed the paths; then three builds matched. A container image
+differed on every no-cache build; `SOURCE_DATE_EPOCH` fixed the config's created date but not the file
+timestamps in the layer, and only adding the exporter's `rewrite-timestamp=true` made two builds
+identical. Cached builds looked reproducible because the cache returned the old bytes, so the test must
+run without cache, ideally on another machine.
+
+**Follow-up chain.**
+
+1. *Why bother?* Two independent builders producing the same digest is a check that does not depend on trusting either.
+
+**Weak answer and red flags.** "We use Docker, so builds are reproducible."
+
+**Chapter:** [F7](../06-devsecops-supply-chain/07-slsa-provenance-reproducible.md).
+
+</details>
+
+### SC-27 A signed provenance says the artefact was built from commit X. Can you believe it?
+
+`Security · staff · trust in provenance`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Separating what the platform asserts from what the build asserts.
+
+**Strong spoken answer.** It depends on who produced the field. With GitHub Actions and Sigstore, the
+certificate's extensions come from GitHub's OIDC token: repository, ref, commit, trigger, run. Those the
+workflow cannot change. The predicate was written by a step in the workflow, for npm during
+`npm publish --provenance`, so below Build L3 a malicious step could write anything into it. I would pin
+the commit through the certificate (Cosign's `--certificate-github-workflow-sha`), which in a lab passed
+for the right commit and failed for another, and require L3 provenance for critical artefacts.
+
+**Follow-up chain.**
+
+1. *And if commit X itself is malicious?* That is review and branch protection (F1), not provenance.
+
+**Weak answer and red flags.** "It's signed, so it's true."
+
+**Chapter:** [F7](../06-devsecops-supply-chain/07-slsa-provenance-reproducible.md), [F6](../06-devsecops-supply-chain/06-sigstore-in-depth.md).
 
 </details>

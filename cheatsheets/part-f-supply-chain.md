@@ -133,3 +133,14 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | Rekor | inclusion proof + signed checkpoint; consistency proof = append-only |
 | Offline | `--trusted-root trusted_root.json`; TUF cache alone failed |
 | Compromise | detect via CT log and Rekor monitoring; deny digests or window; rotate; re-sign |
+
+## F7 SLSA, provenance, reproducible builds
+
+| | |
+|---|---|
+| Statement | subject digest + predicateType + predicate, in DSSE |
+| Verify | `cosign verify-blob-attestation --type slsaprovenance1 --certificate-identity WF@REF ...` |
+| Pin | `--certificate-github-workflow-sha/-repository/-trigger` (from the token, not the predicate) |
+| L3 | isolated builds; unforgeable provenance |
+| Go | `-trimpath`, pinned Go, explicit `-buildvcs` |
+| Image | `SOURCE_DATE_EPOCH` + `rewrite-timestamp=true`; test `--no-cache` |

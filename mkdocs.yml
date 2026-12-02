@@ -155,6 +155,7 @@ nav:
       - F4 Kyverno vs Gatekeeper vs VAP: 06-devsecops-supply-chain/04-kyverno-gatekeeper-vap.md
       - F5 SBOMs and vulnerability management: 06-devsecops-supply-chain/05-sbom-vuln-management.md
       - F6 Sigstore in depth: 06-devsecops-supply-chain/06-sigstore-in-depth.md
+      - F7 SLSA, provenance, reproducible builds: 06-devsecops-supply-chain/07-slsa-provenance-reproducible.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
   - G. Observability and SRE:
       - 07-observability-sre/index.md

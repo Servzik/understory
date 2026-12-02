@@ -22,6 +22,8 @@ kind; about 12 minutes). See the F4 part below.
 minutes). See the F5 part below.
 **Also:** F6 (`run-f6.sh`, runs 2 and 3 on 2026-12-02; Cosign 3.1.4 as a container image pinned by digest;
 about 1.5 minutes). See the F6 part below.
+**Also:** F7 (`run-f7.sh`, runs 1 and 2 on 2026-12-02; Cosign 3.1.4 image, Go 1.27.4 image, buildx 0.38.1 with
+BuildKit 0.34.2; about 2 minutes). See the F7 part below.
 
 ## Goal
 
@@ -467,3 +469,15 @@ It lists the two signature referrers, decodes the Fulcio certificate with openss
 cached TUF root and with an explicit `trusted_root.json`, checks the Rekor inclusion proof and
 checkpoint signature by hand (`f6/rekor_proof.py`) and a consistency proof against today's log
 (`f6/rekor_consistency.py`).
+
+## Part F7: provenance and reproducible builds (`run-f7.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f7.sh
+```
+
+Downloads npm's attestations and tarball for `sigstore@5.0.1`, decodes the in-toto statements and the
+SLSA provenance (`f7/provenance.py`), checks the subject digest against the tarball, and verifies the
+provenance with Cosign under several identity and certificate-field pins. Then builds `app/` with Go in
+two directories with and without `-trimpath`, and a one-file image from `f7/image/` with BuildKit with
+and without cache, `SOURCE_DATE_EPOCH` and `rewrite-timestamp`, comparing digests.
