@@ -30,6 +30,6 @@ are in `PROGRESS.md`.
 | C22 | [Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter](22-autoscaling.md) | P1 | written |
 | C23 | [Cluster operations: upgrades and node lifecycle](23-cluster-operations.md) | P0 | written |
 | C24 | [Multi-tenancy and cost](24-multi-tenancy-cost.md) | P1 | written |
-| C25 | Scale limits and large clusters | P1 | planned |
+| C25 | [Scale limits and large clusters](25-scale-limits.md) | P1 | written |
 | C26 | [Disaster recovery for clusters](26-disaster-recovery.md) | P0 | written |
 | C27 | [Troubleshooting playbook](27-troubleshooting.md) | P0 | written |

@@ -128,6 +128,7 @@ nav:
       - C21 Extensibility: 03-kubernetes/21-extensibility.md
       - C22 Autoscaling: 03-kubernetes/22-autoscaling.md
       - C24 Multi-tenancy and cost: 03-kubernetes/24-multi-tenancy-cost.md
+      - C25 Scale limits and large clusters: 03-kubernetes/25-scale-limits.md
       - C23 Cluster operations and upgrades: 03-kubernetes/23-cluster-operations.md
       - C26 Disaster recovery for clusters: 03-kubernetes/26-disaster-recovery.md
       - C27 Troubleshooting playbook: 03-kubernetes/27-troubleshooting.md

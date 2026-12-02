@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C22, C24, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C22, C24, C25, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -449,3 +449,14 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | PriorityClass | tenants can use any by default; `limitedResources` admission config or a policy |
 | vcluster | own API, CRDs, version; pods on host; host namespace needs Pod Security and NetworkPolicy |
 | Cost | `max(request, usage)`; idle and shared as separate lines |
+
+## C25 Scale limits
+
+| | |
+|---|---|
+| Envelope | 5,000 nodes · 110 pods/node · 150,000 pods · 300,000 containers; thresholds interact |
+| SLOs | mutating and single reads p99 <= 1 s; LIST <= 30 s; pod startup <= 5 s |
+| Client limits | controller manager QPS 20/burst 30 (3,000 pods: 150 s); at QPS 200: created 14 s, Running 59 s (scheduler 50) |
+| Nodes cost | 500 fake nodes: idle etcd writes 85 -> about 4,600/min; 1,000 DaemonSet pods |
+| LIST | 4,010 pods: 18 MB, about 3.1 s full; 0.7 s per page of 500; informers, pagination, APF |
+| Services | 30 EndpointSlices for 3,000 pods; Endpoints truncated at 1,000 |

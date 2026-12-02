@@ -350,3 +350,17 @@ and which PriorityClasses a tenant pod may use. Cluster `c24-limited` (`c24/kind
 reads `c24/admission.yaml`, which admits `platform-critical` pods only in namespaces with a matching quota. Then
 a vcluster (chart 0.38.0) for tenant `team-b` on `c24`, reached with the `kubectl` inside the kind node through
 the virtual API server's Service IP (port-forwards from Windows proved unreliable).
+
+## Part C25: scale with KWOK fake nodes and pods (`run-c25.sh`)
+
+**Status: tested.** Runs 7 to 9 passed on fresh clusters on 2026-12-02 and 2026-12-03 (runs 1 to 6 exposed lab bugs, each fixed; run 9 is the final script).
+
+```bash
+bash labs/05-kubernetes-internals/run-c25.sh   # about 12 minutes; KEEP=1 keeps c25
+```
+
+KWOK v0.8.0 (`kwok.yaml` and `stage-fast.yaml`, downloaded to `out/kwok/`) on kind cluster `c25`: 500 fake nodes,
+then a Deployment scaled from 0 to 3,000 pods with the controller manager's default client limits and again after
+the script adds `--kube-api-qps=200 --kube-api-burst=400` to its static pod manifest inside the node. Then LIST
+timings, and one Service over 3,000 pods. etcd figures come from `etcdctl endpoint status` in the etcd pod,
+memory from `crictl stats` on the node. Only the control plane is real: no kubelets, containers or networking.

@@ -277,3 +277,75 @@ nodes or sandboxing for untrusted tenants.
 **Chapter:** [C24](../03-kubernetes/24-multi-tenancy-cost.md).
 
 </details>
+
+### KOPS-11 A 3,000-replica rollout takes minutes, but API server CPU and etcd latency look fine. Why?
+
+`SRE, Platform · senior · client rate limits`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Client-side throttling in controllers.
+
+**Strong spoken answer.** The ReplicaSet controller creates pods through the controller manager's client, which
+client-go rate-limits with `--kube-api-qps` and `--kube-api-burst` (20 and 30 by default). In a KWOK lab 3,000 pods
+took about 150 s, 20 a second, with the API server idle. Raising the limits to 200 and 400 created them in about 14 s,
+and then the scheduler, at its default 50 QPS, became the limit: all Running after about 60 s. I would raise limits
+step by step with API Priority and Fairness in place and watch API server and etcd latency, because the load moves
+to them.
+
+**Follow-up chain.**
+
+1. *How do you see throttling?* Client-go logs "client-side throttling" waits; work queue depth and latency metrics grow; workload status lags.
+
+**Weak answer and red flags.** Scaling the API servers first.
+
+**Chapter:** [C25](../03-kubernetes/25-scale-limits.md), [C7](../03-kubernetes/07-controllers.md).
+
+</details>
+
+### KOPS-12 What grows with the number of nodes, even with no applications?
+
+`Platform · senior · scale`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Per-node costs on the control plane.
+
+**Strong spoken answer.** Heartbeats (each is a Lease update, plus node status), DaemonSet pods (one per node per
+DaemonSet), watchers per node (kube-proxy, the CNI agent, node-level agents), and endpoint fan-out to those watchers.
+In a lab 500 KWOK nodes raised idle etcd writes from under 100 to several thousand revisions a minute and brought
+1,000 DaemonSet pods from just kube-proxy and the CNI. Bigger nodes, fewer DaemonSets and splitting clusters reduce it.
+
+**Follow-up chain.**
+
+1. *Why did DaemonSets land on fake nodes?* They tolerate every taint by design, like most node agents.
+
+**Weak answer and red flags.** "Nodes are free until they run pods."
+
+**Chapter:** [C25](../03-kubernetes/25-scale-limits.md).
+
+</details>
+
+### KOPS-13 Why is a Service with 3,000 pods a problem, and what does Kubernetes do about it?
+
+`SRE · senior · EndpointSlices`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Endpoint fan-out.
+
+**Strong spoken answer.** Every endpoint change must reach every kube-proxy (one per node) and other watchers. The
+legacy Endpoints object held every address in one object, so each change resent all of them; in the lab it stopped
+at 1,000 addresses with `endpoints.kubernetes.io/over-capacity: truncated`. EndpointSlices split the set (30 slices
+of 100 for 3,000 pods), so a change rewrites and sends one slice. SIG Scalability's tested envelope still caps
+endpoints per Service at 250, so I would also consider splitting the Service or topology-aware routing.
+
+**Follow-up chain.**
+
+1. *Who still reads Endpoints?* Old controllers and tools; they see only 1,000 addresses.
+
+**Weak answer and red flags.** "Services have no size limit."
+
+**Chapter:** [C25](../03-kubernetes/25-scale-limits.md), [C12](../03-kubernetes/12-services.md).
+
+</details>
