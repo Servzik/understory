@@ -3,7 +3,8 @@
 ---
 
 Source files for this lab: `labs/06-supply-chain/` (`run-static.sh`, `iac/`, `policies/`, `app/`,
-`signing/`, `vex/`, `cluster/`, `ci/`, `run-e6.sh` for E6 and `run-e7.sh` for E7). The chapters it supports are
+`signing/`, `vex/`, `cluster/`, `ci/`, `run-e6.sh` for E6, `run-e7.sh` for E7, `run-f2.sh` and `f2/` for F2). The chapters it supports are
+[F2: Policy as code on IaC](../06-devsecops-supply-chain/02-policy-as-code-iac.md),
 [F8: Signed-image admission end to end](../06-devsecops-supply-chain/08-signed-image-admission.md) and
 [E6: CI/CD architecture and engines](../05-iac-cicd-gitops/06-cicd-architecture.md) and
 [E7: Runners, caching and artefacts](../05-iac-cicd-gitops/07-runners-caching-artefacts.md).

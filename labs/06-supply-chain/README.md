@@ -12,6 +12,8 @@ Pipelines v1.18.0 on kind with `kindest/node:v1.37.0`, `registry:3`; about 4 min
 **Also:** E7 (`run-e7.sh`, 5 checks, 5/5 on its fifth and sixth runs on 2026-11-23; act 0.2.97 with
 `actions/cache` v6.1.0, BuildKit v0.35.1 in a `docker-container` builder, `registry:3`; about 5 minutes). See
 the E7 part below.
+**Also:** F2 (`run-f2.sh`, runs 4 and 5 on 2026-12-02; Checkov 3.4.5, Trivy 0.76.2 and Conftest 0.71.1
+pinned by digest, Terraform 1.17.1 with AWS provider 6.74.0 for offline plans; about 5 minutes). See the F2 part below.
 
 ## Goal
 
@@ -385,3 +387,19 @@ What the earlier runs taught:
 - **Also found:** the E6 script and `cluster/teardown.sh` removed their registry containers without `-v`,
   leaving one anonymous volume per run; both now use `docker rm -fv`, and the E6 and E7 scripts remove act's
   per-job volumes and containers for their own workflows only.
+
+## Part F2: what a static IaC scan can see (`run-f2.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f2.sh
+```
+
+Eleven Terraform directories in `f2/cases/` each open SSH (port 22) to `0.0.0.0/0` in a different way.
+The script scans them with Checkov and Trivy, plans the ones Checkov missed with fake credentials (plan
+only, never apply) and scans the plan JSON, measures `--hard-fail-on` and `--soft-fail-on`, shows a
+suppression without a reason and a lint that refuses it (`f2/lint-skips.sh`), and runs a Rego hostPath
+rule with unit tests (`f2/rego/`). It stops on the first result that differs from chapter F2's table.
+
+Two things to know: the AWS provider (about 180 MB) is downloaded once over IPv4 into
+`out/tf-mirror/` and checked against HashiCorp's `SHA256SUMS`; and Checkov's external-module download
+is retried up to 25 times because a failed download only logs a warning and scans nothing.

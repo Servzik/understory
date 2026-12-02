@@ -19,11 +19,11 @@ Re-check this file before an interview loop: several of these change every few m
 | sigstore/cosign-installer (GitHub Action) | v4.1.3 (v4 is required for Cosign v3) | Docs | <https://github.com/sigstore/cosign-installer/releases> |
 | Syft | v1.55.0 installed; v1.57.1 is latest upstream | Installed | <https://github.com/anchore/syft/releases> |
 | Grype | v0.121.3; vulnerability DB schema v6 | Installed | <https://github.com/anchore/grype/releases> |
-| Trivy | v0.76.2 | Docs | <https://github.com/aquasecurity/trivy/releases> |
+| Trivy | v0.76.2 | Lab image `aquasec/trivy:0.76.2` pinned by digest `sha256:8f6bb947...` (F2) | <https://github.com/aquasecurity/trivy/releases> |
 | Checkov | v3.4.5 (2026-11-12) | Installed (runs on Python 3.14 although PyPI classifiers stop at 3.13) | <https://pypi.org/project/checkov/> |
 | Terraform | v1.17.1 | Installed; labs run the `hashicorp/terraform:1.17.1` image (the Windows binary's registry downloads were reset over IPv6) | `terraform version` |
 | OpenTofu | v1.13.9 (2026-11-05) | Lab image `ghcr.io/opentofu/opentofu:1.13.9` (E4) | `tofu version`; <https://github.com/opentofu/opentofu/releases> |
-| conftest / OPA | conftest v0.71.1, OPA 1.21.1 | Lab image `openpolicyagent/conftest:v0.71.1` (E4) | `conftest --version` |
+| conftest / OPA | conftest v0.71.1, OPA 1.21.1 | Lab image `openpolicyagent/conftest:v0.71.1` (E4; by digest `sha256:0e77cdf7...` in F2) | `conftest --version` |
 | act (local GitHub Actions runner) | v0.2.97 (2026-11-04) | Installed with `go install github.com/nektos/act@v0.2.97` (E6 and E7 labs) | `act --version` |
 | actions/cache, actions/checkout | v6.1.0 (`55cc8345...`), v7.0.1 (`3d3c42e5...`) | Used under act, pinned by SHA (E7 lab) | `git ls-remote https://github.com/actions/cache` |
 | actions/upload-artifact | v7 (README) | Docs only (E7) | <https://github.com/actions/upload-artifact> |
@@ -48,7 +48,7 @@ Re-check this file before an interview loop: several of these change every few m
 | etcd | v3.7.4 (2026-11-19), `gcr.io/etcd-development/etcd:v3.7.4` | G16 lab (Patroni's store) | `etcd --version` |
 | Tekton Pipelines | v1.18.0 (2026-10-29) | Installed on kind from the release manifest (E6 lab) | <https://github.com/tektoncd/pipeline/releases> |
 | tfpolicy (Terraform Policy) | v0.5.0 listed on releases.hashicorp.com | Docs only; not installed (E4 measured `terraform plan -policies` without it) | <https://releases.hashicorp.com/tfpolicy/> |
-| Terraform AWS provider (Part D labs) | `hashicorp/aws` 6.74.0 (2026-11-23), planned with dummy credentials, never applied | D1 to D6 labs | `terraform init` output |
+| Terraform AWS provider (Part D labs) | `hashicorp/aws` 6.74.0 (2026-11-23), planned with dummy credentials, never applied | D1 to D6 labs; F2 plans it offline from a local mirror (zip checked against `SHA256SUMS`) | `terraform init` output |
 | BIND, Unbound, nginx (D7 lab) | BIND 9.20.30, Unbound 1.26.2, nginx 1.26.3 from Debian trixie packages | D7 lab image `handbook-edge-lab:1` | `named -v`, `unbound -V`, `nginx -v` in the lab output |
 | LocalStack, AWS CLI (D8 lab) | `localstack/localstack:4.4.0` (S3 emulation only), `amazon/aws-cli:2.27.0`; MinIO images could not be pulled on 2026-12-01 | D8 lab, as an analogue of the S3 API | lab output |
 | HAProxy (D6 lab) | 3.2.9 (2025-11-21), image `haproxy:3.2.9`; 3.2.28 was the newest 3.2 release on 2026-12-01 | D6 lab, as an analogue of an ALB and an NLB; D10 lab, as an analogue of losing an AZ | `haproxy -v` |

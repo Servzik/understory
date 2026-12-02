@@ -78,3 +78,15 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | Proves | signature: who · provenance: how and from what · scan: known flaws · nothing proves benign |
 | SLSA does not address | malicious producer, typosquatting, usage, availability |
 | Method | for each link, what does the next link verify? |
+
+## F2 Policy as code on IaC
+
+| | |
+|---|---|
+| Source scan | fast, no credentials; misses unnamed var files, env, unresolved expressions |
+| Plan scan | `terraform show -json p > plan.json`; `checkov -f plan.json --framework terraform_plan` |
+| Var files | `checkov --var-file f.tfvars`; `trivy config --tf-vars f.tfvars` |
+| Modules | `--download-external-modules true`; a failed download only warns: check resource count |
+| Gate | `--hard-fail-on <check IDs>`; built-in severities were `None` without the platform |
+| Skips | `#checkov:skip=ID:reason`; reason optional, lint for it |
+| Rego tests | `conftest verify -p policy` |

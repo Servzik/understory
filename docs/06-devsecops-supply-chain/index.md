@@ -1,13 +1,13 @@
 ﻿# Part F: DevSecOps and Software Supply Chain
 
-Chapter F8 is written as a pilot; the rest of this part is planned. The outline, learning objectives and the questions each
+Chapter F8 was the pilot; F1 and F2 are written and the rest of this part is planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
 | F1 | [The supply chain as one story: threat model and controls](01-threat-model.md) | P1 | written |
-| F2 | Policy as code on IaC: Checkov and alternatives | P1 | planned |
+| F2 | [Policy as code on IaC: Checkov and alternatives](02-policy-as-code-iac.md) | P1 | written |
 | F3 | Admission control with Kyverno | P1 | planned |
 | F4 | Kyverno vs Gatekeeper vs ValidatingAdmissionPolicy | P1 | planned |
 | F5 | SBOMs and vulnerability management: Syft, Grype, Trivy, VEX | P1 | planned |
