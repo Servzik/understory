@@ -88,3 +88,18 @@ the C2 script deletes its kind cluster (unless `KEEP_CLUSTER=1`; then `kind dele
 - Why no runc process exists while a container runs, and why containers survive a containerd restart.
 - What the pause container holds, and what happens to a pod when it dies.
 - What root in a rootless container and in a `hostUsers: false` pod is on the host.
+
+## Part C3: bases, build context, hardening and debugging distroless (`run-c3.sh`)
+
+**Status: tested.** Runs 5 and 6 passed on 2026-12-02 (earlier runs exposed lab bugs: README content reused
+between runs hit BuildKit's content-keyed cache, and a pipeline under `pipefail` ended the script; both fixed).
+
+```bash
+bash labs/04-containers/run-c3.sh        # about 6 minutes; KEEP=1 keeps the cluster c3
+```
+
+Builds `c3/app` on five bases from `c3/Dockerfile.base` and compares size, Syft packages, Grype findings, shell and
+a hardened run; tests build-context caching with `c3/Dockerfile.copyall`, `c3/Dockerfile.narrow` and
+`.dockerignore` (`c3/build-step.sh` reads BuildKit's progress output); then debugs the distroless pod
+(`c3/pod.yaml`) on kind cluster `c3` with ephemeral containers, debug profiles, a root override
+(`c3/debug-root.json`) and Pod Security "restricted".

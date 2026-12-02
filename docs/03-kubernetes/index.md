@@ -8,7 +8,7 @@ are in `PROGRESS.md`.
 |---|---|---|---|
 | C1 | [Container images: OCI spec, layers, overlayfs](01-container-images.md) | P0 | written |
 | C2 | [Runtimes: runc, containerd, CRI, rootless](02-runtimes.md) | P0 | written |
-| C3 | Image builds, distroless and hardening | P1 | planned |
+| C3 | [Image builds, distroless and hardening](03-image-builds-hardening.md) | P1 | written |
 | C4 | [API server: request path, admission, watch](04-api-server.md) | P0 | written |
 | C5 | [etcd: Raft, MVCC, compaction, backup](05-etcd.md) | P0 | written |
 | C6 | [Scheduler](06-scheduler.md) | P0 | written |

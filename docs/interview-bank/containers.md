@@ -202,3 +202,53 @@ OOM kill of pause is unlikely, as containerd sets its `oom_score_adj` to -998).
 **Chapter:** [C2](../03-kubernetes/02-runtimes.md#the-pod-sandbox-and-the-pause-container).
 
 </details>
+
+### CON-07 Your Go service's image has 255 known vulnerabilities. What do you do?
+
+`DevOps, Security · senior · base images`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing where findings come from.
+
+**Strong spoken answer.** Look at which packages they are in. For a statically linked Go binary they come from
+the base image, not the code. In a handbook lab the same binary had 255 findings on debian:12-slim, 92 on
+ubuntu:24.04, 35 on alpine:3.22 and 0 on distroless static or scratch, where Syft listed 7 and 2 packages. So I move
+to a multi-stage build with a distroless or scratch runtime, pinned by digest and rebuilt on a schedule, keep the
+service non-root with a read-only root, and debug through ephemeral containers rather than a shell in the image.
+
+**Follow-up chain.**
+
+1. *What breaks on scratch?* No CA certificates, time-zone data or users unless you add them; distroless static includes them.
+
+**Weak answer and red flags.** "Run apt-get upgrade in the Dockerfile."
+
+**Chapter:** [C3](../03-kubernetes/03-image-builds-hardening.md).
+
+</details>
+
+### CON-08 How do you debug a distroless pod in a namespace with Pod Security "restricted"?
+
+`SRE, Platform · senior · debugging`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Ephemeral containers and their limits.
+
+**Strong spoken answer.** `kubectl exec` fails because there is no shell. `kubectl debug` adds an ephemeral
+container; with `--target` it shares the app's process namespace, so I can see the process, its open files and
+its network. In a lab it inherited the pod's non-root UID: even the sysadmin profile's privileged container could
+not read the app's root through /proc, and only an explicit runAsUser 0 could. In a restricted namespace only
+`--profile=restricted` was admitted; general, sysadmin and root were refused. Ephemeral containers also cannot be
+removed until the pod is deleted. So I rely first on logs and metrics, then a restricted debug container, and a
+break-glass path for the rare case that needs root.
+
+**Follow-up chain.**
+
+1. *Why not add a shell to the image?* It is permanent attack surface for an occasional need; distroless offers debug tags if needed temporarily.
+
+**Weak answer and red flags.** "Exec in and install curl."
+
+**Chapter:** [C3](../03-kubernetes/03-image-builds-hardening.md).
+
+</details>

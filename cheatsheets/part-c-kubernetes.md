@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1, C2, C4 to C14, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C14, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -377,3 +377,12 @@ held by a finalizer `Error` once its container stopped.
 kubectl describe pod P   kubectl events --for pod/P   kubectl logs P [--previous]   kubectl get endpointslices -l kubernetes.io/service-name=S
 kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 --target=C   kubectl debug node/N -it --image=busybox:1.37
 ```
+
+## C3 Image builds and hardening
+
+| | |
+|---|---|
+| Bases (measured) | scratch 0 · distroless 0 · alpine 35 · ubuntu 92 · debian 255 findings, same binary |
+| Cache | manifests first, narrow COPY, strict `.dockerignore`; keyed on content |
+| Harden | non-root, read-only root, drop ALL, RuntimeDefault, no privilege escalation |
+| Debug | `kubectl debug pod --image=busybox --target=app --profile=restricted`; inherits pod UID; cannot remove |

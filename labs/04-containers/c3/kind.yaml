@@ -1,0 +1,7 @@
+# C3 lab cluster: debugging a distroless pod with ephemeral containers.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c3
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

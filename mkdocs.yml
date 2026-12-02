@@ -107,6 +107,7 @@ nav:
       - 03-kubernetes/index.md
       - C1 Container images: 03-kubernetes/01-container-images.md
       - C2 Runtimes: 03-kubernetes/02-runtimes.md
+      - C3 Image builds and hardening: 03-kubernetes/03-image-builds-hardening.md
       - C4 API server: 03-kubernetes/04-api-server.md
       - C5 etcd: 03-kubernetes/05-etcd.md
       - C6 Scheduler: 03-kubernetes/06-scheduler.md

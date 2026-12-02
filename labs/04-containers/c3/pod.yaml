@@ -1,0 +1,12 @@
+# The distroless service, hardened: non-root, read-only root, no capabilities, RuntimeDefault seccomp.
+apiVersion: v1
+kind: Pod
+metadata: {name: app, labels: {app: c3}}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: app
+      image: c3-distroless:lab
+      imagePullPolicy: Never
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      ports: [{containerPort: 8080}]
