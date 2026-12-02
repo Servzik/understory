@@ -28,3 +28,8 @@
 "SPACE dimensions?","Satisfaction and well-being, Performance, Activity, Communication and collaboration, Efficiency and flow. Use at least three together.","part-j j6 fundamental"
 "How did splitting deploys game DORA in the J6 computation?","3.5 to 7.5 deploys a week and fail rate 0.21 to 0.10, with the same changes shipped.","part-j j6 senior"
 "What exposed relabelled rollbacks?","Deployment rework rate stayed 0.21 while change fail rate dropped to 0: metrics with tension.","part-j j6 senior"
+"OpenCost workload cost rule?","max(request, usage) per resource; asset costs = workload costs + idle costs.","part-j j7 fundamental"
+"Allocation by requests: who escapes?","BestEffort tenants with no requests: in the lab a team using 2 CPUs paid $0.","part-j j7 senior"
+"Allocation by usage: who escapes?","Over-requesters: a team reserving 2 idle CPUs paid $0 in the lab.","part-j j7 senior"
+"Idle under max(request, usage) in the J7 lab?","4% of the node (37% by requests, 58% by usage).","part-j j7 senior"
+"Showback vs chargeback?","Showback shows teams their cost; chargeback moves it to their budgets. Start with showback.","part-j j7 fundamental"

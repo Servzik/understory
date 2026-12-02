@@ -186,6 +186,7 @@ nav:
       - J4 Multi-tenant cluster design: 10-platform-engineering/04-multi-tenant-cluster-design.md
       - J5 Policy and guardrails: 10-platform-engineering/05-policy-and-guardrails.md
       - J6 DORA and SPACE: 10-platform-engineering/06-devex-metrics-dora-space.md
+      - J7 Cost showback and chargeback: 10-platform-engineering/07-cost-showback-chargeback.md
   - K. System Design:
       - 11-system-design/index.md
       - K0 Method and scoring rubric: 11-system-design/00-method-and-rubric.md

@@ -286,3 +286,28 @@ rollbacks zeroed the fail rate while the rework rate still showed the incidents:
 **Chapter:** [J6](../10-platform-engineering/06-devex-metrics-dora-space.md).
 
 </details>
+
+### PLAT-12 How should we split the cost of a shared Kubernetes cluster between teams?
+
+`Platform, FinOps · senior · cost allocation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing what each allocation model rewards.
+
+**Strong spoken answer.** By the larger of what each team requested and what it used, the OpenCost rule.
+In a handbook lab with an assumed price, allocating by requests let a BestEffort team using two cores pay
+nothing; allocating by usage let a team reserving two idle cores pay nothing; by max(request, usage) both paid
+and idle fell from 37 or 58 percent of the node to 4. Idle and platform overhead are separate, visible lines
+owned by the platform, and the rules are published. I start with showback and unit costs per service, and
+reconcile the allocation with the invoice every month.
+
+**Follow-up chain.**
+
+1. *What input mistakes have you seen?* The lab node reported 32 allocatable CPUs while pinned to 4; priced from that, it looked 5.6 times as expensive.
+
+**Weak answer and red flags.** "Split it evenly" or "by usage, it's fairest".
+
+**Chapter:** [J7](../10-platform-engineering/07-cost-showback-chargeback.md).
+
+</details>

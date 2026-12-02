@@ -61,3 +61,17 @@ changes (splitting deployments, relabelling automatic rollbacks) to show how the
 ```bash
 python labs/23-platform/j6/dora.py labs/23-platform/j6/events.csv
 ```
+
+## Part J7: showback on a shared node (`run-j7.sh`)
+
+**Status: tested** (inputs measured, costs computed with assumed prices). Runs 1 and 2 on 2026-12-02 agreed
+within a cent.
+
+```bash
+bash labs/23-platform/run-j7.sh          # about 4 minutes; KEEP=1 keeps the cluster j7
+```
+
+Kind cluster `j7`, pinned to 4 cores, with metrics-server (chart 3.14.0). Three tenants (`j7/tenants.yaml`):
+`reserve` requests 2 CPUs and idles, `tight` requests what it uses, `burst` is BestEffort and uses 2 CPUs.
+`j7/showback.py` allocates the node's cost by requests, by usage and by `max(request, usage)` (the OpenCost
+rule) with assumed prices, and shows the idle remainder.

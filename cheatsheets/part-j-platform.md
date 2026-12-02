@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1 to J6.
+Sections are added as each Part J chapter is written. Written so far: J1 to J7.
 
 ## J1 Platform as a product
 
@@ -56,3 +56,12 @@ Sections are added as each Part J chapter is written. Written so far: J1 to J6.
 | SPACE | satisfaction · performance · activity · communication · efficiency and flow (3+ together) |
 | Gaming | split deploys inflates frequency and deflates fail rate; tension between metrics exposes it |
 | Never | rankings, individual activity, single-metric targets |
+
+## J7 Cost allocation
+
+| | |
+|---|---|
+| Rule | max(request, usage); idle and overhead as platform lines |
+| Lab | by requests: BestEffort pays $0; by usage: over-requester pays $0; by max: idle 4% |
+| Inputs | real capacity and billed prices (node reported 32 CPUs, had 4) |
+| Rollout | showback, unit cost per service, monthly reconciliation, then chargeback |

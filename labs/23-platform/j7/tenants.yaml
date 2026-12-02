@@ -1,0 +1,61 @@
+# Three tenants with different habits. Every pod is labelled with its team for cost allocation.
+#   reserve: asks for a lot, uses almost nothing      tight: asks for what it uses
+#   burst:   asks for nothing (BestEffort), uses a lot
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-reserve}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-tight}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-burst}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app, namespace: team-reserve}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app, team: reserve}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: ["sleep", "infinity"]
+          resources: {requests: {cpu: "1", memory: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app, namespace: team-tight}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app, team: tight}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: ["sh", "-c", "while :; do :; done"]
+          resources: {requests: {cpu: 200m, memory: 64Mi}, limits: {cpu: 200m, memory: 64Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app, namespace: team-burst}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app, team: burst}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: ["sh", "-c", "while :; do :; done"]

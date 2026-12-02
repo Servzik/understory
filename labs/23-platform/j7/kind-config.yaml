@@ -1,0 +1,7 @@
+# J7 lab cluster: one node, pinned to 4 cores (cpuset) after creation, with metrics-server.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: j7
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
