@@ -1,0 +1,10 @@
+# A pod without requests: every engine denies it. Used for the latency measurement, because the
+# API server's VAP duration metric was only recorded for denied requests (measured, Kubernetes 1.37).
+apiVersion: v1
+kind: Pod
+metadata:
+  generateName: bad-
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10

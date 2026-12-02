@@ -175,7 +175,8 @@ mutually exclusive, so the lab's policy sets `podControllers.controllers: []`:
 
 This is the strongest answer to "what happens when Kyverno is down": put the rules that must never
 fail open into policies that compile to VAP, and keep webhook-only features (mutation, generation,
-image verification, external data) for rules that can tolerate a gap. F4 compares the engines.
+image verification, external data) for rules that can tolerate a gap. [F4](04-kyverno-gatekeeper-vap.md)
+compares the engines.
 
 ### Lockout and recovery (measured and practice)
 

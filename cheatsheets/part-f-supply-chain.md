@@ -102,3 +102,13 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | Generate | background controller; `synchronize`; Secrets need RBAC |
 | Delete | cleanup controller; RBAC label `rbac.kyverno.io/aggregate-to-cleanup-controller` |
 | Down | generated VAP enforces; webhook policies do not; running Kyverno recreates deleted webhooks |
+
+## F4 Kyverno vs Gatekeeper vs VAP
+
+| | VAP / MAP | Kyverno | Gatekeeper |
+|---|---|---|---|
+| Language | CEL | CEL | Rego or CEL |
+| Engine down (lab) | nothing to go down | admitted | admitted (`Ignore`) |
+| Audit existing | no | PolicyReports | constraint status (60 s, 20 listed) |
+| Webhook scope | n/a | what policies match | everything |
+| Cost per check (kind) | ~0.01-0.03 ms | ~1.3 ms | ~0.7-1 ms |

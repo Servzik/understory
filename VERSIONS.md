@@ -57,7 +57,7 @@ Re-check this file before an interview loop: several of these change every few m
 | crane (go-containerregistry) | v0.22.1 | Installed (built with `go install`) | `crane version` |
 | Envoy Gateway Helm chart | v1.10.0 | Chart pulled; EnvoyProxy CRD fields checked | `oci://docker.io/envoyproxy/gateway-helm` |
 | agnhost test image | 2.61 | Tag listed with crane; `netexec` endpoints read from source | `registry.k8s.io/e2e-test-images/agnhost` |
-| OPA Gatekeeper | v3.23.1 (2026-08-27) | Docs | <https://github.com/open-policy-agent/gatekeeper/releases> |
+| OPA Gatekeeper | v3.23.1 (2026-08-27) | Lab (F4): chart 3.23.1, image `openpolicyagent/gatekeeper:v3.23.1` | <https://github.com/open-policy-agent/gatekeeper/releases> |
 | Gateway API | v1.7.0 | Docs | <https://github.com/kubernetes-sigs/gateway-api/releases> |
 | Envoy Gateway | v1.10.0 | Docs | <https://gateway.envoyproxy.io/docs/tasks/quickstart/> |
 | NGINX Gateway Fabric | v2.8.1 | Docs | <https://docs.nginx.com/nginx-gateway-fabric/install/helm/> |

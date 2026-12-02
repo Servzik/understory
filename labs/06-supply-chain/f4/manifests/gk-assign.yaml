@@ -1,0 +1,51 @@
+# Gatekeeper mutation: default CPU and memory requests for containers in gk-mut that set none.
+# pathTests MustNotExist keeps an existing value instead of overwriting it.
+apiVersion: v1
+kind: Namespace
+metadata: {name: gk-mut}
+---
+apiVersion: mutations.gatekeeper.sh/v1
+kind: Assign
+metadata:
+  name: default-cpu-request
+spec:
+  applyTo:
+    - groups: [""]
+      kinds: [Pod]
+      versions: [v1]
+  match:
+    scope: Namespaced
+    kinds:
+      - apiGroups: ["*"]
+        kinds: [Pod]
+    namespaces: [gk-mut]
+  location: "spec.containers[name:*].resources.requests.cpu"
+  parameters:
+    assign:
+      value: "50m"
+    pathTests:
+      - subPath: "spec.containers[name:*].resources.requests.cpu"
+        condition: MustNotExist
+---
+apiVersion: mutations.gatekeeper.sh/v1
+kind: Assign
+metadata:
+  name: default-memory-request
+spec:
+  applyTo:
+    - groups: [""]
+      kinds: [Pod]
+      versions: [v1]
+  match:
+    scope: Namespaced
+    kinds:
+      - apiGroups: ["*"]
+        kinds: [Pod]
+    namespaces: [gk-mut]
+  location: "spec.containers[name:*].resources.requests.memory"
+  parameters:
+    assign:
+      value: "64Mi"
+    pathTests:
+      - subPath: "spec.containers[name:*].resources.requests.memory"
+        condition: MustNotExist

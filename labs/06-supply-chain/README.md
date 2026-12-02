@@ -16,6 +16,8 @@ the E7 part below.
 pinned by digest, Terraform 1.17.1 with AWS provider 6.74.0 for offline plans; about 5 minutes). See the F2 part below.
 **Also:** F3 (`run-f3.sh`, runs 1 and 2 on 2026-12-02; Kyverno 1.20.0, chart 3.10.0, kind with
 `kindest/node:v1.37.0`; about 12 minutes). See the F3 part below.
+**Also:** F4 (`run-f4.sh`, runs 2 and 3 on 2026-12-02; Kyverno 1.20.0, Gatekeeper 3.23.1, Kubernetes 1.37.0 on
+kind; about 12 minutes). See the F4 part below.
 
 ## Goal
 
@@ -421,3 +423,16 @@ RBAC it needs); compares a generated ValidatingAdmissionPolicy with webhook poli
 admission controller is scaled to zero; and times Kyverno recreating deleted webhook configurations.
 Helm uses a private repository config in `out/` so a stale entry in your own Helm config cannot break
 the install.
+
+## Part F4: three admission engines side by side (`run-f4.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f4.sh          # KEEP=1 keeps the cluster f4
+```
+
+One rule (containers must request CPU and memory) as a Kyverno `ValidatingPolicy`, a Gatekeeper Rego
+template, a Gatekeeper CEL template and a native `ValidatingAdmissionPolicy`, each bound to its own
+namespace; the same default as a Kyverno `MutatingPolicy`, Gatekeeper `Assign` mutators and a native
+`MutatingAdmissionPolicy`. The script reads each engine's webhook defaults, audits pods that existed
+before the policies, scales each engine to zero, and reads per-webhook and per-policy admission latency
+from the API server's `/metrics` (`f4/admission_metrics.py`). Manifests are in `f4/manifests/`.

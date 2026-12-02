@@ -1,0 +1,33 @@
+# Gatekeeper: the same rule as a CEL (K8sNativeValidation) template. Gatekeeper evaluates it in its
+# webhook and, per its docs (beta, on by default), also generates a ValidatingAdmissionPolicy.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequiredrequestscel
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequiredRequestsCel
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      code:
+        - engine: K8sNativeValidation
+          source:
+            validations:
+              - expression: >-
+                  object.spec.containers.all(c, has(c.resources) && has(c.resources.requests)
+                    && 'cpu' in c.resources.requests && 'memory' in c.resources.requests)
+                message: "gatekeeper-cel: every container needs cpu and memory requests"
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequiredRequestsCel
+metadata:
+  name: requests-gk-cel
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups: [""]
+        kinds: [Pod]
+    namespaces: [gk-cel]

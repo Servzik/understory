@@ -1,0 +1,7 @@
+# F4 lab cluster: Kyverno, Gatekeeper and native admission policies side by side.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: f4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

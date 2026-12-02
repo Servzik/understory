@@ -1,0 +1,24 @@
+# One namespace per engine, so each rule only sees its own namespace.
+apiVersion: v1
+kind: Namespace
+metadata: {name: ky}          # Kyverno ValidatingPolicy (webhook)
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: gk-rego}     # Gatekeeper, Rego template (webhook)
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: gk-cel}      # Gatekeeper, CEL template (webhook + generated VAP)
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: native}      # hand-written ValidatingAdmissionPolicy (API server)
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: native-mut}  # MutatingAdmissionPolicy (API server)
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: control}     # no policy at all
