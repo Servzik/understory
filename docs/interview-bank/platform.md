@@ -235,3 +235,28 @@ Fairness, object quotas) is part of the plan either way.
 **Chapter:** [J4](../10-platform-engineering/04-multi-tenant-cluster-design.md), [K1](../11-system-design/01-multi-tenant-kubernetes.md).
 
 </details>
+
+### PLAT-10 How do you introduce a new mandatory policy across 300 services without an outage?
+
+`Platform, Security · senior · guardrails rollout`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Rollout discipline backed by evidence.
+
+**Strong spoken answer.** First make the paved road comply, so new services pass by default. Then run the
+policy in audit and read the reports: every violator gets an owner. Warn, so developers see the message on
+every apply. Burn down violations, with time-boxed exceptions where needed. Only then enforce, new namespaces
+first. A handbook lab showed why the order matters: after a switch straight to deny, an existing violating
+Deployment could not be updated or scaled, and a deleted pod was never replaced. The rule also runs in the
+pull request, so teams learn in seconds instead of at deploy time.
+
+**Follow-up chain.**
+
+1. *What if a team cannot comply in time?* An exception with a reason, an owner and an expiry, reviewed by the policy owner.
+
+**Weak answer and red flags.** "Turn it on and fix what breaks."
+
+**Chapter:** [J5](../10-platform-engineering/05-policy-and-guardrails.md), [F3](../06-devsecops-supply-chain/03-kyverno-admission.md).
+
+</details>

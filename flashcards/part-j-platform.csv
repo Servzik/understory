@@ -19,3 +19,7 @@
 "When does a CPU request protect a workload?","When tenants contend for the same cores (weights apply); under a parent CPU quota it did not help (lab).","part-j j4 senior"
 "What helped against the noisy tenant in both CPU modes?","CPU limits on the noisy pods (200m each): the probe returned to about 36 ms.","part-j j4 senior"
 "What is still shared with node isolation?","The API server, etcd and DNS, unless the control plane is virtualised.","part-j j4 fundamental"
+"Gate vs guardrail?","Gate: a stop at the end that teams wait on. Guardrail: automatic, always on, self-explaining, with an exception path.","part-j j5 fundamental"
+"Where should an important rule run?","In the pull request (fast feedback) and at admission or in the account (cannot be skipped by the team).","part-j j5 senior"
+"Measured feedback times for guardrails?","Checkov 15-21 s, Kyverno CLI ~3 s, skip lint 0.25 s, admission webhook ~1 ms, VAP ~0.01 ms.","part-j j5 fundamental"
+"Policy rollout order?","Paved road complies, audit, warn, burn down with owners and expiring exceptions, enforce.","part-j j5 senior"

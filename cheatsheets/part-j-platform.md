@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1 to J4.
+Sections are added as each Part J chapter is written. Written so far: J1 to J5.
 
 ## J1 Platform as a product
 
@@ -38,3 +38,12 @@ Sections are added as each Part J chapter is written. Written so far: J1 to J4.
 | Models | namespace · node pools · virtual control plane · cluster per tenant |
 | Noise (lab) | BestEffort neighbour ~3x latency; request fixes it on dedicated cores, not under a parent quota; limits fix both |
 | Plan | default requests, limits, priority, pools, APF, node isolation for I/O |
+
+## J5 Guardrails
+
+| | |
+|---|---|
+| Placement | PR + admission/account + runtime |
+| Feedback | Checkov 15-21 s, Kyverno CLI ~3 s, webhook ~1 ms, VAP ~0.01 ms |
+| Rollout | paved road complies → audit → warn → burn down → enforce |
+| Exceptions | narrow, owned, reasoned, expiring, reviewed, counted |
