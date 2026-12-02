@@ -1,0 +1,24 @@
+# C24: the same, with the API server reading c24/admission.yaml (copied to ./out/c24-admission by run-c24.sh).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c24-limited
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0
+    extraMounts:
+      - hostPath: ./out/c24-admission
+        containerPath: /etc/kubernetes/admission
+        readOnly: true
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            - name: admission-control-config-file
+              value: /etc/kubernetes/admission/admission.yaml
+          extraVolumes:
+            - name: admission
+              hostPath: /etc/kubernetes/admission
+              mountPath: /etc/kubernetes/admission
+              readOnly: true
+              pathType: DirectoryOrCreate

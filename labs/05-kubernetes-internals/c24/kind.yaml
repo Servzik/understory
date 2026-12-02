@@ -1,0 +1,7 @@
+# C24: a default one-node cluster (quota, LimitRange, PriorityClass use, and a vcluster).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: c24
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0

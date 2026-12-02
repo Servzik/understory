@@ -337,3 +337,28 @@ decision with a date to revisit.
 **Chapter:** [J8](../10-platform-engineering/08-build-vs-buy.md).
 
 </details>
+
+### PLAT-14 Three internal teams want their own clusters "for isolation". What do you offer?
+
+`Platform · senior · tenancy models`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Matching isolation to the need instead of defaulting to clusters.
+
+**Strong spoken answer.** I ask what they need isolated. Most internal needs are control plane needs: CRDs, operators,
+webhooks, cluster-admin, a different Kubernetes version; a virtual cluster gives those in about a minute, and its
+control plane cost a few hundred MiB in a lab. Noisy-neighbour concerns are solved with requests, limits, API
+fairness and maybe a dedicated node pool. Real data plane isolation (untrusted code, regulated data) needs
+dedicated nodes, sandboxing or separate clusters. I would price each option, including the platform team's time
+per extra cluster, and offer the cheapest model that meets the stated need.
+
+**Follow-up chain.**
+
+1. *What would make you give them clusters?* A compliance boundary, external customers, or needs that conflict with the shared cluster's configuration (kernel, CNI, admission).
+
+**Weak answer and red flags.** Saying yes to a cluster per team without a fleet plan.
+
+**Chapter:** [C24](../03-kubernetes/24-multi-tenancy-cost.md), [J4](../10-platform-engineering/04-multi-tenant-cluster-design.md).
+
+</details>

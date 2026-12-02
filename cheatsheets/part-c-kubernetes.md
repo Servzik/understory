@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C22, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C22, C24, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -439,3 +439,13 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | In-place resize | `--subresource resize`; CPU 0.19 s no restart; memory RestartContainer restarted once |
 | VPA | InPlaceOrRecreate resized in place; keeps limit ratio (476m -> 9520m limit); min memory 250 MB |
 | Nodes | CA: node groups, 50% requests/10 min; Karpenter: NodePools, consolidation, budgets 10% |
+
+## C24 Multi-tenancy and cost
+
+| | |
+|---|---|
+| Namespace gaps | API server, etcd, nodes, kernel, network without policy, cluster-scoped objects |
+| Quota | requests mandatory under CPU/memory quota (LimitRange); over quota = fewer pods + event; root CA counts |
+| PriorityClass | tenants can use any by default; `limitedResources` admission config or a policy |
+| vcluster | own API, CRDs, version; pods on host; host namespace needs Pod Security and NetworkPolicy |
+| Cost | `max(request, usage)`; idle and shared as separate lines |

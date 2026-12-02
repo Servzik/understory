@@ -29,7 +29,7 @@ are in `PROGRESS.md`.
 | C21 | [Extensibility: CRDs, operators, webhooks, admission policy](21-extensibility.md) | P1 | written |
 | C22 | [Autoscaling: HPA, VPA, KEDA, Cluster Autoscaler, Karpenter](22-autoscaling.md) | P1 | written |
 | C23 | [Cluster operations: upgrades and node lifecycle](23-cluster-operations.md) | P0 | written |
-| C24 | Multi-tenancy and cost | P1 | planned |
+| C24 | [Multi-tenancy and cost](24-multi-tenancy-cost.md) | P1 | written |
 | C25 | Scale limits and large clusters | P1 | planned |
 | C26 | [Disaster recovery for clusters](26-disaster-recovery.md) | P0 | written |
 | C27 | [Troubleshooting playbook](27-troubleshooting.md) | P0 | written |

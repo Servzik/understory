@@ -202,3 +202,78 @@ requirement for borrowing.
 **Chapter:** [K6](../11-system-design/06-gpu-cloud.md#deep-dive-2-quotas-borrowing-and-preemption-simulated).
 
 </details>
+
+### KOPS-08 A team says its Deployment is "deployed" but only half the pods exist, with no errors. What happened?
+
+`SRE, Platform · fundamental · quotas`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** How quota failures surface.
+
+**Strong spoken answer.** A ResourceQuota stops pod creation, not the Deployment: the ReplicaSet keeps trying and
+records `FailedCreate` events with `exceeded quota`. In a handbook lab an 8-replica Deployment at 200m in a namespace
+with `requests.cpu: 1` (100m already used) ran 4 pods, and the only trace was that event. I would check
+`kubectl describe rs` and `kubectl describe resourcequota`, then raise the quota or right-size requests, and add an
+alert on quota usage near its limit so this is not discovered by users.
+
+**Follow-up chain.**
+
+1. *Why might pods without requests fail outright?* A CPU or memory quota makes requests mandatory unless a LimitRange injects defaults.
+
+**Weak answer and red flags.** Looking only at the Deployment's status.
+
+**Chapter:** [C24](../03-kubernetes/24-multi-tenancy-cost.md).
+
+</details>
+
+### KOPS-09 How do you stop tenants from using the platform's high PriorityClass?
+
+`Platform, Security · senior · priority classes`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Cluster-scoped objects in a namespaced tenancy model.
+
+**Strong spoken answer.** PriorityClasses are cluster-scoped, so RBAC on a namespace cannot restrict them; on a default
+API server a tenant pod in the lab used `platform-critical`, `system-cluster-critical` and `system-node-critical`.
+The documented fix is the ResourceQuota admission configuration: list the class under `limitedResources`, and pods
+at that class are admitted only in namespaces with a quota scoped to it. In the lab a tenant pod was then refused
+with `insufficient quota to match these scopes`, while the platform namespace still worked. An alternative is a
+ValidatingAdmissionPolicy that allows classes per namespace label.
+
+**Follow-up chain.**
+
+1. *Why does it matter?* A higher priority preempts other tenants' pods, and PodDisruptionBudgets are only best effort for preemption.
+
+**Weak answer and red flags.** "Only kube-system can use system classes."
+
+**Chapter:** [C24](../03-kubernetes/24-multi-tenancy-cost.md), [C6](../03-kubernetes/06-scheduler.md).
+
+</details>
+
+### KOPS-10 What does a virtual cluster (vcluster) isolate, and what does it not?
+
+`Platform, Security · senior · virtual clusters`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Control plane versus data plane tenancy.
+
+**Strong spoken answer.** It gives each tenant its own API server: in the lab the tenant was `system:masters`,
+created a CRD and namespaces that did not exist on the host, and ran Kubernetes v1.36.6 on a v1.37.0 host. Its pods,
+though, are host pods in one host namespace with translated names, so data plane isolation is still the host's job:
+a tenant pod reached a pod in another host namespace, and a privileged `hostPID` pod created inside ran on the
+host node until the host namespace enforced Pod Security `baseline`, after which it stayed Pending with a sync
+error. So I pair virtual clusters with Pod Security, NetworkPolicy and quotas on the host namespace, and dedicated
+nodes or sandboxing for untrusted tenants.
+
+**Follow-up chain.**
+
+1. *What does it cost?* A control-plane pod per tenant: the syncer used about 340 MiB in the lab.
+
+**Weak answer and red flags.** "Virtual clusters are as isolated as real clusters."
+
+**Chapter:** [C24](../03-kubernetes/24-multi-tenancy-cost.md).
+
+</details>

@@ -336,3 +336,17 @@ Nothing to do: the scripts delete their kind clusters (unless `KEEP_CLUSTER=1`; 
 - What Pod Security levels allow, what a privileged pod reaches, and how Secrets are stored and updated.
 - How a cluster is upgraded one minor at a time, what users notice, and what blocks a drain.
 - What an etcd snapshot restores and what it does not, and when to rebuild instead.
+
+## Part C24: quotas, priority classes and a virtual cluster (`run-c24.sh`)
+
+**Status: tested.** Runs 4 and 5 passed on fresh clusters on 2026-12-02 (runs 1 to 3 exposed lab bugs, fixed).
+
+```bash
+bash labs/05-kubernetes-internals/run-c24.sh   # about 8 minutes; KEEP=1 keeps c24 and c24-limited
+```
+
+Cluster `c24` (default API server): a tenant namespace with a ResourceQuota and LimitRange (`c24/tenants.yaml`),
+and which PriorityClasses a tenant pod may use. Cluster `c24-limited` (`c24/kind-limited.yaml`): the API server
+reads `c24/admission.yaml`, which admits `platform-critical` pods only in namespaces with a matching quota. Then
+a vcluster (chart 0.38.0) for tenant `team-b` on `c24`, reached with the `kubectl` inside the kind node through
+the virtual API server's Service IP (port-forwards from Windows proved unreliable).
