@@ -548,6 +548,8 @@ switch (sequences), clients caching the old endpoint.
 
 **Follow-ups.** *Rollback after writes on the new side?* Reverse replication, or accept the window.
 
+**Worked in full:** [K7](../11-system-design/07-zero-downtime-migration.md), with a lab on backfills, locks and replica lag.
+
 </details>
 
 ### SD-20 "Migrate 200 services from a self-managed cluster to a managed Kubernetes service."
@@ -571,6 +573,8 @@ in the managed service, double running cost overrun.
 
 **Follow-ups.** *How do you pick the first service?* Low risk but representative.
 
+**Chapter:** [K7](../11-system-design/07-zero-downtime-migration.md) (deep dive 3).
+
 </details>
 
 ### SD-21 "Change the primary key type of a 2-billion-row table used by a live service."
@@ -591,6 +595,8 @@ switch reads, switch writes, drop the old column later. Each step deployable and
 **Failure analysis.** Locks from a naive ALTER, replication lag from the backfill, mismatched data between columns.
 
 **Follow-ups.** *How do you verify?* Checksums or sampled comparisons.
+
+**Chapter:** [K7](../11-system-design/07-zero-downtime-migration.md) (deep dives 1 and 2: the backfill measured).
 
 </details>
 

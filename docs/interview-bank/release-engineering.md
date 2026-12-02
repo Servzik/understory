@@ -190,3 +190,29 @@ need timeouts."
 **Chapter:** [E11](../05-iac-cicd-gitops/11-database-migrations.md#transactional-ddl-and-ordering-migrations-in-a-pipeline-measured-then-documentation).
 
 </details>
+
+### RE-07 Plan a zero-downtime migration of 200 services to a new Kubernetes cluster.
+
+`Platform, SRE · staff · migration`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Migration as a sequence of reversible steps.
+
+**Strong spoken answer.** Expand, migrate, contract. First make workloads portable: GitOps definitions, no node names,
+node IPs or local volumes, and an inventory of dependencies. Stand up the new cluster with the same add-ons and
+policies. Move in waves, low risk but representative first, stateless before stateful. For each service, shift traffic
+by weight at the edge or gateway while comparing SLIs; rolling back is moving the weight back. Stateful services move
+with a data plan: replication, a short cutover and a way back. Each wave has exit criteria. The receiving cluster must
+carry a service's full load before its weight reaches 100%. Finish by decommissioning the old cluster on a date.
+
+**Follow-up chain.**
+
+1. *Hidden dependencies?* Allowlists with node IPs, hard-coded names, local disks: a pilot wave finds them.
+2. *Cost?* Both clusters run during the move; set the end date up front.
+
+**Weak answer and red flags.** "A weekend big-bang cutover." No rollback path.
+
+**Chapter:** [K7](../11-system-design/07-zero-downtime-migration.md#deep-dive-3-moving-200-services-to-a-new-cluster-sd-20-method).
+
+</details>

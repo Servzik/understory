@@ -180,6 +180,7 @@ nav:
       - K4 Observability platform: 11-system-design/04-observability-platform.md
       - K5 Secure supply chain: 11-system-design/05-supply-chain.md
       - K6 GPU cloud: 11-system-design/06-gpu-cloud.md
+      - K7 Zero-downtime migration: 11-system-design/07-zero-downtime-migration.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
   - M. Behavioural:

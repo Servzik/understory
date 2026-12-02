@@ -303,3 +303,29 @@ cross-Region round trip per write.
 **Chapter:** [K2](../11-system-design/02-multi-region-active-active.md#deep-dive-1-the-same-row-written-in-two-regions-measured).
 
 </details>
+
+### DB-11 You must fill a new column on a 2-billion-row table that takes live writes and has replicas. How?
+
+`SRE, DBRE · senior · migrations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Locks, WAL and replica lag during a backfill.
+
+**Strong spoken answer.** In committed batches, throttled on replica lag, idempotent and restartable. A single UPDATE
+holds a row lock on every row it touches until it commits: in a lab on 2 million rows, live updates of the same table
+waited up to 3.4 seconds during a 4-second backfill, and a slow replica fell about 380 MB behind. Batches committed in a
+procedure cut the writers' p99 to under 20 ms, but the replica still fell 371-379 MB behind, because batching does not
+reduce WAL. Pausing while `pg_stat_replication` showed more than 4 MB of lag kept the replica within about 17 MB, at
+four times the duration. At 2 billion rows that is hours, so plan throughput, alert on lag, and vacuum afterwards.
+
+**Follow-up chain.**
+
+1. *Why did lag exceed the 4 MB threshold?* The check runs after each batch, which writes several MB of WAL first.
+2. *Restart safety?* Update only unfilled rows (`where b is null`), so a restart skips finished work.
+
+**Weak answer and red flags.** "Run one UPDATE at night." "Batching solves replica lag."
+
+**Chapter:** [K7](../11-system-design/07-zero-downtime-migration.md#deep-dive-1-backfilling-a-live-table-measured).
+
+</details>

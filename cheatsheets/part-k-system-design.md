@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K6.
+Sections are added as each Part K chapter is written. Written so far: K0 to K7.
 
 ## K0 Method and scoring rubric
 
@@ -102,3 +102,16 @@ time-slicing) and for serving.
 | Gang (computed) | two 96-GPU jobs pod by pod: 8 of 12 pods each, 128 GPUs held, no progress |
 | Quotas (simulated) | strict p95 10.9 h · borrow 0.52 h · preempt 0.19 h, 141 / 355 GPU-h lost a week (30-min / no ckpts) |
 | Placement (simulated) | spread small jobs: 16+ GPU p95 3.1 -> 17.2 h |
+
+## K7 Zero-downtime migration
+
+**The 60-second version.** Expand, migrate, contract in reversible steps. Major upgrades by logical replication and a
+seconds-long cutover (sequences, DDL freeze). Backfills batched, committed, throttled on replica lag. Platform moves by
+weighted traffic, service by service.
+
+| | |
+|---|---|
+| One UPDATE (measured) | writers wait up to 3.4 s; replica 375-385 MB behind |
+| Batches (measured) | writers p99 14-18 ms; replica still 371-379 MB behind |
+| Throttled at 4 MB (measured) | replica 16.5-17.2 MB; 4x longer |
+| Upgrade | replicate, freeze DDL, pause, catch up, setval, switch, keep old |

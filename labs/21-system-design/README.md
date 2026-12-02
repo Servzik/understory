@@ -211,3 +211,32 @@ average, jobs of 1 to 32 GPUs lasting 2 hours on average, best-effort FIFO. It i
 
 - **Before run 1** the validation ran 3,000 simulated hours and was 10-15% off Erlang C; at 30,000 hours it agreed
   within 3%. Near saturation, short simulations are noisy: run long enough before calling a model right or wrong.
+
+## K7: backfilling a live table with a replica (`run-k7.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k7.sh` (1 check of five conditions) passed on runs 1, 2 and 3 of the final version on
+2026-12-02 (PostgreSQL 18.7). **Time:** about 2 minutes. Needs Docker and Python 3.
+
+```bash
+bash labs/21-system-design/run-k7.sh
+RCPUS=0.5 LAGMAX=16777216 bash labs/21-system-design/run-k7.sh
+```
+
+A primary `k7-p` and a streaming replica `k7-r` (pg_basebackup, `--cpus 0.2` by default, an analogue of a slower
+replica) on the internal network `k7-net`, with volumes `k7-p` and `k7-r`, all removed at the end. Three 2-million-row
+tables; the backfill procedure `backfill(tbl, batch, maxlag)` commits each batch and pauses while replica lag exceeds
+`maxlag`. pgbench updates random rows of the same table at 50 a second; lag is sampled every half second.
+
+| Case | Measured (runs 2 and 3) |
+|---|---|
+| one UPDATE | 4.2-4.4 s; live updates waited up to 3.2-3.4 s; replica 374-385 MB behind, 11.5-12.4 s to catch up |
+| batches of 50,000, unthrottled | 5.3-5.5 s; live p99 13.7-17.9 ms; replica 371-379 MB behind |
+| batches, pause above 4 MB | 20.6-20.7 s, 143-145 pauses; replica at most 16.5-17.2 MB; live p99 21-113 ms |
+
+### What the earlier runs taught (K7)
+
+- **The first version** ran each batch as a separate `docker exec psql` from the host. That overhead paced the batches
+  so slowly that the replica kept up and the throttle never paused, so the comparison measured the harness, not
+  batching. The batches now run inside the server in a procedure. With half a CPU and a 16 MB threshold the throttle
+  still never paused (the replica never fell that far behind between batches); the replica now has a fifth of a CPU
+  and the threshold is 4 MB, both adjustable.
