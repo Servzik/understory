@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C16, C18 to C20, C23, C26, C27.
+Sections are added as each Part C chapter is written. Written so far: C1 to C17, C18 to C20, C23, C26, C27.
 
 ## C1 Container images
 
@@ -406,3 +406,13 @@ kubectl get --raw '/readyz?verbose'   kubectl debug -it P --image=busybox:1.37 -
 | Memory (lab) | sidecar about 29 MiB per pod · ztunnel about 8 MiB per node · waypoint about 28 MiB |
 | mTLS | UNSET → PERMISSIVE; STRICT refuses plaintext; no DISABLE in ambient |
 | Ambient authz traps | selector + HTTP rule → ztunnel skips it (ALLOW blocks all, DENY blocks nothing); pod IP bypasses waypoint |
+
+## C17 Multi-cluster networking
+
+| | |
+|---|---|
+| Layers | connectivity (flat or gateways) · discovery · identity · policy |
+| MCS API | ServiceExport → ServiceImport + EndpointSlices; `*.svc.clusterset.local` (opt-in); oldest export wins |
+| Cilium Cluster Mesh | direct pod to pod; unique CIDRs and cluster IDs; one trust domain; policy per cluster |
+| Istio | single or multi-network; primary/remote/external control plane; remote secrets; shared root CA |
+| Cluster down | stale endpoints: TTLs, outlier detection, locality preference, short timeouts |

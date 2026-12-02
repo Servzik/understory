@@ -228,3 +228,78 @@ preserving evidence, or use a CNI-specific deny that I have tested.
 **Chapter:** [C15](../03-kubernetes/15-networkpolicy.md), [F10](../06-devsecops-supply-chain/10-runtime-security.md).
 
 </details>
+
+### KN-08 A service in cluster A must call a service in cluster B. Walk me through the options.
+
+`Platform, SRE · senior · multi-cluster`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Separating connectivity, discovery and identity.
+
+**Strong spoken answer.** First connectivity: are pod CIDRs unique and routable between the clusters (peering, VPN),
+or do they overlap so that only gateways can be reached? Then discovery: the MCS API (export in B, a ServiceImport
+and EndpointSlices appear in A, clients call `svc.ns.svc.clusterset.local`), a CNI's global services such as
+Cilium's, or a mesh whose control planes read both API servers. Then identity: one trust domain with a shared
+root CA, or separate ones with exchanged trust bundles. If the call is rare, the simplest option is often B's
+ingress behind an internal load balancer with normal authentication, which adds no shared failure domain.
+
+**Follow-up chain.**
+
+1. *Which would you pick for two clusters in one VPC owned by one team?* A flat network with MCS or the CNI's global services; one trust domain is acceptable there.
+
+**Weak answer and red flags.** Jumping to a product without asking about addressing and trust.
+
+**Chapter:** [C17](../03-kubernetes/17-multi-cluster-networking.md).
+
+</details>
+
+### KN-09 Cluster B went down. Why are some requests from A still timing out ten minutes later?
+
+`SRE · senior · multi-cluster failure`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Stale endpoints.
+
+**Strong spoken answer.** A's data plane still has B's endpoints. Removal depends on the mechanism: the MCS KEP
+recommends leases per source cluster so that EndpointSlices labelled with B's `source-cluster` are deleted when the
+lease expires, but that is up to the implementation; a mesh removes them through outlier detection, which in Istio
+is also what locality failover requires. I would check the imported EndpointSlices and the proxies' endpoint health,
+eject B's endpoints by hand if needed, and afterwards add endpoint TTLs, outlier detection, locality preference and
+shorter timeouts.
+
+**Follow-up chain.**
+
+1. *And if only B's control plane is down?* Traffic to B's pods continues on the last known state, but changes in B stop propagating.
+
+**Weak answer and red flags.** "Kubernetes removes dead endpoints automatically" across clusters.
+
+**Chapter:** [C17](../03-kubernetes/17-multi-cluster-networking.md).
+
+</details>
+
+### KN-10 What is the security cost of joining clusters into one mesh or Cluster Mesh?
+
+`Security · staff · multi-cluster trust`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Shared trust is shared blast radius.
+
+**Strong spoken answer.** Cilium's documentation says all clusters in a Cluster Mesh form one trust domain, and that a
+compromised cluster's Cilium control plane can propagate malicious information to the others; in an Istio mesh
+with a shared root CA, a compromised cluster holds valid identities. Under the MCS API a member can export
+endpoints that every importer will route to. So I join only clusters with the same security posture (for example
+production with production), keep separate trust domains for environments, federate explicitly where needed, and
+write policies that name remote clusters or trust domains rather than allowing everything by namespace sameness.
+
+**Follow-up chain.**
+
+1. *Why name trust domains early?* SPIFFE IDs carry the trust domain; renaming it later touches every policy that names a principal.
+
+**Weak answer and red flags.** "It is all inside our VPC, so it is trusted."
+
+**Chapter:** [C17](../03-kubernetes/17-multi-cluster-networking.md), [C16](../03-kubernetes/16-service-mesh.md).
+
+</details>

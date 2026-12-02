@@ -121,6 +121,7 @@ nav:
       - C14 Ingress and Gateway API: 03-kubernetes/14-ingress-gateway.md
       - C15 NetworkPolicy: 03-kubernetes/15-networkpolicy.md
       - C16 Service mesh: 03-kubernetes/16-service-mesh.md
+      - C17 Multi-cluster networking: 03-kubernetes/17-multi-cluster-networking.md
       - C18 Storage, CSI and snapshots: 03-kubernetes/18-storage.md
       - C19 RBAC, ServiceAccounts and workload identity: 03-kubernetes/19-rbac-identity.md
       - C20 Pod security and secrets: 03-kubernetes/20-pod-security-secrets.md
