@@ -144,6 +144,7 @@ nav:
       - D8 Storage behaviour: 04-cloud/08-storage.md
       - D9 RDS and Aurora: 04-cloud/09-rds-aurora.md
       - D10 Resilience: 04-cloud/10-resilience.md
+      - D11 Cost optimisation and FinOps: 04-cloud/11-cost-finops.md
   - E. IaC, CI/CD, GitOps:
       - 05-iac-cicd-gitops/index.md
       - E1 Terraform core: 05-iac-cicd-gitops/01-terraform-core.md
@@ -259,6 +260,7 @@ nav:
       - Release engineering: interview-bank/release-engineering.md
       - Database reliability: interview-bank/database-reliability.md
       - Cloud (AWS): interview-bank/cloud-aws.md
+      - FinOps: interview-bank/finops.md
       - Security: interview-bank/security.md
       - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md

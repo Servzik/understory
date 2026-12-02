@@ -488,3 +488,20 @@ ports.
 - **Before run 1** a trial killed a backend container from the host. Host and client clocks differ, so requests cut
   by the kill landed in the "before" phase. The load generator now removes the backend itself through HAProxy's
   runtime API at an exact moment, so the phases are clean. **Runs 1 to 3** passed 4 of 4 with the same pattern.
+
+## Part D11: cost model from AWS's published prices (`run-d11.sh`, runs 1 and 2)
+
+**Status: tested.** `run-d11.sh` passed 9/9 (run 1, from the committed snapshot) and 10/10 (run 2, with `--refresh`,
+which downloaded AWS's price files again and rebuilt a snapshot identical to the committed one) on 2026-12-03.
+
+```bash
+bash labs/20-cloud/run-d11.sh             # seconds
+bash labs/20-cloud/run-d11.sh --refresh   # about 400 MB of downloads (the Savings Plans file is most of it)
+```
+
+`d11_prices.py` reads AWS's own price files for US East (Ohio): the EC2 on-demand price map behind the pricing
+page, the Price List bulk files AWSComputeSavingsPlan, AWSDataTransfer, AmazonEKS and AmazonCloudWatch, and the Spot
+Instance Advisor data, and writes `d11-prices.json` (9 KB, with each source's URL and publication date). NAT gateway
+rates are AWS's VPC pricing example, as in D1. `d11.py` applies them to an **assumed** reference platform
+(constants at the top) and prints the bill, each optimisation in order, every Savings Plan's discount and break-even
+usage, the Spot Advisor bands, and unit cost. Everything is computed; nothing runs on AWS.

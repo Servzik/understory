@@ -1,0 +1,272 @@
+{
+ "cloudwatch_logs": {
+  "ingest_gb": 0.5,
+  "storage_gb_month": 0.03
+ },
+ "data_transfer_gb": [
+  {
+   "begin": "0",
+   "description": "$0.01 per GB - US East (Ohio) data transfer to US East (Northern Virginia)",
+   "end": "Inf",
+   "unit": "GB",
+   "usagetype": "USE2-USE1-AWS-Out-Bytes",
+   "usd": 0.01
+  },
+  {
+   "begin": "0",
+   "description": "$0.010 per GB - regional data transfer - in/out/between EC2 AZs or using elastic IPs or ELB",
+   "end": "Inf",
+   "unit": "GB",
+   "usagetype": "USE2-DataTransfer-Regional-Bytes",
+   "usd": 0.01
+  },
+  {
+   "begin": "0",
+   "description": "$0.02 per GB - US East (Ohio) data transfer to EU (Ireland)",
+   "end": "Inf",
+   "unit": "GB",
+   "usagetype": "USE2-EU-AWS-Out-Bytes",
+   "usd": 0.02
+  },
+  {
+   "begin": "0",
+   "description": "$0.02 per GB - US East (Ohio) data transfer to US West (Oregon)",
+   "end": "Inf",
+   "unit": "GB",
+   "usagetype": "USE2-USW2-AWS-Out-Bytes",
+   "usd": 0.02
+  },
+  {
+   "begin": "153600",
+   "description": "$0.050 per GB - greater than 150 TB / month data transfer out",
+   "end": "Inf",
+   "unit": "GB",
+   "usagetype": "USE2-DataTransfer-Out-Bytes",
+   "usd": 0.05
+  },
+  {
+   "begin": "51200",
+   "description": "$0.070 per GB - next 100 TB / month data transfer out",
+   "end": "153600",
+   "unit": "GB",
+   "usagetype": "USE2-DataTransfer-Out-Bytes",
+   "usd": 0.07
+  },
+  {
+   "begin": "10240",
+   "description": "$0.085 per GB - next 40 TB / month data transfer out",
+   "end": "51200",
+   "unit": "GB",
+   "usagetype": "USE2-DataTransfer-Out-Bytes",
+   "usd": 0.085
+  },
+  {
+   "begin": "0",
+   "description": "$0.090 per GB - first 10 TB / month data transfer out beyond the global free tier",
+   "end": "10240",
+   "unit": "GB",
+   "usagetype": "USE2-DataTransfer-Out-Bytes",
+   "usd": 0.09
+  }
+ ],
+ "ec2_ondemand_hour": {
+  "c7i.xlarge": {
+   "memory": "8 GiB",
+   "usd": 0.1785,
+   "vcpu": 4
+  },
+  "m7a.xlarge": {
+   "memory": "16 GiB",
+   "usd": 0.23184,
+   "vcpu": 4
+  },
+  "m7g.xlarge": {
+   "memory": "16 GiB",
+   "usd": 0.1632,
+   "vcpu": 4
+  },
+  "m7i-flex.xlarge": {
+   "memory": "16 GiB",
+   "usd": 0.19152,
+   "vcpu": 4
+  },
+  "m7i.large": {
+   "memory": "8 GiB",
+   "usd": 0.1008,
+   "vcpu": 2
+  },
+  "m7i.xlarge": {
+   "memory": "16 GiB",
+   "usd": 0.2016,
+   "vcpu": 4
+  },
+  "r7i.xlarge": {
+   "memory": "32 GiB",
+   "usd": 0.2646,
+   "vcpu": 4
+  }
+ },
+ "eks_cluster_hour": 0.1,
+ "nat_gateway": {
+  "gb_processed": 0.045,
+  "hour": 0.045,
+  "source": "https://aws.amazon.com/vpc/pricing/ (US East (Ohio) example, as cited in D1)"
+ },
+ "region": "us-east-2 (US East, Ohio)",
+ "savings_plans_hour": {
+  "c7i.xlarge": {
+   "ComputeSavingsPlans 1y All Upfront": 0.12039,
+   "ComputeSavingsPlans 1y No Upfront": 0.12899,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.12285,
+   "ComputeSavingsPlans 3y All Upfront": 0.0782,
+   "ComputeSavingsPlans 3y No Upfront": 0.08618,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.0798,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.11021,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.11808,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.11246,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.0684,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.07859,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.07277
+  },
+  "m7a.xlarge": {
+   "ComputeSavingsPlans 1y All Upfront": 0.15897,
+   "ComputeSavingsPlans 1y No Upfront": 0.17033,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.16222,
+   "ComputeSavingsPlans 3y All Upfront": 0.10669,
+   "ComputeSavingsPlans 3y No Upfront": 0.11758,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.10887,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.14314,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.15336,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.14606,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.09153,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.10516,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.09737
+  },
+  "m7g.xlarge": {
+   "ComputeSavingsPlans 1y All Upfront": 0.1119,
+   "ComputeSavingsPlans 1y No Upfront": 0.1199,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.1142,
+   "ComputeSavingsPlans 3y All Upfront": 0.0751,
+   "ComputeSavingsPlans 3y No Upfront": 0.0828,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.0766,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.1008,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.108,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.1028,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.0644,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.074,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.0685
+  },
+  "m7i-flex.xlarge": {
+   "ComputeSavingsPlans 1y All Upfront": 0.13133,
+   "ComputeSavingsPlans 1y No Upfront": 0.14071,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.13401,
+   "ComputeSavingsPlans 3y All Upfront": 0.08813,
+   "ComputeSavingsPlans 3y No Upfront": 0.09712,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.08993,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.11824,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.12668,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.12065,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.07562,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.08688,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.08045
+  },
+  "m7i.large": {
+   "ComputeSavingsPlans 1y All Upfront": 0.06912,
+   "ComputeSavingsPlans 1y No Upfront": 0.07406,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.07053,
+   "ComputeSavingsPlans 3y All Upfront": 0.04639,
+   "ComputeSavingsPlans 3y No Upfront": 0.05112,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.04733,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.06223,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.06668,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.0635,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.0398,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.04572,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.04234
+  },
+  "m7i.xlarge": {
+   "ComputeSavingsPlans 1y All Upfront": 0.13824,
+   "ComputeSavingsPlans 1y No Upfront": 0.14811,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.14106,
+   "ComputeSavingsPlans 3y All Upfront": 0.09277,
+   "ComputeSavingsPlans 3y No Upfront": 0.10224,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.09467,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.12447,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.13336,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.12701,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.07959,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.09145,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.08467
+  },
+  "r7i.xlarge": {
+   "ComputeSavingsPlans 1y All Upfront": 0.17892,
+   "ComputeSavingsPlans 1y No Upfront": 0.1917,
+   "ComputeSavingsPlans 1y Partial Upfront": 0.18257,
+   "ComputeSavingsPlans 3y All Upfront": 0.12525,
+   "ComputeSavingsPlans 3y No Upfront": 0.13803,
+   "ComputeSavingsPlans 3y Partial Upfront": 0.1278,
+   "EC2InstanceSavingsPlans 1y All Upfront": 0.16336,
+   "EC2InstanceSavingsPlans 1y No Upfront": 0.17503,
+   "EC2InstanceSavingsPlans 1y Partial Upfront": 0.1667,
+   "EC2InstanceSavingsPlans 3y All Upfront": 0.10446,
+   "EC2InstanceSavingsPlans 3y No Upfront": 0.12002,
+   "EC2InstanceSavingsPlans 3y Partial Upfront": 0.11113
+  }
+ },
+ "sources": {
+  "cloudwatch": {
+   "published": "2026-11-25T15:02:40Z",
+   "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-2/index.json"
+  },
+  "data_transfer": {
+   "published": "2026-11-19T10:58:41Z",
+   "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/us-east-2/index.json"
+  },
+  "ec2_ondemand": {
+   "published": "2026-12-01T19:55:09Z",
+   "url": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(Ohio)/Linux/index.json"
+  },
+  "eks": {
+   "published": "2026-11-11T15:35:57Z",
+   "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEKS/current/us-east-2/index.json"
+  },
+  "savings_plans": {
+   "published": "2026-12-01T19:17:03Z",
+   "url": "https://pricing.us-east-1.amazonaws.com/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json (us-east-2)"
+  },
+  "spot_advisor": {
+   "published": "not stated in the file; downloaded 2026-12-03",
+   "url": "https://spot-bid-advisor.s3.amazonaws.com/spot-advisor-data.json"
+  }
+ },
+ "spot_advisor": {
+  "c7i.xlarge": {
+   "interruption": ">20%",
+   "savings_pct": 69
+  },
+  "m7a.xlarge": {
+   "interruption": "<5%",
+   "savings_pct": 66
+  },
+  "m7g.xlarge": {
+   "interruption": ">20%",
+   "savings_pct": 65
+  },
+  "m7i-flex.xlarge": {
+   "interruption": "<5%",
+   "savings_pct": 56
+  },
+  "m7i.large": {
+   "interruption": ">20%",
+   "savings_pct": 70
+  },
+  "m7i.xlarge": {
+   "interruption": "15-20%",
+   "savings_pct": 67
+  },
+  "r7i.xlarge": {
+   "interruption": ">20%",
+   "savings_pct": 74
+  }
+ }
+}

@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D10.
+Sections are added as each Part D chapter is written. Written so far: D1 to D11.
 
 ## D1 VPC design
 
@@ -161,3 +161,14 @@ redundant failures multiply. DR from backup/restore to active/active. Quotas are
 | DR | backup/restore h/24 h · pilot light min/tens of min · warm standby s/min · active/active ~0 |
 | Global tables | MREC async, last writer wins · MRSC sync, exactly 3 Regions |
 | Lab (analogue) | lose 1 of 3: 50% fine, 67% slower, 80% shed 10.4-10.6% |
+
+## D11 Cost optimisation and FinOps
+
+| | |
+|---|---|
+| Order | usage first (rightsize, endpoints, in-zone, telemetry), then rate (Spot, commitments, Graviton) |
+| m7i.xlarge, Ohio | on-demand $0.2016/h; CSP 1y NU $0.14811 (26.5% off, break-even 73.5%); EC2 ISP 3y AU $0.07959 (60.5%) |
+| Spot | savings and interruption are separate; diversify pools; price-capacity-optimized; 2-minute notice |
+| Transfer | cross-AZ $0.01/GB each way; NAT $0.045/GB; S3 gateway endpoint free; egress from $0.09/GB |
+| Telemetry | CloudWatch Logs $0.50/GB ingested |
+| FinOps | Inform -> Optimize -> Operate; unit cost; owners and budgets |
