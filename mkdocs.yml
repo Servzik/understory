@@ -186,6 +186,16 @@ nav:
       - K10 Incident-response system: 11-system-design/10-incident-response-system.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
+      - L1 How coding rounds work: 12-coding-rounds/01-how-coding-rounds-work.md
+      - L2 Bash: 12-coding-rounds/02-bash.md
+      - L3 Python for infrastructure: 12-coding-rounds/03-python-infra.md
+      - L4 Go for infrastructure: 12-coding-rounds/04-go-infra.md
+      - L5 Log parsing: 12-coding-rounds/05-log-parsing.md
+      - L6 Concurrency: 12-coding-rounds/06-concurrency.md
+      - L7 Rate limiter and LRU: 12-coding-rounds/07-rate-limiter-lru.md
+      - L8 Scheduler and retries: 12-coding-rounds/08-scheduler-retries.md
+      - L10 Working with APIs: 12-coding-rounds/10-working-with-apis.md
+      - L11 Algorithm patterns: 12-coding-rounds/11-patterns.md
   - M. Behavioural:
       - 13-behavioural/index.md
       - M1 Answer structure: 13-behavioural/01-answer-structure.md
@@ -231,6 +241,7 @@ nav:
       - Troubleshooting scenarios: interview-bank/troubleshooting-scenarios.md
       - System design prompts: interview-bank/system-design.md
       - Behavioural prompts: interview-bank/behavioural.md
+      - Coding and scripting: interview-bank/coding.md
   - Labs:
       - labs/index.md
       - Linux internals: labs/linux-internals.md
@@ -250,4 +261,5 @@ nav:
       - Cloud without an account: labs/cloud.md
       - Disaster recovery: labs/disaster-recovery.md
       - System design estimates: labs/system-design.md
+      - Coding rounds: labs/coding.md
   - Glossary: glossary.md

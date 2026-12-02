@@ -1,21 +1,20 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part L: Coding and scripting rounds
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapters L1 to L8, L10 and L11 are written, with every solution tested in `labs/22-coding`; L9 is planned.
+The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| L1 | How infrastructure coding rounds work, and how to approach them | P0 | planned |
-| L2 | Bash | P0 | planned |
-| L3 | Python for infrastructure | P0 | planned |
-| L4 | Go for infrastructure | P0 | planned |
-| L5 | Log parsing and text processing problems, with solutions and complexity | P0 | planned |
-| L6 | Concurrency | P0 | planned |
-| L7 | Rate limiter (token bucket, sliding window) and LRU cache | P0 | planned |
-| L8 | A simple scheduler; health-check and retry libraries with backoff and jitter | P0 | planned |
+| L1 | [How infrastructure coding rounds work, and how to approach them](01-how-coding-rounds-work.md) | P0 | written |
+| L2 | [Bash](02-bash.md) | P0 | written |
+| L3 | [Python for infrastructure](03-python-infra.md) | P0 | written |
+| L4 | [Go for infrastructure](04-go-infra.md) | P0 | written |
+| L5 | [Log parsing and text processing problems, with solutions and complexity](05-log-parsing.md) | P0 | written |
+| L6 | [Concurrency](06-concurrency.md) | P0 | written |
+| L7 | [Rate limiter (token bucket, sliding window) and LRU cache](07-rate-limiter-lru.md) | P0 | written |
+| L8 | [A simple scheduler; health-check and retry libraries with backoff and jitter](08-scheduler-retries.md) | P0 | written |
 | L9 | A small Kubernetes controller with controller-runtime | P0 | planned |
-| L10 | Working with APIs | P0 | planned |
-| L11 | The data-structure and algorithm patterns that really appear | P0 | planned |
+| L10 | [Working with APIs](10-working-with-apis.md) | P0 | written |
+| L11 | [The data-structure and algorithm patterns that really appear](11-patterns.md) | P0 | written |
