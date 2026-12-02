@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: new-web
+  namespace: team-a
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: new-web}
+  template:
+    metadata:
+      labels: {app: new-web}
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10

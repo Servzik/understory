@@ -1,0 +1,19 @@
+# Every minute, delete pods in team-b labelled lab/expired=true.
+apiVersion: policies.kyverno.io/v1
+kind: DeletingPolicy
+metadata:
+  name: delete-expired
+spec:
+  schedule: "*/1 * * * *"
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        operations: ["*"]
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: team-b
+  conditions:
+    - name: expired
+      expression: "has(object.metadata.labels) && object.metadata.labels[?'lab/expired'].orValue('') == 'true'"

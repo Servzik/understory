@@ -1,0 +1,22 @@
+# A pre-1.19 style policy (kyverno.io/v1 ClusterPolicy, Enforce). Kyverno 1.20 keeps the API
+# but, per its upgrade notes, no longer executes these. The lab checks what actually happens.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: legacy-require-team-label
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: require-team-label
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [team-b]
+      validate:
+        message: "pods in team-b need a team label"
+        pattern:
+          metadata:
+            labels:
+              team: "?*"

@@ -1,0 +1,33 @@
+# Every namespace labelled tenant=true gets a default-deny NetworkPolicy, kept in sync.
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: default-deny
+spec:
+  evaluation:
+    synchronize:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces]
+  matchConditions:
+    - name: tenant
+      expression: "has(object.metadata.labels) && object.metadata.labels[?'tenant'].orValue('') == 'true'"
+  variables:
+    - name: ns
+      expression: object.metadata.name
+  generate:
+    - template:
+        interpolate: cel
+        value: |
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: default-deny
+            namespace: (( variables.ns ))
+          spec:
+            podSelector: {}
+            policyTypes: [Ingress, Egress]

@@ -1,0 +1,14 @@
+# Exempts old-web from require-requests. Created in the kyverno namespace, the only one
+# the lab's Helm values allow (features.policyExceptions.namespace=kyverno).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: old-web-requests-teamns
+  namespace: team-a
+spec:
+  policyRefs:
+    - name: require-requests
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: old-web-only
+      expression: "object.metadata.namespace == 'team-a' && object.metadata.name.startsWith('old-web')"

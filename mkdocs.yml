@@ -151,6 +151,7 @@ nav:
       - 06-devsecops-supply-chain/index.md
       - F1 Threat model and controls: 06-devsecops-supply-chain/01-threat-model.md
       - F2 Policy as code on IaC: 06-devsecops-supply-chain/02-policy-as-code-iac.md
+      - F3 Admission control with Kyverno: 06-devsecops-supply-chain/03-kyverno-admission.md
       - F8 Signed-image admission: 06-devsecops-supply-chain/08-signed-image-admission.md
   - G. Observability and SRE:
       - 07-observability-sre/index.md

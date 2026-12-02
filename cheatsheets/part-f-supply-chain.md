@@ -90,3 +90,15 @@ cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workf
 | Gate | `--hard-fail-on <check IDs>`; built-in severities were `None` without the platform |
 | Skips | `#checkov:skip=ID:reason`; reason optional, lint for it |
 | Rego tests | `conftest verify -p policy` |
+
+## F3 Kyverno admission control
+
+| | |
+|---|---|
+| Rollout | Audit -> Warn -> Deny; `kubectl get policyreports -A`; Deny freezes existing violators |
+| Exception | `policies.kyverno.io/v1`, `policyRefs`, `matchConditions`, `expiresAt`; only in the configured namespace |
+| 1.20 | legacy `ClusterPolicy` refused on create, not enforced if present |
+| Mutate | before validate; autogen to pod controllers |
+| Generate | background controller; `synchronize`; Secrets need RBAC |
+| Delete | cleanup controller; RBAC label `rbac.kyverno.io/aggregate-to-cleanup-controller` |
+| Down | generated VAP enforces; webhook policies do not; running Kyverno recreates deleted webhooks |

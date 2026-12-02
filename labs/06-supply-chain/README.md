@@ -14,6 +14,8 @@ Pipelines v1.18.0 on kind with `kindest/node:v1.37.0`, `registry:3`; about 4 min
 the E7 part below.
 **Also:** F2 (`run-f2.sh`, runs 4 and 5 on 2026-12-02; Checkov 3.4.5, Trivy 0.76.2 and Conftest 0.71.1
 pinned by digest, Terraform 1.17.1 with AWS provider 6.74.0 for offline plans; about 5 minutes). See the F2 part below.
+**Also:** F3 (`run-f3.sh`, runs 1 and 2 on 2026-12-02; Kyverno 1.20.0, chart 3.10.0, kind with
+`kindest/node:v1.37.0`; about 12 minutes). See the F3 part below.
 
 ## Goal
 
@@ -403,3 +405,19 @@ rule with unit tests (`f2/rego/`). It stops on the first result that differs fro
 Two things to know: the AWS provider (about 180 MB) is downloaded once over IPv4 into
 `out/tf-mirror/` and checked against HashiCorp's `SHA256SUMS`; and Checkov's external-module download
 is retried up to 25 times because a failed download only logs a warning and scans nothing.
+
+## Part F3: Kyverno admission control (`run-f3.sh`)
+
+```bash
+bash labs/06-supply-chain/run-f3.sh          # KEEP=1 keeps the cluster f3
+```
+
+A fresh kind cluster `f3` with Kyverno 1.20.0 (exceptions enabled only in the `kyverno` namespace).
+Manifests are in `f3/manifests/`. The script rolls a requests policy from Audit to Warn to Deny and
+shows what Deny does to an existing violator; tests exceptions in the right and wrong namespace and
+with `expiresAt`; shows 1.20 refusing and not enforcing a legacy `ClusterPolicy`; runs a
+MutatingPolicy, a GeneratingPolicy (synchronize on and off) and a DeletingPolicy (first without the
+RBAC it needs); compares a generated ValidatingAdmissionPolicy with webhook policies while Kyverno's
+admission controller is scaled to zero; and times Kyverno recreating deleted webhook configurations.
+Helm uses a private repository config in `out/` so a stale entry in your own Helm config cannot break
+the install.

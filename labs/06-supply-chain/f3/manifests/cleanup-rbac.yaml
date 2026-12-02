@@ -1,0 +1,12 @@
+# Lets Kyverno's cleanup controller list and delete pods. The label aggregates this
+# ClusterRole into kyverno:cleanup-controller (see that role's aggregationRule).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:cleanup-pods
+  labels:
+    rbac.kyverno.io/aggregate-to-cleanup-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, delete]
