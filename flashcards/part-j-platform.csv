@@ -14,3 +14,8 @@
 "Conversion strategy None and a renamed field?","Only apiVersion changes; the old field was pruned and a 200 GB request read back as the 20 GB default.","part-j j3 senior"
 "Why not add a required field in a new CRD version?","Existing objects lack it; in the lab even adding a label failed until the spec was fixed.","part-j j3 senior"
 "When can you remove a CRD version?","After migrating stored objects, when status.storedVersions no longer lists it.","part-j j3 fundamental"
+"Kubernetes tenancy models?","Namespace per tenant; dedicated node pools; virtual control plane per tenant; cluster per tenant.","part-j j4 fundamental"
+"BestEffort neighbour spinning 8 CPUs on a 4-CPU node?","Tripled a probe's median latency (about 33 to 80-109 ms) in the lab.","part-j j4 senior"
+"When does a CPU request protect a workload?","When tenants contend for the same cores (weights apply); under a parent CPU quota it did not help (lab).","part-j j4 senior"
+"What helped against the noisy tenant in both CPU modes?","CPU limits on the noisy pods (200m each): the probe returned to about 36 ms.","part-j j4 senior"
+"What is still shared with node isolation?","The API server, etcd and DNS, unless the control plane is virtualised.","part-j j4 fundamental"

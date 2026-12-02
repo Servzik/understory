@@ -36,3 +36,18 @@ Installs the `Database` CRD (`j3/crd.yaml`) on kind cluster `j3`, with no contro
 API server alone enforces: schema enums, ranges, required fields and defaults; cross-field and transition
 CEL rules; unknown fields with and without strict validation; a deprecated `v1alpha1` with a renamed field
 and conversion strategy `None`; and RBAC that grants the Database API but not StatefulSets or Secrets.
+
+## Part J4: noisy neighbours on a shared node (`run-j4.sh`)
+
+**Status: tested.** Runs 3 and 4 passed on 2026-12-02 with consistent results. Earlier runs found three
+problems, all fixed: `docker update --cpus 0` did not remove a CPU quota (cpuset mode now runs first on a
+fresh node); the noisy pods' `sh` ignored SIGTERM and lingered for 30 seconds (grace period now 1 second);
+and a probe of under a second hid the slowdown (it now measures for 12 seconds and drops the first 2).
+
+```bash
+bash labs/23-platform/run-j4.sh          # about 10 minutes; KEEP=1 keeps the cluster j4
+```
+
+Tenant `latency` runs `j4/probe.py`; tenant `noisy` runs 8 busy loops (`j4/noisy.yaml`). Four scenarios
+(alone; noise BestEffort; probe requesting 1 CPU; noise limited to 200m per pod) are measured with the kind
+node limited to 4 CPUs as a cpuset and then as a CPU quota.

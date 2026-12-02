@@ -183,6 +183,7 @@ nav:
       - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md
       - J2 Backstage and golden paths: 10-platform-engineering/02-idp-backstage-golden-paths.md
       - J3 Self-service platform APIs: 10-platform-engineering/03-self-service-platform-apis.md
+      - J4 Multi-tenant cluster design: 10-platform-engineering/04-multi-tenant-cluster-design.md
   - K. System Design:
       - 11-system-design/index.md
       - K0 Method and scoring rubric: 11-system-design/00-method-and-rubric.md

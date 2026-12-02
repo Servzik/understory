@@ -183,3 +183,55 @@ knob.
 **Chapter:** [J3](../10-platform-engineering/03-self-service-platform-apis.md).
 
 </details>
+
+### PLAT-08 Two teams share nodes and one complains about latency. Requests are set. What could still be wrong?
+
+`Platform, SRE · senior · noisy neighbours`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** How CPU requests actually protect a workload.
+
+**Strong spoken answer.** A CPU request is a scheduler reservation and, under contention, a kernel weight.
+In a handbook lab a BestEffort neighbour spinning eight CPUs tripled a probe's latency; requesting one CPU
+brought it back to normal when the node's four CPUs were dedicated cores, but did nothing when the node sat
+under a parent CPU quota, where the whole node was throttled at once. So I check whether there is a nested
+quota (a capped VM or a parent cgroup), whether the neighbour is BestEffort or unlimited, throttling metrics,
+and API server latency. Limits on the noisy tenant helped in both cases; a dedicated node pool removes the
+question.
+
+**Follow-up chain.**
+
+1. *What about disk and network?* Not covered by quotas; node isolation is the documented answer.
+
+**Weak answer and red flags.** "Requests guarantee CPU."
+
+**Chapter:** [J4](../10-platform-engineering/04-multi-tenant-cluster-design.md).
+
+</details>
+
+### PLAT-09 Namespace per team, virtual cluster per team or cluster per team?
+
+`Platform · staff · tenancy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A decision with flipping factors.
+
+**Strong spoken answer.** Namespaces on shared clusters for trusted internal teams with standard needs:
+cheapest, with RBAC, quota, LimitRange, Pod Security, NetworkPolicy and a guard so tenants cannot undo the
+bundle. Dedicated node pools when a tenant is heavy or sensitive. A virtual control plane when a team needs
+cluster-level objects such as CRDs or webhooks. A cluster per tenant for untrusted tenants, regulatory
+boundaries, or when one tenant's incident must not touch others. The Kubernetes multi-tenancy docs note that
+without a virtual control plane the API server is still shared, so control-plane fairness (API Priority and
+Fairness, object quotas) is part of the plan either way.
+
+**Follow-up chain.**
+
+1. *How do you keep many clusters cheap?* The same templates and GitOps for every cluster; fleet upgrades in waves.
+
+**Weak answer and red flags.** "Always one cluster per team for isolation" with no cost reasoning.
+
+**Chapter:** [J4](../10-platform-engineering/04-multi-tenant-cluster-design.md), [K1](../11-system-design/01-multi-tenant-kubernetes.md).
+
+</details>

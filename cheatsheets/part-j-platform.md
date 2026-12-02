@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1 to J3.
+Sections are added as each Part J chapter is written. Written so far: J1 to J4.
 
 ## J1 Platform as a product
 
@@ -30,3 +30,11 @@ Sections are added as each Part J chapter is written. Written so far: J1 to J3.
 | Unknown fields | kubectl strict rejects; server prunes silently |
 | Versioning | additive + defaults; `None` conversion drops renamed fields; watch `storedVersions` |
 | RBAC | grant the API, not StatefulSets and Secrets |
+
+## J4 Multi-tenancy
+
+| | |
+|---|---|
+| Models | namespace · node pools · virtual control plane · cluster per tenant |
+| Noise (lab) | BestEffort neighbour ~3x latency; request fixes it on dedicated cores, not under a parent quota; limits fix both |
+| Plan | default requests, limits, priority, pools, APF, node isolation for I/O |

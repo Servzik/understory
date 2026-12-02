@@ -1,0 +1,15 @@
+# Tenant "noisy": 8 pods that each spin a CPU forever. run-j4.sh patches resources per scenario.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: spin, namespace: noisy}
+spec:
+  replicas: 8
+  selector: {matchLabels: {app: spin}}
+  template:
+    metadata: {labels: {app: spin}}
+    spec:
+      terminationGracePeriodSeconds: 1    # sh as PID 1 ignores SIGTERM; do not let old pods linger
+      containers:
+        - name: spin
+          image: busybox:1.37
+          command: ["sh", "-c", "while :; do :; done"]
