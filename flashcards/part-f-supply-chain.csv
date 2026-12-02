@@ -39,3 +39,7 @@
 "Kyverno image verification cache default?","Enabled, TTL 60 minutes (--imageVerifyCacheTTLDuration). A previously verified digest is admitted even if the registry is down.","part-f kyverno senior"
 "Every image (even signed) is denied with 'no signatures found' in-cluster. First place to look?","The Kyverno admission controller logs ('skipping referrer: cannot fetch referrer manifest'): access, TLS or credential problems are reported as missing signatures.","part-f kyverno senior"
 "Does a valid signature prove the image works?","No. The lab produced a signed, attested, scanned, admitted image whose entrypoint path was broken. Signatures prove provenance; tests and canaries prove behaviour.","part-f signing fundamental"
+"SLSA's supply-chain threat map?","A producer, B authoring/review, C source management, D external build parameters, E build process, F publication, G distribution, H package selection, I usage; plus dependencies and availability.","part-f f1 fundamental"
+"What do signature, provenance and scan each prove?","Signature: who built it. Provenance: how and from what. Scan: known flaws. None proves the code is benign.","part-f f1 fundamental"
+"Threats SLSA says it does not address?","Malicious producers, typosquatting (package selection), usage such as default credentials, and availability (its overview).","part-f f1 senior"
+"How to find the weak link in a supply chain?","For each link ask what the next link verifies; the link nothing verifies is where an attacker goes.","part-f f1 senior"

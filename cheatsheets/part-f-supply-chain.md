@@ -69,3 +69,12 @@ cosign sign --yes IMG@sha256:... ; cosign attest --yes --type cyclonedx --predic
 cosign verify IMG@sha256:... --certificate-identity URI --certificate-oidc-issuer URL
 cosign verify-attestation --type slsaprovenance02 ... --certificate-github-workflow-repository owner/repo
 ```
+
+## F1 Threat model (SLSA's map)
+
+| | |
+|---|---|
+| Points | A producer · B review · C source · D build inputs · E build · F publish · G distribute · H select · I use · deps |
+| Proves | signature: who · provenance: how and from what · scan: known flaws · nothing proves benign |
+| SLSA does not address | malicious producer, typosquatting, usage, availability |
+| Method | for each link, what does the next link verify? |

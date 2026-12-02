@@ -6,7 +6,7 @@ are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| F1 | The supply chain as one story: threat model and controls | P1 | planned |
+| F1 | [The supply chain as one story: threat model and controls](01-threat-model.md) | P1 | written |
 | F2 | Policy as code on IaC: Checkov and alternatives | P1 | planned |
 | F3 | Admission control with Kyverno | P1 | planned |
 | F4 | Kyverno vs Gatekeeper vs ValidatingAdmissionPolicy | P1 | planned |

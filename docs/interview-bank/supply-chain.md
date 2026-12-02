@@ -452,3 +452,31 @@ allowlist is refused by default. Also check init and ephemeral containers, not o
 **Chapter:** [K5](../11-system-design/05-supply-chain.md#deep-dive-2-blocking-a-digest-at-admission-measured).
 
 </details>
+
+### SC-15 Walk me through where an attacker can get into our path from commit to production, and what stops each.
+
+`Security, Platform · senior · threat model`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A joined-up threat model rather than a list of tools.
+
+**Strong spoken answer.** I use SLSA's map: authoring and review, the source system, build inputs, the build, publication,
+distribution, package selection, usage, and every dependency recursively. Review stops a single insider's change.
+Untrusted text kept out of CI scripts and SHA-pinned actions stop pipeline injection. Ephemeral runners stop one job
+stealing the next one's secrets, which a handbook lab showed happening on a persistent runner. OIDC replaces long-lived
+keys. Provenance from a hosted build lets a verifier check source and builder. Signatures by digest, checked at
+admission against the expected identity, stop images CI did not build. Scanning finds known flaws only. SLSA's own
+overview lists threats it does not address (malicious producers, typosquatting, usage), and none of these controls
+proves the code is benign, so least privilege and runtime hardening stay.
+
+**Follow-up chain.**
+
+1. *What does signing not stop?* A malicious build signed by CI itself.
+2. *Where would you start?* The link nothing verifies today.
+
+**Weak answer and red flags.** A list of tools with no mapping to threats. "We scan images, so we're covered."
+
+**Chapter:** [F1](../06-devsecops-supply-chain/01-threat-model.md).
+
+</details>

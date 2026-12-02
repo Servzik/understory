@@ -32,7 +32,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Kubernetes operations](kubernetes-operations.md) | 7, plus 10 in chapters C23 and C26 | in progress |
 | [Networking fundamentals](networking.md) | 40, plus 46 in chapters A10 to A18 | in progress |
 | [Life of a request](life-of-a-request.md) | 14, plus 6 in chapter B9 | pilot |
-| [Supply chain and signed-image admission](supply-chain.md) | 14, plus 6 in chapter F8 | pilot |
+| [Supply chain and signed-image admission](supply-chain.md) | 15, plus 9 in chapters F1 and F8 | pilot |
 | [Terraform and IaC](terraform-iac.md) | 13, plus 20 in chapters E1 to E4 | in progress |
 | [CI/CD](cicd.md) | 10, plus 10 in chapters E6 and E7 | in progress |
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
@@ -51,7 +51,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 696 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 700 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written
