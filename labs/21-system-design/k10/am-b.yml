@@ -1,0 +1,12 @@
+# K10 lab: Alertmanager for setup b; notifications go to the receiver under /b.
+route:
+  receiver: hook
+  group_by: [alertname]
+  group_wait: 1s
+  group_interval: 5s
+  repeat_interval: 10s
+receivers:
+  - name: hook
+    webhook_configs:
+      - url: http://k10-recv:8080/b
+        send_resolved: true

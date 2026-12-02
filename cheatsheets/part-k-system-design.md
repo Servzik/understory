@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K9.
+Sections are added as each Part K chapter is written. Written so far: K0 to K10 (Part K complete).
 
 ## K0 Method and scoring rubric
 
@@ -140,3 +140,15 @@ endpoint; 429 with Retry-After; thin gateway.
 | Measured (limit 100, offered 200, 3 replicas) | local full 200/s · split 100/s even, 33/s pinned · shared 100/s |
 | Counter down (measured) | fail open 200/s, +50 ms per request · fail closed 0/s |
 | Trap (measured) | a timeout that does not cover DNS resolution hung for seconds |
+
+## K10 Incident-response and on-call system
+
+**The 60-second version.** Symptoms (burn-rate) -> Alertmanager cluster (every Prometheus sends to every member) ->
+paging with escalation and a second channel -> roles -> blameless postmortems with tracked actions; a dead man's
+switch watched from outside.
+
+| | |
+|---|---|
+| HA (measured, 60 s, 10-s repeat) | clustered + send to all: 4, then 4 from the survivor · unclustered: 10-12 · send to one: 4, then 0 |
+| Dead stack | external watcher on an always-firing alert (G10: ~4 min until Alertmanager notices) |
+| Health | pages per shift, out-of-hours, acknowledgement time, actionable share |

@@ -250,3 +250,30 @@ up. If you have not handled one, say so and describe a drill or game day, and sa
 **Chapter:** [G11](../07-observability-sre/11-incident-command-postmortems.md#behavioural-tell-me-about-an-incident-you-handled-a-template-not-an-answer).
 
 </details>
+
+### IM-09 We run two Alertmanagers for redundancy. What can go wrong?
+
+`SRE · senior · alerting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Alertmanager high availability in practice.
+
+**Strong spoken answer.** Two misconfigurations, both measured in a lab with an alert repeating every 10 seconds. If
+the two are not clustered, each notifies independently and every page arrives twice: 10 to 12 notifications a minute
+against 4 for a clustered pair. If Prometheus sends to only one of them, for example through a load balancer, stopping
+that one silences the alert. Its clustered peer was running but had never received the alert, so it sent nothing. The
+documented setup is a cluster with every Prometheus sending every alert to every member. In the lab that pair sent
+each notification once and carried on from the survivor when a member stopped. Add a dead man's switch watched from
+outside, because the alerting path's own death is silent.
+
+**Follow-up chain.**
+
+1. *How do you check?* `/api/v2/status` on each member: cluster status and peers.
+2. *Ports?* The README says the cluster port needs both TCP and UDP.
+
+**Weak answer and red flags.** "Two instances behind a load balancer." "Duplicates are harmless."
+
+**Chapter:** [K10](../11-system-design/10-incident-response-system.md#deep-dive-1-making-the-notification-path-redundant-measured).
+
+</details>

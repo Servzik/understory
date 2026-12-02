@@ -291,3 +291,26 @@ HAProxy `k9-lb` (`k9/haproxy.cfg`: round robin on 8001, source hashing on 8002) 
   resolve, and the readiness probe (curl without `-m`) then hung on lookups of the missing gateways; the script now
   starts the fail-closed gateways before stopping the counter and gives the probe a 1-second limit. One attempt
   straight after an interrupted run printed nothing; it did not recur in the three later runs.
+
+## K10: Alertmanager high availability (`run-k10.sh`, runs 2 and 3)
+
+**Status: tested.** `run-k10.sh` (1 check of five conditions) passed on runs 1, 2 and 3 on 2026-12-02 (Prometheus
+3.16.0, Alertmanager 0.35.0). **Time:** about 3 minutes. Needs Docker and Python 3.
+
+```bash
+bash labs/21-system-design/run-k10.sh
+```
+
+On the bridge network `k10-net` (not internal: Alertmanager's clustering picks its advertise address from a default
+route; no host ports): a webhook receiver `k10-recv`, Prometheus `k10-prom` with an always-firing rule, and six
+Alertmanagers in three setups (`k10/am-a.yml`, `am-b.yml`, `am-c.yml`). Notifications are saved to
+`out/k10-DATE-TIME/`; everything else is removed at the end.
+
+| Setup | 60 s all up | 60 s with am1 and am5 stopped |
+|---|---|---|
+| a. clustered, Prometheus sends to both | 4 (from am1) | 4 (from am2) |
+| b. not clustered, sends to both | 10-12 (5-6 from each) | 9-12 |
+| c. clustered, sends to am5 only | 4 (from am5) | 0 |
+
+The clustered pairs sent 4 a minute where each unclustered instance sent 5-6 with the same timers; the lab does not
+explain the difference.

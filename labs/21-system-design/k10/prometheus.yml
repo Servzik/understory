@@ -1,0 +1,13 @@
+# K10 lab: one Prometheus with an alert that always fires, sent to three Alertmanager setups:
+#   a: k10-am1 and k10-am2, clustered, both listed (the documented way)
+#   b: k10-am3 and k10-am4, clustering turned off, both listed
+#   c: k10-am5 and k10-am6, clustered, but only k10-am5 listed (as if behind a load balancer)
+global:
+  scrape_interval: 5s
+  evaluation_interval: 2s
+rule_files: [/etc/prometheus/rules.yml]
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["k10-am1:9093", "k10-am2:9093"]}]
+    - static_configs: [{targets: ["k10-am3:9093", "k10-am4:9093"]}]
+    - static_configs: [{targets: ["k10-am5:9093"]}]

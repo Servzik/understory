@@ -1,0 +1,5 @@
+groups:
+  - name: k10
+    rules:
+      - alert: AlwaysFiring
+        expr: vector(1)

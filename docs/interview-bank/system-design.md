@@ -1,7 +1,7 @@
 # System design prompts
 
-Thirty prompts for infrastructure roles, three for each Part K design (K1 to K10). Each gives the prompt as an
-interviewer would say it, then how to run it with [K0](../11-system-design/00-method-and-rubric.md)'s structure: what
+Thirty prompts for infrastructure roles, three for each Part K design (K1 to K10), each linked to the chapter that
+works it. Each gives the prompt as an interviewer would say it, then how to run it with [K0](../11-system-design/00-method-and-rubric.md)'s structure: what
 to clarify, the numbers that decide the design, the crux, a strong outline, the failure analysis and follow-ups. These
 are outlines to practise against, not model answers. The Part K chapters work several of them through in full as they
 are written. Numbers in the prompts are interview assumptions, not facts about any company. Statements about
@@ -785,6 +785,8 @@ actions never done.
 
 **Follow-ups.** *Measuring on-call health?* Pages out of hours, actionable share, time to acknowledge.
 
+**Worked in full:** [K10](../11-system-design/10-incident-response-system.md), with a lab on Alertmanager high availability.
+
 </details>
 
 ### SD-29 "Design the alerting for a payments service so on-call gets paged only for real problems."
@@ -808,6 +810,8 @@ of payments (SLIs per provider), metrics pipeline down (alert on missing data).
 
 **Follow-ups.** *Cause-based alerts?* Keep a few for imminent failures, like disks filling.
 
+**Chapter:** [K10](../11-system-design/10-incident-response-system.md) (deep dive 2, and G2's measurements).
+
 </details>
 
 ### SD-30 "Design a status and incident-communication system customers can trust."
@@ -829,5 +833,7 @@ updates owned by the communications role, templates, automated suggestions from 
 automatic post during a false alarm.
 
 **Follow-ups.** *Automate fully?* Suggest automatically, publish with a person's approval.
+
+**Chapter:** [K10](../11-system-design/10-incident-response-system.md) (deep dive 3).
 
 </details>

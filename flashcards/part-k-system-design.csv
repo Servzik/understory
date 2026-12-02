@@ -88,3 +88,8 @@
 "Counter down: fail open vs fail closed (measured)?","Open: 200/s admitted (no limit) and +50 ms timeout per request. Closed: 0/s admitted (all 429).","part-k k9 senior"
 "Two-stage rate limiting?","A local token bucket absorbs bursts and protects the global service; a shared counter enforces the exact limit (Envoy docs).","part-k k9 fundamental"
 "429 Too Many Requests?","RFC 6585: should explain the condition, may carry Retry-After; clients back off with jitter.","part-k k9 fundamental"
+"Alertmanager HA, the documented setup?","A cluster of 2-3 members, and every Prometheus sends every alert to every member; no load balancer in front.","part-k k10 fundamental"
+"Alertmanagers not clustered (measured)?","Each notified independently: 10-12 notifications a minute for one alert against 4 from a clustered pair; every page twice.","part-k k10 senior"
+"Prometheus sending to one clustered member only (measured)?","Stopping that member silenced the alert: its running peer had never received the alert.","part-k k10 senior"
+"Clustered pair losing a member (measured)?","The survivor carried on: 4 notifications a minute before and after, no duplicates.","part-k k10 senior"
+"On-call health metrics?","Pages per shift, out-of-hours pages, time to acknowledge, actionable share; review every page.","part-k k10 fundamental"
