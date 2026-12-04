@@ -276,3 +276,18 @@ bash labs/14-slo-burn-rate/run-g5.sh   # about 6 minutes; Docker only; KEEP=1 ke
 `remote_write` blocks (Mimir tenant `big`, Mimir tenant `small`, VictoriaMetrics); `g5/mimir.yaml` runs Mimir 3.2.6 in
 monolithic mode with filesystem storage, and `g5/runtime.yaml` limits tenant `small` to 300 series. The script pushes
 `small` over its limit, then stops Mimir for 140 s and checks the outage window afterwards.
+
+## Part G9: eBPF auto-instrumentation with OBI (`run-g9.sh`)
+
+**Status: tested.** Runs 4 and 5 passed on 2026-12-05 (runs 1 to 3 exposed lab bugs: a zombie process blocked the
+removal of the privileged OBI container until it ran with `--init`, a shell loop in the shell-less Fortio image, and
+an empty `grep` under `pipefail`).
+
+```bash
+bash labs/14-slo-burn-rate/run-g9.sh   # about 6 minutes; Docker only; KEEP=1 keeps the containers
+```
+
+`g9/app.py` serves HTTP on 8080 and HTTPS on 8443 (a throwaway self-signed certificate in `out/g9tls`) with no
+telemetry code. OBI v1.0.0 runs privileged in the host PID namespace with `OTEL_EBPF_OPEN_PORT=8080,8443` and a
+Prometheus endpoint; Fortio sends the traffic. The script compares OBI's request counts with Fortio's, sends 300
+distinct paths, and measures latency with OBI running and removed.

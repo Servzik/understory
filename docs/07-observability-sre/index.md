@@ -14,7 +14,7 @@ are in `PROGRESS.md`.
 | G6 | [Grafana and dashboard design](06-grafana-dashboards.md) | P0 | written |
 | G7 | [OpenTelemetry and tracing](07-opentelemetry-tracing.md) | P0 | written |
 | G8 | [Logging: Loki and ELK](08-logging-loki-elk.md) | P0 | written |
-| G9 | eBPF-based observability | P1 | planned |
+| G9 | [eBPF-based observability](09-ebpf-observability.md) | P1 | written |
 | G10 | [Alert design and on-call health](10-alert-design-on-call.md) | P0 | written |
 | G11 | [Incident command and postmortems](11-incident-command-postmortems.md) | P0 | written |
 | G12 | [Capacity planning and load testing](12-capacity-load-testing.md) | P0 | written |

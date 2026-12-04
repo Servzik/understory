@@ -181,6 +181,7 @@ nav:
       - G6 Grafana and dashboard design: 07-observability-sre/06-grafana-dashboards.md
       - G7 OpenTelemetry and tracing: 07-observability-sre/07-opentelemetry-tracing.md
       - G8 Logging, Loki and ELK: 07-observability-sre/08-logging-loki-elk.md
+      - G9 eBPF-based observability: 07-observability-sre/09-ebpf-observability.md
       - G10 Alert design and on-call health: 07-observability-sre/10-alert-design-on-call.md
       - G11 Incident command and postmortems: 07-observability-sre/11-incident-command-postmortems.md
       - G12 Capacity planning and load testing: 07-observability-sre/12-capacity-load-testing.md

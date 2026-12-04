@@ -316,3 +316,12 @@ async replication loses and `synchronous_mode` does not. Unplanned failover wait
 | Lab | 140 s outage: no gap, caught up in 7 s; over-limit tenant: 300 series kept, 4,040 failed, 0 retried |
 | Lag | `highest_timestamp_in_seconds - queue_highest_sent_timestamp_seconds` |
 | Tenancy | `X-Scope-OrgID`; per-tenant limits in runtime config |
+
+## G9 eBPF-based observability
+
+| | |
+|---|---|
+| How | uprobes (HTTP, TLS libraries, runtimes) + kprobes -> OTel metrics and traces, no code |
+| Lab (OBI v1.0.0) | exact counts incl. HTTPS; `/items/<id>` -> `/items/*`; overhead in noise; ~400 MiB agent |
+| Cannot see | business context, unsupported runtimes, function-level detail |
+| Risk | privileged, host PID, node-wide, TLS plaintext |

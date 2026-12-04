@@ -308,3 +308,51 @@ stream ignores the extra fields.
 **Chapter:** [G8](../07-observability-sre/08-logging-loki-elk.md#cardinality-what-each-refuses-measured).
 
 </details>
+
+### OBS-11 An eBPF agent promises "observability without code". What do you check before rolling it out?
+
+`Platform, Security · senior · eBPF observability`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Benefits and risks of node-wide instrumentation.
+
+**Strong spoken answer.** Accuracy, coverage, cost and security. In a handbook lab, OpenTelemetry's eBPF agent counted
+every request exactly, including HTTPS, because it probes the TLS library where the data is plaintext; its latency
+overhead was within noise and it used about 400 MiB per node. But it runs privileged in the host PID namespace and
+attached to every process on the node listening on the configured ports, other labs' included. So I check supported
+runtimes and kernels, scope discovery, budget cardinality, and review it like a kernel module: it sees TLS plaintext
+for every workload it probes.
+
+**Follow-up chain.**
+
+1. *What will it never give you?* Business context: user, tenant, outcome; that needs SDK attributes.
+
+**Weak answer and red flags.** "It's read-only, so it's safe."
+
+**Chapter:** [G9](../07-observability-sre/09-ebpf-observability.md), [F10](../06-devsecops-supply-chain/10-runtime-security.md).
+
+</details>
+
+### OBS-12 Your per-endpoint SLO dashboard built on eBPF metrics merges endpoints. Why?
+
+`SRE · senior · route cardinality`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Route heuristics.
+
+**Strong spoken answer.** The agent does not know the application's route table; it infers routes from paths and
+collapses segments that look like IDs. In the lab, 300 `/items/<id>` paths became `/items/*`, which is good for
+cardinality, but `/` and `/ok` both became `/*`. For endpoint SLOs I would configure route patterns in the agent or
+use framework instrumentation that reports the declared route.
+
+**Follow-up chain.**
+
+1. *Why not keep the raw path?* Unbounded cardinality: every ID becomes a series (G3).
+
+**Weak answer and red flags.** Blaming the dashboard.
+
+**Chapter:** [G9](../07-observability-sre/09-ebpf-observability.md).
+
+</details>

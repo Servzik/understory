@@ -85,12 +85,13 @@ Re-check this file before an interview loop: several of these change every few m
 | Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |
 | Grafana Mimir | 3.2.6 (2026-11-18) | Run in Docker, monolithic (G5 lab) | <https://github.com/grafana/mimir/releases> |
 | VictoriaMetrics | v1.156.0 (2026-11-09) | Run in Docker, single node (G5 lab) | <https://github.com/VictoriaMetrics/VictoriaMetrics/releases> |
+| OpenTelemetry eBPF Instrumentation (OBI) | v1.0.0 (2026-10-30) | Run in Docker (G9 lab) | <https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/releases> |
 | Crossplane | 2.5.0 (2026-11-24), provider-kubernetes v1.4.1 | Installed on kind (E5 lab) | <https://github.com/crossplane/crossplane/releases> |
 | Pulumi | 3.277.0 (2026-11-18), pulumi-kubernetes 4.35.0 | Run in a container (E5 lab) | <https://github.com/pulumi/pulumi/releases> |
 | ansible-core | 2.22.1, kubernetes.core 6.6.0 | Run in a container (E5 lab) | <https://pypi.org/project/ansible-core/> |
 | Python | 3.14.3 | Installed | `py --version` |
 | MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 (Material end of life announced for 2027-05-05; successor Zensical) | Installed | `pip list`; notice printed by `mkdocs serve` |
-| Docker Desktop | 29.9.3 (WSL2 backend) | Installed | `docker version` |
+| Docker Desktop | 29.10.1 (WSL2 backend; updated itself from 29.9.3 on 2026-12-05, labs before then ran on 29.9.3) | Installed | `docker version` |
 | Git | 2.56.0.windows.4 | Installed | `git --version` |
 
 ## Status of things in flux
