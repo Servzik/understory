@@ -1,0 +1,15 @@
+# H3: one control-plane node and one worker that can reach the host's GPU. On Docker Desktop (WSL 2) the GPU is the
+# paravirtualised device /dev/dxg, which a privileged kind node already has; the driver's user-space libraries live
+# under /usr/lib/wsl in Docker's VM and are mounted into the worker. On a Linux host with NVIDIA's toolkit, use NVIDIA's
+# own guidance for kind instead (README).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+    labels:
+      handbook.example/gpu-node: "true"
+    extraMounts:
+      - hostPath: /usr/lib/wsl
+        containerPath: /usr/lib/wsl
+        readOnly: true

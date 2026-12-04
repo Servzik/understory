@@ -1,0 +1,35 @@
+# H3: a pod that asks for one GPU. The init container copies the CUDA 13.5 runtime from NVIDIA's base image into a
+# shared volume; the main container is plain Python. Everything GPU-specific (device node, driver libraries,
+# LD_LIBRARY_PATH) is added by the device plugin's Allocate response, not by this manifest.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-test
+spec:
+  restartPolicy: Never
+  initContainers:
+    - name: cudart
+      image: nvidia/cuda:13.5.0-base-ubuntu24.04@sha256:8c30b31b13a97ee353c21e666b227dea44f4331d38a221f257de70fc04b437d0
+      imagePullPolicy: IfNotPresent
+      command: ["sh", "-c", "cp /usr/local/cuda/lib64/libcudart.so.*.*.* /shared/"]
+      volumeMounts: [{name: shared, mountPath: /shared}]
+  containers:
+    - name: main
+      image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+      imagePullPolicy: IfNotPresent
+      command: ["sh", "-c"]
+      args:
+        - |
+          echo "HANDBOOK_GPU_DEVICE_IDS=$HANDBOOK_GPU_DEVICE_IDS"
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
+          ls -l /dev/dxg 2>&1
+          "${HANDBOOK_NVIDIA_SMI:-nvidia-smi}" -L 2>&1
+          python /cfg/h2_cuda.py runtime /shared/$(ls /shared | head -1)
+      resources:
+        limits: {nvidia.com/gpu: 1}
+      volumeMounts:
+        - {name: shared, mountPath: /shared}
+        - {name: cfg, mountPath: /cfg}
+  volumes:
+    - {name: shared, emptyDir: {}}
+    - {name: cfg, configMap: {name: h2-cuda}}

@@ -856,7 +856,7 @@ is 600 or more full-format entries; the higher target leaves room to cut weak on
 | `13-gitops-argocd` | App-of-apps, sync waves, Rollouts canary | Docker, kind | E8, E9 |
 | `14-slo-burn-rate` | SLO recording rules and multi-window alerts | Docker, kind | G1 to G4 |
 | `15-load-and-chaos` | Open-loop load, retries storm, chaos | Docker, kind | G12 to G14 |
-| `16-simulated-gpu` | KWOK nodes advertising `nvidia.com/gpu` | Docker, kind | H3 to H7 |
+| `16-simulated-gpu` | The handbook's device plugin on a real GPU (Docker Desktop, WSL 2) and KWOK nodes advertising `nvidia.com/gpu` | Docker, kind | H3 to H7 |
 | `24-gpu` | Roofline, PCIe and the driver stack on one real GPU (D-017) | NVIDIA GPU, Docker with `--gpus` | H1, H2 |
 | `17-kueue` | Three tenants, borrowing, preemption, gang admission | Docker, kind | H11, H12 |
 | `18-llm-telemetry` | Mock inference server, simulated DCGM, dashboards, scenarios | Docker, kind | H16 to H18, G7 |

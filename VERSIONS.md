@@ -81,7 +81,9 @@ Re-check this file before an interview loop: several of these change every few m
 | Vertical Pod Autoscaler | 1.8.1 (chart 0.17.0, 2026-11-17) | Installed on kind (C22 lab) | <https://github.com/kubernetes/autoscaler/releases> |
 | metrics-server | 0.9.0 (chart 3.14.0) | Installed on kind (C22 lab) | <https://github.com/kubernetes-sigs/metrics-server/releases> |
 | vCluster | chart 0.38.0 (2026-11-17; the docs call 0.38 a limited-availability release) | Installed on kind (C24 lab) | <https://www.vcluster.com/docs> |
-| KWOK | v0.8.0 (2026-06-23) | Installed on kind (C25 lab) | <https://github.com/kubernetes-sigs/kwok/releases> |
+| KWOK | v0.8.0 (2026-06-23) | Installed on kind (C25 and H3 labs) | <https://github.com/kubernetes-sigs/kwok/releases> |
+| Kubernetes device plugin API | `k8s.io/kubelet` v0.37.0 (`deviceplugin/v1beta1`), `google.golang.org/grpc` v1.85.0 | Built into the handbook's device plugin and run on kind (H3 lab) | <https://pkg.go.dev/k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1> |
+| NVIDIA GPU Operator | v26.7.3 (current patch release in the installation guide, read 2026-12-05) | Docs | <https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/getting-started.html> |
 | Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |
 | Grafana Mimir | 3.2.6 (2026-11-18) | Run in Docker, monolithic (G5 lab) | <https://github.com/grafana/mimir/releases> |
 | VictoriaMetrics | v1.156.0 (2026-11-09) | Run in Docker, single node (G5 lab) | <https://github.com/VictoriaMetrics/VictoriaMetrics/releases> |
@@ -130,5 +132,4 @@ Re-check this file before an interview loop: several of these change every few m
 ## Not yet checked (to verify when the relevant chapter is written)
 
 Dynamic Resource Allocation status, Kueue API version, vLLM and Triton metric names, Karpenter version,
-NVIDIA GPU Operator version, KWOK version,
 Prometheus 3.x and OpenTelemetry Collector versions.

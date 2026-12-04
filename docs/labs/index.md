@@ -37,5 +37,6 @@ able to explain" list.
 | Terraform: graph, plan, drift, unknowns, count and for_each, lock file, plugins; state, locking, killed applies, secrets, moved, import, removed, recovery | Docker | [Lab page](terraform.md) |
 | GitOps and release safety: Argo CD and Flux reconciliation, drift, prune, waves and hooks, ApplicationSet promotion; merge skew, feature flags, rollouts and rollback, DORA metrics; PostgreSQL migrations: lock queueing, rewrites, concurrent indexes, expand and contract | Docker, kind | [Lab page](gitops.md) |
 | A real GPU (H1, H2): device and PCIe bandwidth, tensor cores, the roofline from matrix-vector to matrix-matrix, a decode simulation against its bandwidth bound; how a container gets the GPU (CDI spec, runtime, eight launch variants) and CUDA runtime/driver compatibility with the driver's own errors | NVIDIA GPU, Docker with `--gpus` | [Lab page](gpu.md) |
+| GPUs in Kubernetes (H3): the handbook's device plugin makes a real GPU schedulable on kind; capacity, allocatable, Allocate, no overcommit, unhealthy devices, plugin removal, API validation of GPU requests; KWOK fake GPU nodes for taints, fragmentation and product labels | Docker Desktop with GPU support (WSL 2), kind | [Lab page](simulated-gpu.md) |
 
 The full list of planned labs is in `CONTENT_PLAN.md`.

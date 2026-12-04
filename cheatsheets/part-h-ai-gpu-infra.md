@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 and H2. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H3. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -38,3 +38,19 @@ package on data-centre GPUs.
 | Lab (WSL) | /dev/dxg + 143 mounts + 2 hooks; --gpus = CDI = --runtime nvidia; REQUIRE not applied |
 | Min drivers | 13.x >= 580 · 12.x >= 525 · 11.x >= 450 |
 | Errors | no/old driver: cudaErrorInsufficientDriver · new PTX: CUDA_ERROR_UNSUPPORTED_PTX_VERSION |
+
+## H3 GPUs in Kubernetes: device plugins and the GPU Operator
+
+**The 60-second version.** Kubernetes counts an extended resource. A device plugin registers it with the kubelet and
+streams devices with health; the scheduler subtracts integers; on the node the kubelet calls the plugin's `Allocate`,
+whose answer the runtime applies. The GPU Operator runs the whole node stack as pods.
+
+| | |
+|---|---|
+| Rules | integer; limits; requests = limits; no overcommit |
+| Plugin API | Register on kubelet.sock; ListAndWatch; Allocate (env, mounts, devices, CDI names) |
+| Unhealthy | allocatable down, capacity same, running pod keeps device; `allocatedResourcesStatus` |
+| Lab | plugin ready → allocatable ~7 s; pending pod bound ~8 s; GPU-only pod is BestEffort |
+| NVIDIA plugin | DEVICE_LIST_STRATEGY envvar (default) / volume-mounts / cdi-*; FAIL_ON_INIT_ERROR=true |
+| Operator | operator, NFD, driver, toolkit, device plugin, GFD, DCGM exporter, validators, MIG Manager |
+| Pending | Insufficient · untolerated taint · selector mismatch · fragmentation |

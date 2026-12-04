@@ -353,3 +353,157 @@ the Windows driver is the only one to install.
 **Chapter:** [H2](../08-ai-gpu-infra/02-software-stack.md).
 
 </details>
+
+---
+
+### GPU-12 How does `nvidia.com/gpu: 1` in a pod spec become a device in the container?
+
+`Infra, Platform · fundamental · device plugins`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Whether you can trace the path end to end and separate counting from injection.
+
+**Strong spoken answer.** Kubernetes only counts. A device plugin on the node registers `nvidia.com/gpu` with the
+kubelet over a Unix socket and streams its device IDs with health; the kubelet publishes that as the node's capacity
+and allocatable. The API server checks the request (an integer, in limits), and the scheduler picks a node with
+enough allocatable. On the node, the kubelet's device manager picks device IDs and calls the plugin's `Allocate`, which
+returns what the container needs: device nodes, mounts, environment variables, annotations or CDI device names. The
+runtime applies them, with NVIDIA's hook or CDI doing the actual injection (H2).
+
+In the lab, a 180-line plugin did this for a real GPU on kind. Its `Allocate` returned `/dev/dxg`, a mount of the
+driver libraries and `LD_LIBRARY_PATH`, and `nvidia-smi` and CUDA worked in a plain Python image.
+
+**Follow-up chain.**
+
+1. *What does NVIDIA's plugin return by default?* An environment variable, `NVIDIA_VISIBLE_DEVICES` with GPU UUIDs
+   (`DEVICE_LIST_STRATEGY=envvar`); other strategies use mounts or CDI names.
+2. *What if the node's runtime is plain runc?* The variable is ignored: the pod is charged a GPU and gets none. Hence
+   the `nvidia` default runtime, a `RuntimeClass`, or CDI.
+3. *What happens on a kubelet restart?* The kubelet deletes the plugin sockets; plugins must notice and register
+   again.
+
+**Weak answer and red flags.** "The scheduler mounts the GPU." "Kubernetes talks to the NVIDIA driver."
+
+**Chapter:** [H3](../08-ai-gpu-infra/03-gpus-in-kubernetes.md).
+
+</details>
+
+---
+
+### GPU-13 A GPU pod is Pending. How do you find out why?
+
+`SRE, Platform · senior · scheduling`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Reading scheduler messages and knowing the few causes behind them.
+
+**Strong spoken answer.** I read the `FailedScheduling` event: it counts nodes per reason. Then:
+
+- `Insufficient nvidia.com/gpu` on every GPU node: compare capacity, allocatable and allocated in
+  `kubectl describe node`. All held means real demand; allocatable below capacity means an unhealthy device or a lost
+  plugin; no `nvidia.com/gpu` at all means the plugin never registered.
+- `untolerated taint(s)`: the pod lacks the GPU taint's toleration.
+- `didn't match Pod's node affinity/selector`: a product label nobody has, or GFD is not labelling.
+- `Insufficient` while the cluster total is enough: fragmentation, since a pod must fit on one node.
+
+The lab produced each message: a 4-GPU pod stayed Pending with 6 GPUs free, 2 on each of three nodes.
+
+**Follow-up chain.**
+
+1. *How would you stop fragmentation?* Bin-pack GPU nodes, pool nodes by pod size, gang-schedule jobs (H6).
+2. *Pending only on new nodes after an upgrade?* Plugin or driver failed there: check the plugin pod and the
+   operator's validators.
+
+**Weak answer and red flags.** "Add more nodes" before reading the event.
+
+**Chapter:** [H3](../08-ai-gpu-infra/03-gpus-in-kubernetes.md).
+
+</details>
+
+---
+
+### GPU-14 What does each GPU Operator pod do?
+
+`Platform · senior · GPU Operator`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that each pod solves one node-level problem from H2.
+
+**Strong spoken answer.** The operator itself is configured by the `ClusterPolicy` resource. Node Feature Discovery
+labels hardware. The driver DaemonSet runs the NVIDIA driver as a container, and steps aside on nodes with a
+pre-installed driver. The container toolkit DaemonSet configures the runtime so containers can get GPUs. The device
+plugin registers `nvidia.com/gpu`. GPU Feature Discovery labels GPU properties such as the product. DCGM Exporter
+exposes GPU metrics, and the validator pods check that the stack works. MIG Manager handles MIG layouts. Since
+v25.10 the Operator uses CDI by default instead of making `nvidia` the default runtime.
+
+**Follow-up chain.**
+
+1. *Nodes come with a driver baked into the image. What do you change?* `driver.enabled=false` (and
+   `toolkit.enabled=false` if the toolkit is there too).
+2. *How do you know a node is ready for GPU work?* Operator pods Running or Completed, `ClusterPolicy` ready, and
+   `nvidia.com/gpu` in allocatable.
+
+**Weak answer and red flags.** "It's the device plugin with a Helm chart."
+
+**Chapter:** [H3](../08-ai-gpu-infra/03-gpus-in-kubernetes.md).
+
+</details>
+
+---
+
+### GPU-15 A GPU fails while a pod is using it. What does Kubernetes do?
+
+`SRE · senior · device health`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing the limits of device health in Kubernetes.
+
+**Strong spoken answer.** Less than people expect. The device plugin reports the device unhealthy in its
+`ListAndWatch` stream; the kubelet lowers allocatable but not capacity, and stops giving that device to new pods. The
+pod already using it keeps it and keeps running until its code fails. In the lab, allocatable dropped to 0 within 3
+to 5 seconds, the running pod stayed Running, and a new pod stayed Pending even after the device was free. Since
+v1.36, `allocatedResourcesStatus` in the pod's status shows the device as Unhealthy, so the failure can be tied to
+the pod. Remediation (drain, reset, replace) is up to your tooling.
+
+**Follow-up chain.**
+
+1. *What did the pod status say when the plugin itself was removed?* Still Healthy, although allocatable was 0
+   (measured). Absence of a plugin is not reported as device failure.
+2. *How would you automate remediation?* DCGM health and XID alerts, cordon, checkpoint-aware drain (H10).
+
+**Weak answer and red flags.** "Kubernetes reschedules the pod onto a healthy GPU."
+
+**Chapter:** [H3](../08-ai-gpu-infra/03-gpus-in-kubernetes.md).
+
+</details>
+
+---
+
+### GPU-16 Why can't a pod request `nvidia.com/gpu: 0.5`?
+
+`ML platform · fundamental · extended resources`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Extended resource rules, and that sharing is done outside the count.
+
+**Strong spoken answer.** Extended resources are integers and cannot be overcommitted. The API server rejects
+`500m` with "must be an integer", and a request without a limit with "Limit must be set for non overcommitable
+resources" (both measured). Sharing a GPU is done by making one physical GPU appear as several devices: time-slicing
+or MPS replicas, or MIG instances with their own resource names. The scheduler still counts whole devices (H5).
+
+**Follow-up chain.**
+
+1. *What does a time-sliced replica guarantee?* Nothing about memory or compute isolation: it is the same GPU
+   advertised several times (H5).
+2. *What can express "a GPU with at least 40 GB"?* Labels and selectors today, or DRA's attribute-based requests (H4).
+
+**Weak answer and red flags.** "Use 500m like CPU."
+
+**Chapter:** [H3](../08-ai-gpu-infra/03-gpus-in-kubernetes.md).
+
+</details>
