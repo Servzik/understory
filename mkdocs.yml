@@ -226,6 +226,7 @@ nav:
       - L6 Concurrency: 12-coding-rounds/06-concurrency.md
       - L7 Rate limiter and LRU: 12-coding-rounds/07-rate-limiter-lru.md
       - L8 Scheduler and retries: 12-coding-rounds/08-scheduler-retries.md
+      - L9 Kubernetes controller: 12-coding-rounds/09-kubernetes-controller.md
       - L10 Working with APIs: 12-coding-rounds/10-working-with-apis.md
       - L11 Algorithm patterns: 12-coding-rounds/11-patterns.md
   - M. Behavioural:

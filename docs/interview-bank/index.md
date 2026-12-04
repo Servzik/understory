@@ -54,7 +54,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 | [System design prompts](system-design.md) | 30 prompts, plus 55 questions in chapters K0 to K10 | complete for Part K |
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
-| [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
+| [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions; L9 has 12 tests in its chapter | complete for L1 to L11 |
 
 Total so far: 881 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.

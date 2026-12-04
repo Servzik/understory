@@ -49,5 +49,17 @@ section "Bash ($(bash --version | head -1 | tr -d '\r'))"
 out=$(bash bash/test_bash.sh 2>&1 | tr -d '\r'); echo "$out" | sed 's/^/  /'
 echo "$out" | grep -q ' 0 failed$' && ok "Bash: $(echo "$out" | tail -1)" || bad "Bash tests"
 
+section "L9: the controller-runtime reconciler (labs/12-controller/controller, fake client, no cluster)"
+if docker info >/dev/null 2>&1; then
+  docker volume create l9-gomod >/dev/null
+  out=$(docker run --rm -v "$(winpath "$HERE/../12-controller/controller"):/src" -v l9-gomod:/go/pkg/mod -w /src \
+    golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 \
+    sh -c 'test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 -v ./...' 2>&1 | tr -d '\r')
+  echo "$out" | grep -E '^(--- |ok|FAIL)' | sed 's/^/  /'
+  echo "$out" | grep -q '^ok ' && ok "L9: $(echo "$out" | grep -c '^--- PASS') controller tests, gofmt and vet clean (golang:1.27.4-alpine)" || bad "L9 controller tests"
+else
+  echo "  (Docker not available: L9 controller tests skipped)"
+fi
+
 echo; echo "$pass passed, $fail failed"
 [ $fail -eq 0 ]

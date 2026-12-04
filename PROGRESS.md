@@ -1,9 +1,9 @@
 # Progress
 
-**Current phase:** Phase 3 (build); Part A complete, Part E P0 chapters complete (E1 to E4, E6 to E8, E10, E11; P1 chapters E5 and E9 later), Part C P0 chapters complete (C1, C2, C4 to C14, C18 to C20, C23, C26 and C27 done; P1 chapters C3, C15 to C17, C21, C22, C24, C25 later), Part G P0 chapters complete (G1 to G4, G6 to G8, G10 to G12 and G14 to G16 done; P1 chapters G5, G9 and G13 later), Part D P0 chapters complete (D1 to D10 done; P1 chapters D11 and D12 later), Part K complete (K0 to K10; K6 at P2 depth), Part M complete (M1 to M6, templates only), Part N complete (N1 to N6), Part L written (L1 to L8, L10, L11; L9 planned). All P0 parts are done except L9. P1 started: Part F complete (F1 to F10; F8 was the pilot); Part J complete (J1 to J8); remaining P1 chapters started (Part C complete: C3, C15 to C17, C21, C22, C24, C25). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Still planned: the P2 parts H (AI and GPU infrastructure, H1 to H18) and I (network engineering, I1 to I11). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** the remaining P1 chapters, in this order (Parts C, D, E and G done): L9 (the controller-runtime controller, `labs/12-controller`). For each, read its
+**Next exact step:** the P2 parts, in plan order: H1 to H18, then I1 to I11. For each, read its
 `CONTENT_PLAN.md` entry and the part's index, measure on kind or locally what can be measured, label the rest, and
 wire it like the Part J chapters (nav, part index, bank, flashcards, cheat sheet, LABS.md, PROGRESS.md). The E4
 tfpolicy follow-up stays deferred by the user. The user asked (2026-12-02) not to stop between chapters.
@@ -133,12 +133,13 @@ chose not to add for now (2026-11-23).
 | 3 | E5 Alternatives: Crossplane, Pulumi, Ansible (P1) | `labs/11-terraform/run-e5.sh` (Runs 11 and 12 passed on fresh clusters on 2026-12-05 (Docker Desktop 29.10.1); earlier runs exposed lab bugs, a timing confound in the Crossplane measurement (fixed by letting the Objects settle) and two Docker Desktop restarts.): terraform plan exit 2 with the diff; ansible --check changed=1; pulumi preview and up reported unchanged and left the edit until --refresh; Crossplane reverted it in 1 to 2 s with watches, 7 to 31 s with a 30 s poll annotation and 407 to 441 s on the default 10 m poll; the three run-once tools left it for 776 to 780 s until run. Bank TF-14 to TF-16 + 4 in chapter, 7 flashcards, cheat sheet section |
 | 3 | G9 eBPF-based observability (P1) | `labs/14-slo-burn-rate/run-g9.sh` (runs 4 and 5): OpenTelemetry eBPF Instrumentation v1.0.0 (privileged, host PID) against a Python server with no telemetry code: request counts exactly equal to Fortio's plus warm-ups for HTTP 200, HTTP 500 and HTTPS (TLS seen without keys); 300 distinct /items/<id> paths collapsed into /items/*; latency overhead within noise at 200 rps; agent 373 to 408 MiB; it also attached to other labs' processes on the same Docker VM (CoreDNS, Crossplane). Bank OBS-11, OBS-12 + 4 in chapter, 6 flashcards, cheat sheet section |
 | 3 | G13 Chaos engineering (P1) | `labs/15-load-and-chaos/run-g13.sh` (runs 1 to 3): Chaos Mesh 2.8.8 against a 3+3 replica frontend/backend under 50 rps in 5 s windows: killing one backend pod kept 0% errors (held); +100 ms network delay kept 0% errors but raised p99 from about 13 to about 222 ms (new connection per request) while the closed-loop load fell from 248 to 200 requests per window; +600 ms against a 500 ms timeout gave 100% errors in the first window, the automated abort removed the fault at +10 s and two clean windows followed 12 to 16 s later. Bank RP-15, RP-16 + 4 in chapter, 6 flashcards, cheat sheet section. Part G complete |
+| 3 | L9 Kubernetes controller (P0) | `labs/22-coding/run-l.sh` (runs 1 and 2, 7/7): Python reconcile as pure functions (7 tests: first pass, idempotency, server defaults, drift, spec change, deletion with finalizer, status) and the C21 Go controller's unit tests on controller-runtime's fake client (5 tests, gofmt and vet clean) |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 145 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
+| Chapters written | 146 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
 | Interview entries (full format) | 881 (plus 30 design and 40 behavioural prompts) | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
 | Flashcards | 2018 | about 1,500 |

@@ -9,7 +9,7 @@ import time
 import unittest
 import urllib.error
 
-import apiclient, conc, infra, limits, logs, patterns, retry
+import apiclient, conc, infra, limits, logs, patterns, reconcile, retry
 
 
 class FakeClock:
@@ -281,6 +281,63 @@ class TestPatterns(unittest.TestCase):
     def test_max_in_window(self):
         self.assertEqual(patterns.max_in_window([0, 1, 2, 10, 11, 12, 13], 5), 4)
         self.assertEqual(patterns.max_in_window([], 5), 0)
+
+
+class TestReconcile(unittest.TestCase):
+    def site(self, **kw):
+        w = {'name': 'shop', 'namespace': 'web', 'replicas': 2, 'generation': 1}
+        w.update(kw)
+        return w
+
+    def test_first_pass_adds_finalizer_and_creates_children(self):
+        w, actual = self.site(), {}
+        verbs = [a[0] for a in reconcile.plan(w, actual)]
+        self.assertEqual(verbs, ['add-finalizer', 'create', 'create', 'create'])
+
+    def test_idempotent(self):
+        w, actual = self.site(), {}
+        reconcile.apply(reconcile.plan(w, actual), w, actual)
+        self.assertEqual(reconcile.plan(w, actual), [])
+
+    def test_server_defaults_do_not_cause_updates(self):
+        w, actual = self.site(), {}
+        reconcile.apply(reconcile.plan(w, actual), w, actual)
+        actual[('Deployment', 'web', 'shop')]['progressDeadlineSeconds'] = 600   # defaulted by the API server
+        self.assertEqual(reconcile.plan(w, actual), [])
+
+    def test_drift_is_repaired(self):
+        w, actual = self.site(), {}
+        reconcile.apply(reconcile.plan(w, actual), w, actual)
+        actual[('Deployment', 'web', 'shop')]['replicas'] = 5
+        del actual[('Service', 'web', 'shop')]
+        plan = reconcile.plan(w, actual)
+        self.assertEqual(sorted((a[0], a[1][0]) for a in plan), [('create', 'Service'), ('update', 'Deployment')])
+        reconcile.apply(plan, w, actual)
+        self.assertEqual(actual[('Deployment', 'web', 'shop')]['replicas'], 2)
+
+    def test_spec_change_updates_owned_object(self):
+        w, actual = self.site(), {}
+        reconcile.apply(reconcile.plan(w, actual), w, actual)
+        w['replicas'] = 3
+        self.assertEqual([(a[0], a[1][0]) for a in reconcile.plan(w, actual)], [('update', 'Deployment')])
+
+    def test_deletion_cleans_external_state_then_removes_finalizer(self):
+        w, actual = self.site(), {}
+        reconcile.apply(reconcile.plan(w, actual), w, actual)
+        w['deletionTimestamp'] = '2026-12-05T00:00:00Z'
+        plan = reconcile.plan(w, actual)
+        self.assertEqual([a[0] for a in plan], ['delete', 'remove-finalizer'])
+        reconcile.apply(plan, w, actual)
+        self.assertNotIn(('ConfigMap', 'registry', 'web-shop'), actual)
+        self.assertEqual(w['finalizers'], [])
+        self.assertEqual(reconcile.plan(w, actual), [])   # nothing left to do: the API server deletes the object
+
+    def test_status_ready_only_when_caught_up(self):
+        w = self.site(generation=3)
+        s = reconcile.status(w, {'readyReplicas': 2, 'observedGeneration': 4, 'generation': 5})
+        self.assertEqual(s['conditions'][0]['status'], 'False')
+        s = reconcile.status(w, {'readyReplicas': 2, 'observedGeneration': 5, 'generation': 5})
+        self.assertEqual((s['conditions'][0]['status'], s['observedGeneration']), ('True', 3))
 
 
 if __name__ == "__main__":
