@@ -36,7 +36,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Life of a request](life-of-a-request.md) | 14, plus 6 in chapter B9 | pilot |
 | [Supply chain and signed-image admission](supply-chain.md) | 27, plus 22 in chapters F1 and F5 to F8 | in progress |
 | [Policy as code](policy-as-code.md) | 15, plus 13 in chapters F2 to F4 | in progress |
-| [Terraform and IaC](terraform-iac.md) | 13, plus 20 in chapters E1 to E4 | in progress |
+| [Terraform and IaC](terraform-iac.md) | 16, plus 24 in chapters E1 to E5 | complete for E1 to E5 |
 | [CI/CD](cicd.md) | 10, plus 10 in chapters E6 and E7 | in progress |
 | [GitOps](gitops.md) | 4, plus 5 in chapter E8 | in progress |
 | [Release engineering](release-engineering.md) | 10, plus 14 in chapters E9 to E11 | complete for E9 to E11 |
@@ -56,7 +56,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 874 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 877 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

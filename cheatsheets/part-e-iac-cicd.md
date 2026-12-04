@@ -1,6 +1,6 @@
 # Part E cheat sheet: IaC, CI/CD, GitOps, release engineering
 
-Sections are added as each Part E chapter is written. Written so far: E1 to E3.
+Sections are added as each Part E chapter is written. Written so far: E1 to E11 (Part E complete).
 
 ## E1 Terraform core
 
@@ -236,3 +236,12 @@ SELECT pid, pg_blocking_pids(pid), wait_event_type, now() - xact_start, query FR
 | Analysis | SLIs of the new version; Job metric exit 0 = pass; failureLimit; initialDelay |
 | Lab | bad canary aborted in 20 s with 2.5 to 3.9% user errors; blue/green 0%; good canary 33 s |
 | Exposure | weight x error rate x time |
+
+## E5 Alternatives: Crossplane, Pulumi, Ansible
+
+| | Finds drift | Repairs drift | Lab |
+|---|---|---|---|
+| Terraform | plan (implicit refresh) | apply | plan exit 2; red until apply |
+| Pulumi | refresh, `up --refresh` | `up --refresh` | `up` without refresh: "unchanged", stayed red |
+| Ansible | `--check --diff` | next run | changed=1 in check mode |
+| Crossplane | poll (default 10 m +- 10%) or watch | the controller | watch ~2 s, 30 s poll ~30 s, default < 10 min |

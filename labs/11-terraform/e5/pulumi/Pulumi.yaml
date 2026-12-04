@@ -1,0 +1,5 @@
+# E5: the same ConfigMap managed by Pulumi (Python, local file backend, run in a container on kind's network).
+name: e5-drift
+runtime:
+  name: python
+  options: {toolchain: pip, virtualenv: /venv}

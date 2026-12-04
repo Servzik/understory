@@ -10,7 +10,7 @@ are in `PROGRESS.md`.
 | E2 | [State: backends, locking, drift, import, refactoring](02-state.md) | P0 | written |
 | E3 | [Modules, environments and blast radius](03-modules-environments.md) | P0 | written |
 | E4 | [Testing, policy and the OpenTofu split](04-testing-policy-opentofu.md) | P0 | written |
-| E5 | Alternatives: Crossplane, Pulumi, Ansible | P1 | planned |
+| E5 | [Alternatives: Crossplane, Pulumi, Ansible](05-iac-alternatives.md) | P1 | written |
 | E6 | [CI/CD architecture and engines](06-cicd-architecture.md) | P0 | written |
 | E7 | [Runners, caching and artefacts](07-runners-caching-artefacts.md) | P0 | written |
 | E8 | [GitOps with Argo CD and Flux](08-gitops-argocd-flux.md) | P0 | written |

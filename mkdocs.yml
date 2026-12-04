@@ -152,6 +152,7 @@ nav:
       - E2 State, locking, import and refactoring: 05-iac-cicd-gitops/02-state.md
       - E3 Modules, environments and blast radius: 05-iac-cicd-gitops/03-modules-environments.md
       - E4 Testing, policy and the OpenTofu split: 05-iac-cicd-gitops/04-testing-policy-opentofu.md
+      - "E5 Alternatives: Crossplane, Pulumi, Ansible": 05-iac-cicd-gitops/05-iac-alternatives.md
       - E6 CI/CD architecture and engines: 05-iac-cicd-gitops/06-cicd-architecture.md
       - E7 Runners, caching and artefacts: 05-iac-cicd-gitops/07-runners-caching-artefacts.md
       - E8 GitOps with Argo CD and Flux: 05-iac-cicd-gitops/08-gitops-argocd-flux.md

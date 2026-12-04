@@ -1,0 +1,13 @@
+# E5: the same ConfigMap managed by Ansible (kubernetes.core.k8s, run in a container on kind's network).
+- hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: ConfigMap ans-cm
+      kubernetes.core.k8s:
+        kubeconfig: /kube/config
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata: {name: ans-cm, namespace: drift}
+          data: {colour: blue}

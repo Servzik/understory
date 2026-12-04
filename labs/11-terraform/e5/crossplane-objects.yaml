@@ -1,0 +1,30 @@
+# E5: two ConfigMaps managed by Crossplane in namespace drift: one at the provider's default poll interval, one at 30 s.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata: {name: in-cluster, namespace: drift}
+spec: {credentials: {source: InjectedIdentity}}
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata: {name: xp-default, namespace: drift}
+spec:
+  forProvider:
+    manifest: {apiVersion: v1, kind: ConfigMap, metadata: {namespace: drift}, data: {colour: blue}}
+  providerConfigRef: {kind: ProviderConfig, name: in-cluster}
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata: {name: xp-fast, namespace: drift, annotations: {crossplane.io/poll-interval: 30s}}
+spec:
+  forProvider:
+    manifest: {apiVersion: v1, kind: ConfigMap, metadata: {namespace: drift}, data: {colour: blue}}
+  providerConfigRef: {kind: ProviderConfig, name: in-cluster}
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata: {name: xp-watch, namespace: drift}
+spec:
+  watch: true
+  forProvider:
+    manifest: {apiVersion: v1, kind: ConfigMap, metadata: {namespace: drift}, data: {colour: blue}}
+  providerConfigRef: {kind: ProviderConfig, name: in-cluster}

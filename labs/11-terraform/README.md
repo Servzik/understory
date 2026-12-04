@@ -222,3 +222,18 @@ removes its `e3-*` containers, volumes and network; `run-e4.sh` removes its `e4-
 - How to recover from lost or corrupted state.
 - How modules are sourced, pinned and promoted, and why directories usually beat workspaces.
 - How plan time grows with state size, and what terraform_remote_state exposes and couples.
+
+## Part E5: drift under Terraform, Ansible, Pulumi and Crossplane (`run-e5.sh`)
+
+**Status: tested.** Runs 11 and 12 passed on fresh clusters on 2026-12-05 (Docker Desktop 29.10.1); earlier runs exposed lab bugs, a timing confound in the Crossplane measurement (fixed by letting the Objects settle) and two Docker Desktop restarts.
+
+```bash
+bash labs/11-terraform/run-e5.sh   # about 20 minutes; KEEP=1 keeps cluster e5
+```
+
+One ConfigMap per tool in namespace `drift` on kind cluster `e5`: Terraform 1.17.1 with `hashicorp/kubernetes`
+(`e5/tf`), Ansible with `kubernetes.core` (`e5/ansible`), Pulumi in Python with a local file backend (`e5/pulumi`),
+and three Crossplane 2.5.0 `Object`s from provider-kubernetes v1.4.1 (`e5/crossplane*.yaml`: default poll, a 30 s
+poll annotation, and watch mode, enabled with `--enable-watches`). Terraform, Ansible and Pulumi run in containers on
+kind's Docker network (`e5/tools.Dockerfile`). The script sets `colour: red` on all six, records each tool's report
+and which ones revert on their own over 13 minutes, then runs the three non-reconciling tools to repair theirs.

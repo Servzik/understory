@@ -395,3 +395,78 @@ encryption is on, after which Terraform cannot read the state.
 **Chapter:** [E4](../05-iac-cicd-gitops/04-testing-policy-opentofu.md#opentofu-on-the-same-configuration-tests-and-state-measured).
 
 </details>
+
+### TF-14 Someone fixed a resource by hand in the console. What happens next under Terraform, Pulumi, Ansible and Crossplane?
+
+`Platform · senior · drift`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Behaviour between runs.
+
+**Strong spoken answer.** Under Terraform, Pulumi and Ansible nothing happens until someone runs them; in a handbook
+lab a hand edit stayed for 13 minutes under all three. Terraform's next plan shows it (plan refreshes implicitly) and
+apply reverts it. Ansible's `--check --diff` shows it and the next run reverts it. Pulumi only sees it with a refresh:
+`pulumi up` without `--refresh` reported "unchanged" and left the edit. Crossplane's controller reverted it on its
+own: in 2 seconds with watches, within about 30 with a 30-second poll annotation, under ten minutes on the provider's default
+poll. So if the hand fix was an emergency change, it must go into the desired state quickly, especially under a
+reconciler.
+
+**Follow-up chain.**
+
+1. *How do you detect drift without auto-repair?* Scheduled refresh-only plans or check-mode runs that alert.
+
+**Weak answer and red flags.** "Terraform automatically fixes drift."
+
+**Chapter:** [E5](../05-iac-cicd-gitops/05-iac-alternatives.md).
+
+</details>
+
+### TF-15 Terraform or Crossplane as the default? When does it flip?
+
+`Platform · senior · tool choice`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Matching the model to the need.
+
+**Strong spoken answer.** Terraform (or OpenTofu) stays the default for foundations: reviewed plans, a predictable
+change window and the biggest provider ecosystem. It flips to Crossplane when the platform offers resources as
+Kubernetes APIs to many teams (claims backed by compositions), when continuous enforcement is a requirement, or when
+everything else is GitOps already. The costs: running and securing a control plane whose providers hold powerful
+cloud credentials, provider maturity that varies, and debugging through CRD status. Many platforms use both, with a
+clear owner per resource.
+
+**Follow-up chain.**
+
+1. *Can both manage the same resource?* They should not; they would undo each other.
+
+**Weak answer and red flags.** Picking by popularity.
+
+**Chapter:** [E5](../05-iac-cicd-gitops/05-iac-alternatives.md), [J3](../10-platform-engineering/03-self-service-platform-apis.md).
+
+</details>
+
+### TF-16 Where does Ansible still fit next to Terraform and Kubernetes?
+
+`Platform, SRE · fundamental · Ansible`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Procedural configuration versus lifecycle management.
+
+**Strong spoken answer.** Ansible is procedural with idempotent modules and no state file: good for configuring hosts
+and network devices (packages, files, services), for ordered operational procedures such as rolling restarts or
+certificate rotation across a fleet, and where no API-driven provider exists. It is not a lifecycle tool for cloud
+resources: it does not track what it created, and it converges only when it runs. Check mode with diff is a cheap
+drift report; in the lab it showed `changed=1` and the exact field.
+
+**Follow-up chain.**
+
+1. *Ansible against Kubernetes?* Possible with `kubernetes.core`, but GitOps or Helm usually own cluster objects.
+
+**Weak answer and red flags.** "Ansible is obsolete" or "Ansible replaces Terraform".
+
+**Chapter:** [E5](../05-iac-cicd-gitops/05-iac-alternatives.md).
+
+</details>
