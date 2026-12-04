@@ -1,0 +1,23 @@
+# Part H cheat sheet: AI and GPU infrastructure
+
+Sections are added as each Part H chapter is written. Written so far: H1. Figures marked measured come from one
+GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
+
+## H1 GPU fundamentals
+
+**The 60-second version.** Time = max(bytes / bandwidth, FLOPs / compute). Decode reads every weight once per step
+for one token per sequence (about 1 FLOP/B), far below a GPU's ops:byte ratio, so it is memory-bound: ceiling =
+bandwidth / bytes per step. Batching is nearly free until the batch reaches the ops:byte ratio. NVLink (900 GB/s per
+H100) against PCIe (64 GB/s per direction, Gen 5) decides whether tensor parallelism is practical; topology (PIX,
+PHB, SYS) and NUMA decide which paths are fast.
+
+| | |
+|---|---|
+| ops:byte (dense FP16) | lab card ~150 (measured) · H100 SXM ~295 · H200 ~206 (computed) |
+| Lab roofline | batch 1-128 flat at ~0.55 ms (0.7% of compute at batch 1) · knee 128 to 256 |
+| Lab decode (3 GiB) | batch 1: 75.8 tok/s = 97% of bound · batch 64: 63x for +2% step time |
+| H100 SXM | HBM3 3.35 TB/s · NVLink 900 GB/s · PCIe Gen 5 128 GB/s total · FP16 1,979 "with sparsity" |
+| H200 | 141 GB HBM3e, 4.8 TB/s, same compute |
+| Lab PCIe | Gen 4 x8: 12.2 to 13.2 GB/s pinned, ~19x below device memory |
+| topo -m | NV# > PIX > PXB > PHB > NODE > SYS; not supported on WSL |
+| Levers for decode | batch, quantise, more bandwidth |

@@ -121,3 +121,11 @@ settings for `terraform plan` only: plans are counted and checked from `terrafor
 applied, and no request reaches AWS. Behaviour that only the AWS API or service shows (apply-time validation,
 limits, prices) is taken from AWS's documentation and labelled; network behaviour is measured on Linux as a
 labelled analogue.
+
+## D-017 Part H measures on the authoring machine's real GPU where one GPU can show it
+On 2026-12-05 Docker Desktop's WSL 2 backend ran `docker run --gpus all` with the authoring machine's GeForce RTX 4070
+Laptop GPU (8 GB, driver 621.47). Part H therefore measures single-GPU behaviour on it (`labs/24-gpu`): bandwidth,
+compute, PCIe, batching, and later the driver and container stack. One consumer GPU cannot show multi-GPU links,
+NVSwitch, MIG, data-centre clocks or a GPU node in Kubernetes. Those stay documentation, labelled, and Kubernetes GPU
+scheduling is simulated (`labs/16-simulated-gpu`). Numbers from the card are reported as ratios, never as benchmarks
+of other GPUs.

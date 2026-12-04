@@ -566,7 +566,7 @@ how to observe it, and the exact command.
 #### H1 GPU fundamentals
 - **Learn:** explain SMs, HBM, memory bandwidth vs compute, tensor cores, PCIe vs NVLink/NVSwitch, NUMA.
 - **Must answer:** Why is LLM inference often memory-bandwidth bound? What does NVLink buy? Why does topology matter?
-- **Bank:** `gpu-infrastructure.md` (50).
+- **Lab:** `labs/24-gpu` (a real GPU, D-017). **Bank:** `gpu-infrastructure.md` (50).
 
 #### H2 The software stack: driver, CUDA, container toolkit
 - **Learn:** layer kernel driver, user-space libraries, CUDA and the NVIDIA Container Toolkit; explain version matching.
@@ -857,6 +857,7 @@ is 600 or more full-format entries; the higher target leaves room to cut weak on
 | `14-slo-burn-rate` | SLO recording rules and multi-window alerts | Docker, kind | G1 to G4 |
 | `15-load-and-chaos` | Open-loop load, retries storm, chaos | Docker, kind | G12 to G14 |
 | `16-simulated-gpu` | KWOK nodes advertising `nvidia.com/gpu` | Docker, kind | H3 to H7 |
+| `24-gpu` | Roofline, PCIe and the driver stack on one real GPU (D-017) | NVIDIA GPU, Docker with `--gpus` | H1, H2 |
 | `17-kueue` | Three tenants, borrowing, preemption, gang admission | Docker, kind | H11, H12 |
 | `18-llm-telemetry` | Mock inference server, simulated DCGM, dashboards, scenarios | Docker, kind | H16 to H18, G7 |
 

@@ -1,9 +1,9 @@
 # Progress
 
-**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Still planned: the P2 parts H (AI and GPU infrastructure, H1 to H18) and I (network engineering, I1 to I11). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Still planned: the P2 parts H (AI and GPU infrastructure, H2 to H18; H1 written) and I (network engineering, I1 to I11). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** the P2 parts, in plan order: H1 to H18, then I1 to I11. For each, read its
+**Next exact step:** the P2 parts, in plan order: H2 to H18 (H1 done), then I1 to I11. For each, read its
 `CONTENT_PLAN.md` entry and the part's index, measure on kind or locally what can be measured, label the rest, and
 wire it like the Part J chapters (nav, part index, bank, flashcards, cheat sheet, LABS.md, PROGRESS.md). The E4
 tfpolicy follow-up stays deferred by the user. The user asked (2026-12-02) not to stop between chapters.
@@ -134,15 +134,16 @@ chose not to add for now (2026-11-23).
 | 3 | G9 eBPF-based observability (P1) | `labs/14-slo-burn-rate/run-g9.sh` (runs 4 and 5): OpenTelemetry eBPF Instrumentation v1.0.0 (privileged, host PID) against a Python server with no telemetry code: request counts exactly equal to Fortio's plus warm-ups for HTTP 200, HTTP 500 and HTTPS (TLS seen without keys); 300 distinct /items/<id> paths collapsed into /items/*; latency overhead within noise at 200 rps; agent 373 to 408 MiB; it also attached to other labs' processes on the same Docker VM (CoreDNS, Crossplane). Bank OBS-11, OBS-12 + 4 in chapter, 6 flashcards, cheat sheet section |
 | 3 | G13 Chaos engineering (P1) | `labs/15-load-and-chaos/run-g13.sh` (runs 1 to 3): Chaos Mesh 2.8.8 against a 3+3 replica frontend/backend under 50 rps in 5 s windows: killing one backend pod kept 0% errors (held); +100 ms network delay kept 0% errors but raised p99 from about 13 to about 222 ms (new connection per request) while the closed-loop load fell from 248 to 200 requests per window; +600 ms against a 500 ms timeout gave 100% errors in the first window, the automated abort removed the fault at +10 s and two clean windows followed 12 to 16 s later. Bank RP-15, RP-16 + 4 in chapter, 6 flashcards, cheat sheet section. Part G complete |
 | 3 | L9 Kubernetes controller (P0) | `labs/22-coding/run-l.sh` (runs 1 and 2, 7/7): Python reconcile as pure functions (7 tests: first pass, idempotency, server defaults, drift, spec change, deletion with finalizer, status) and the C21 Go controller's unit tests on controller-runtime's fake client (5 tests, gofmt and vet clean) |
+| 3 | H1 GPU fundamentals (P2) | `labs/24-gpu/run-h1.sh` (runs 1 and 2, 10/10) on the authoring machine's real GPU (D-017): GeForce RTX 4070 Laptop GPU through Docker Desktop's WSL 2 backend (`--gpus all`, PyTorch 2.15.0, CUDA 13.4): theoretical 252.8 GB/s from the CUDA attributes, copy 227.5 GB/s, read 245.3 to 245.9; FP16 matmul 36.9 to 37.1 TFLOPS against FP32 9.5 to 9.8; PCIe Gen 4 x8 12.2 to 13.2 GB/s pinned; x @ W (128 MiB FP16) flat from batch 1 to 128 at 0.55 to 0.58 ms (0.7% of compute at batch 1), knee between 128 and 256 near the ops:byte ratio of about 150; decode simulation over 3 GiB: 75.8 tokens/s at batch 1 (97% of the bandwidth bound), 63x at batch 64 for 2% more step time; `nvidia-smi topo` not supported on WSL (exit 3). New bank gpu-infrastructure.md GPU-01 to GPU-06 + 5 in chapter, 10 flashcards (new part-h file), new Part H cheat sheet |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 146 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
-| Interview entries (full format) | 881 (plus 30 design and 40 behavioural prompts) | 600+ |
+| Chapters written | 147 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
+| Interview entries (full format) | 887 (plus 30 design and 40 behavioural prompts) | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
-| Flashcards | 2018 | about 1,500 |
+| Flashcards | 2028 | about 1,500 |
 | Labs tested | 17 lab folders (coding L, system design K0 to K10, cloud without an account D1 to D10, disaster recovery G15 and database reliability G16, load, capacity and reliability patterns G12 and G14, telemetry stack G7 and G8, SLOs, burn-rate alerts, Prometheus internals, PromQL, Grafana, alerting and incident drills G1 to G4, G6, G10 and G11, GitOps E8, release safety E10 and migrations E11, Terraform E1 to E4, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster + CI/CD E6 and E7, GitOps E8) | 18 |
 
 ## Build order from here

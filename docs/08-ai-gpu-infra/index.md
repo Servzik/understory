@@ -1,14 +1,12 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part H: AI and GPU Infrastructure
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapter H1 is written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| H1 | GPU fundamentals | P2 | planned |
+| H1 | [GPU fundamentals](01-gpu-fundamentals.md) | P2 | written |
 | H2 | The software stack: driver, CUDA, container toolkit | P2 | planned |
 | H3 | GPUs in Kubernetes: device plugins and the GPU Operator | P2 | planned |
 | H4 | Dynamic Resource Allocation | P2 | planned |

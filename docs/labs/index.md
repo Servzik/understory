@@ -36,5 +36,6 @@ able to explain" list.
 | Platform engineering (Part J): a golden-path template checked against Part F's guardrails | Python 3 (repo .venv), Kyverno CLI, Docker | [Lab page](platform.md) |
 | Terraform: graph, plan, drift, unknowns, count and for_each, lock file, plugins; state, locking, killed applies, secrets, moved, import, removed, recovery | Docker | [Lab page](terraform.md) |
 | GitOps and release safety: Argo CD and Flux reconciliation, drift, prune, waves and hooks, ApplicationSet promotion; merge skew, feature flags, rollouts and rollback, DORA metrics; PostgreSQL migrations: lock queueing, rewrites, concurrent indexes, expand and contract | Docker, kind | [Lab page](gitops.md) |
+| A real GPU (H1): device and PCIe bandwidth, tensor cores, the roofline from matrix-vector to matrix-matrix, a decode simulation against its bandwidth bound | NVIDIA GPU, Docker with `--gpus` | [Lab page](gpu.md) |
 
 The full list of planned labs is in `CONTENT_PLAN.md`.

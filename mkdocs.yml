@@ -191,6 +191,7 @@ nav:
       - G16 Database reliability: 07-observability-sre/16-database-reliability.md
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
+      - H1 GPU fundamentals: 08-ai-gpu-infra/01-gpu-fundamentals.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
@@ -268,6 +269,7 @@ nav:
       - Database reliability: interview-bank/database-reliability.md
       - Cloud (AWS): interview-bank/cloud-aws.md
       - FinOps: interview-bank/finops.md
+      - GPU infrastructure: interview-bank/gpu-infrastructure.md
       - Security: interview-bank/security.md
       - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md
@@ -301,4 +303,5 @@ nav:
       - System design estimates: labs/system-design.md
       - Coding rounds: labs/coding.md
       - Platform engineering: labs/platform.md
+      - A real GPU: labs/gpu.md
   - Glossary: glossary.md
