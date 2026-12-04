@@ -325,3 +325,12 @@ async replication loses and `synchronous_mode` does not. Unplanned failover wait
 | Lab (OBI v1.0.0) | exact counts incl. HTTPS; `/items/<id>` -> `/items/*`; overhead in noise; ~400 MiB agent |
 | Cannot see | business context, unsupported runtimes, function-level detail |
 | Risk | privileged, host PID, node-wide, TLS plaintext |
+
+## G13 Chaos engineering
+
+| | |
+|---|---|
+| Method | steady state -> hypothesis -> fault -> try to disprove; blast radius; abort |
+| Lab (Chaos Mesh 2.8.8) | pod-kill 1/3: 0% errors · +100 ms: p99 +~210 ms, load fell · +600 ms: abort at 10 s |
+| Start with | instance, zone, slow dependency, DNS, disk, bad deploy |
+| Approval | written plan, owner, error budget, tested abort, game days first |

@@ -1,0 +1,28 @@
+# G13 experiments (Chaos Mesh 2.8.8). Blast radius: namespace shop, label app=backend only.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata: {name: kill-one-backend, namespace: shop}
+spec:
+  action: pod-kill
+  mode: one
+  selector: {namespaces: [shop], labelSelectors: {app: backend}}
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata: {name: backend-delay-100ms, namespace: shop}
+spec:
+  action: delay
+  mode: all
+  selector: {namespaces: [shop], labelSelectors: {app: backend}}
+  delay: {latency: 100ms, jitter: 10ms}
+  duration: 40s
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata: {name: backend-delay-600ms, namespace: shop}
+spec:
+  action: delay
+  mode: all
+  selector: {namespaces: [shop], labelSelectors: {app: backend}}
+  delay: {latency: 600ms}
+  duration: 120s

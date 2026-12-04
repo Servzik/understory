@@ -111,3 +111,17 @@ The service can shed load (`MAXQ`) and honour cancellation (`HONOR_CANCEL=1`), a
   runs with and without cancellation, the service's counters are read at the end of the load, and the breaker counts
   are fixed. **Run 3** passed 5 of 5 with those changes.
 - **Runs 4 and 5** are the final runs.
+
+## Part G13: hypothesis-driven chaos with Chaos Mesh (`run-g13.sh`)
+
+**Status: tested.** Runs 1 to 3 passed on 2026-12-05 (runs 2 and 3 on fresh clusters).
+
+```bash
+bash labs/15-load-and-chaos/run-g13.sh   # about 10 minutes; Docker, kind, kubectl, helm; KEEP=1 keeps cluster g13
+```
+
+Chaos Mesh 2.8.8 (chart downloaded to `out/`, containerd socket settings for kind) on cluster `g13`. `g13/app.yaml`:
+a Python frontend (`g13/frontend.py`, 500 ms timeout) and a Fortio backend, 3 replicas each, a PodDisruptionBudget and
+a Fortio load pod. `g13/chaos.yaml`: pod-kill of one backend pod, 100 ms and 600 ms network delay on the backend. The
+script measures 5 s windows of load before and during each fault, and for the 600 ms experiment deletes the fault as
+soon as a window exceeds 5% errors.

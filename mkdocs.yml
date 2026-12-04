@@ -185,6 +185,7 @@ nav:
       - G10 Alert design and on-call health: 07-observability-sre/10-alert-design-on-call.md
       - G11 Incident command and postmortems: 07-observability-sre/11-incident-command-postmortems.md
       - G12 Capacity planning and load testing: 07-observability-sre/12-capacity-load-testing.md
+      - G13 Chaos engineering: 07-observability-sre/13-chaos-engineering.md
       - G14 Reliability patterns: 07-observability-sre/14-reliability-patterns.md
       - G15 Disaster recovery: 07-observability-sre/15-disaster-recovery.md
       - G16 Database reliability: 07-observability-sre/16-database-reliability.md

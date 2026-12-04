@@ -18,7 +18,7 @@ are in `PROGRESS.md`.
 | G10 | [Alert design and on-call health](10-alert-design-on-call.md) | P0 | written |
 | G11 | [Incident command and postmortems](11-incident-command-postmortems.md) | P0 | written |
 | G12 | [Capacity planning and load testing](12-capacity-load-testing.md) | P0 | written |
-| G13 | Chaos engineering | P1 | planned |
+| G13 | [Chaos engineering](13-chaos-engineering.md) | P1 | written |
 | G14 | [Reliability patterns](14-reliability-patterns.md) | P0 | written |
 | G15 | [Disaster recovery: RPO, RTO, multi-region](15-disaster-recovery.md) | P0 | written |
 | G16 | [Database reliability](16-database-reliability.md) | P0 | written |

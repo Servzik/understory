@@ -436,3 +436,54 @@ everything. Choose per endpoint, add a circuit breaker, and alert on fail-open.
 **Chapter:** [K9](../11-system-design/09-rate-limiter-api-gateway.md#deep-dive-1-where-the-counter-lives-measured).
 
 </details>
+
+### RP-15 Write a chaos experiment for "a dependency gets slow".
+
+`SRE · senior · chaos engineering`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The method, not the tool.
+
+**Strong spoken answer.** Steady state: the caller's error ratio and p99 per short window, measured first with its
+normal noise. Hypothesis: with N ms added to the dependency, errors stay under the SLO threshold. Blast radius: one
+dependency's pods in one namespace, a fixed duration. Abort: an automated rule on the steady state, plus the fault's
+own duration, plus a human stop. In a handbook lab with Chaos Mesh, 100 ms held (0% errors) but p99 rose about 200 ms
+because each request opened a new connection, and 600 ms against a 500 ms timeout breached in the first window; the
+abort removed the fault at 10 seconds. I would also use open-loop load, because the closed-loop generator sent less
+traffic while things were slow.
+
+**Follow-up chain.**
+
+1. *What if 100 ms had failed?* Then the timeout budget or retry policy is wrong: a finding, fixed and rerun.
+
+**Weak answer and red flags.** Starting with "inject latency in production" and no steady state or stop.
+
+**Chapter:** [G13](../07-observability-sre/13-chaos-engineering.md), [G14](../07-observability-sre/14-reliability-patterns.md).
+
+</details>
+
+### RP-16 Leadership is nervous about chaos experiments in production. How do you get approval?
+
+`SRE, Staff · staff · chaos programme`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Risk management and trust.
+
+**Strong spoken answer.** Start where the risk is lowest and the value visible: game days in staging with the owning
+team, then production experiments on failures we already claim to survive (one instance, one zone), with a written plan:
+hypothesis, blast radius, duration, automated abort on the SLO, owner, time window, error budget available, incident
+process ready. Show the abort working first. Report results as findings with owners. The Principles of Chaos
+Engineering ask for minimised blast radius and automation; that is the argument for doing it deliberately rather than
+learning the same lessons in an incident.
+
+**Follow-up chain.**
+
+1. *When do you not run one?* During an incident, with the error budget spent, or without an abort you have tested.
+
+**Weak answer and red flags.** "Netflix does it, so we should."
+
+**Chapter:** [G13](../07-observability-sre/13-chaos-engineering.md).
+
+</details>

@@ -86,6 +86,7 @@ Re-check this file before an interview loop: several of these change every few m
 | Grafana Mimir | 3.2.6 (2026-11-18) | Run in Docker, monolithic (G5 lab) | <https://github.com/grafana/mimir/releases> |
 | VictoriaMetrics | v1.156.0 (2026-11-09) | Run in Docker, single node (G5 lab) | <https://github.com/VictoriaMetrics/VictoriaMetrics/releases> |
 | OpenTelemetry eBPF Instrumentation (OBI) | v1.0.0 (2026-10-30) | Run in Docker (G9 lab) | <https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/releases> |
+| Chaos Mesh | 2.8.8 (2026-11-06) | Installed on kind (G13 lab) | <https://github.com/chaos-mesh/chaos-mesh/releases> |
 | Crossplane | 2.5.0 (2026-11-24), provider-kubernetes v1.4.1 | Installed on kind (E5 lab) | <https://github.com/crossplane/crossplane/releases> |
 | Pulumi | 3.277.0 (2026-11-18), pulumi-kubernetes 4.35.0 | Run in a container (E5 lab) | <https://github.com/pulumi/pulumi/releases> |
 | ansible-core | 2.22.1, kubernetes.core 6.6.0 | Run in a container (E5 lab) | <https://pypi.org/project/ansible-core/> |

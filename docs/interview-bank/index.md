@@ -50,13 +50,13 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Observability](observability.md) | 12, plus 19 in chapters G6 to G9 | in progress |
 | [Incident management](incident-management.md) | 9, plus 10 in chapters G10 and G11 | in progress |
 | [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
-| [Reliability patterns](reliability-patterns.md) | 14, plus 10 in chapters G14 and G15 | in progress |
+| [Reliability patterns](reliability-patterns.md) | 16, plus 14 in chapters G13 to G15 | in progress |
 | [Troubleshooting scenarios](troubleshooting-scenarios.md) | 13, plus 5 in chapter C27 | in progress |
 | [System design prompts](system-design.md) | 30 prompts, plus 55 questions in chapters K0 to K10 | complete for Part K |
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions | complete for L1 to L11 (L9 planned) |
 
-Total so far: 879 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 881 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written
