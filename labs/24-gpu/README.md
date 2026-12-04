@@ -62,3 +62,49 @@ Clean up: `rm -rf labs/24-gpu/out`. The image stays until `docker image rm` remo
 
 What you should now be able to explain: why decoding is bound by memory bandwidth, why batching is nearly free up
 to the ops:byte ratio, why spec-sheet TFLOPS are not reached, and how far PCIe is from device memory.
+
+## Part H2: driver, CUDA and the container toolkit (`run-h2.sh`)
+
+**Status: tested.** 11/11 checks on runs 1 and 2 on 2026-12-05. An earlier run failed one check because the script
+grepped too few lines of the CDI spec for hook names; fixed.
+
+```bash
+bash labs/24-gpu/run-h2.sh   # about 2 minutes once the images are pulled
+```
+
+Extra images, pinned by digest in the script: `nvidia/cuda` 11.8.0, 12.9.1 and 13.5.0 base images (0.3 to 0.8 GB
+each), `python:3.14.10-slim` and `alpine:3.22`.
+
+What it does:
+
+1. Prints the runtimes and CDI devices the Docker engine offers, and reads the CDI spec for `nvidia.com/gpu` from
+   `/run/cdi`, `/etc/cdi` or `/var/run/cdi`: device nodes, mounts, hooks, environment.
+2. Starts the PyTorch image eight ways:
+   - no flag;
+   - `--gpus all`;
+   - the CDI device;
+   - `--runtime nvidia`;
+   - two with an impossible `NVIDIA_REQUIRE_CUDA`;
+   - two asking for the `utility` capability only.
+
+   For each it records device nodes, driver mounts, `NVIDIA_VISIBLE_DEVICES`, `nvidia-smi` and `torch.cuda`.
+3. Counts the CUDA runtime and driver libraries inside the image, and where `libcuda.so.1` and `nvidia-smi` resolve
+   with a GPU.
+4. Copies `libcudart` out of three CUDA base images and runs each in a plain Python container with `h2_cuda.py`:
+   driver and runtime versions, device count, a 1 MiB allocation; once more without a GPU.
+5. Loads three hand-written PTX modules through `libcuda` (older ISA, impossible ISA, newer architecture), and tries
+   the forward-compatibility `libcuda` shipped in the CUDA 13.5 image.
+
+Results go to `out/h2-<time>/`: `results.txt`, `checks.txt`, the CDI spec and the copied libraries.
+
+Break it:
+
+1. Rerun step 2 with `--runtime nvidia -e NVIDIA_VISIBLE_DEVICES=nvidia.com/gpu=all`.
+2. On a Linux host with the NVIDIA Container Toolkit, run the script and compare the CDI spec: one device node per GPU
+   plus `/dev/nvidiactl` and `/dev/nvidia-uvm`, libraries from the host's library directory.
+3. Set `LD_LIBRARY_PATH` to the copied compat folder before running `h2_cuda.py runtime` and explain the result.
+
+What you should now be able to explain: what a GPU container's image contains and what the host injects, the two
+injection paths and what each does with `NVIDIA_*` variables, and the CUDA compatibility rules with the error each
+mismatch produces.
+

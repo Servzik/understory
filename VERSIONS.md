@@ -95,6 +95,8 @@ Re-check this file before an interview loop: several of these change every few m
 | Docker Desktop | 29.10.1 (WSL2 backend; updated itself from 29.9.3 on 2026-12-05, labs before then ran on 29.9.3) | Installed | `docker version` |
 | NVIDIA GPU driver (Windows host) | 621.47 (GeForce RTX 4070 Laptop GPU, PCIe Gen 4 x8) | `nvidia-smi --query-gpu` inside a `--gpus all` container (H1 lab) | `nvidia-smi` |
 | PyTorch (container image) | 2.15.0+cu134, CUDA runtime 13.4 (`pytorch/pytorch:2.15.0-cuda13.4-cudnn9-runtime`, 2026-10-28) | Ran (H1 lab) | <https://hub.docker.com/r/pytorch/pytorch/tags> |
+| CUDA base images | `nvidia/cuda` 11.8.0, 12.9.1 and 13.5.0 (`-base-ubuntu`), runtimes 11.8.89, 12.9.79, 13.5.37 | Ran (H2 lab) | <https://hub.docker.com/r/nvidia/cuda/tags> |
+| NVIDIA Container Toolkit | v1.20.2 upstream (2026-11-17); Docker Desktop ships its own copy, version not inspected | Docker Desktop's CDI spec and `nvidia` runtime used (H2 lab) | <https://github.com/NVIDIA/nvidia-container-toolkit/releases> |
 | Git | 2.56.0.windows.4 | Installed | `git --version` |
 
 ## Status of things in flux

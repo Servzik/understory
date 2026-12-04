@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 and H2. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -21,3 +21,20 @@ PHB, SYS) and NUMA decide which paths are fast.
 | Lab PCIe | Gen 4 x8: 12.2 to 13.2 GB/s pinned, ~19x below device memory |
 | topo -m | NV# > PIX > PXB > PHB > NODE > SYS; not supported on WSL |
 | Levers for decode | batch, quantise, more bandwidth |
+
+## H2 The software stack: driver, CUDA, container toolkit
+
+**The 60-second version.** The image ships the CUDA runtime, not the driver. At start the toolkit injects device
+nodes and the host driver's user-space libraries, via a prestart hook reading `NVIDIA_*` variables or via a CDI spec.
+A newer driver runs older runtimes; an older driver needs the same major version and SASS, or the forward-compat
+package on data-centre GPUs.
+
+| | |
+|---|---|
+| Image | app, framework, CUDA libs, libcudart |
+| Injected | device nodes, libcuda.so.1, NVML, PTX JIT, nvidia-smi, ldcache |
+| Legacy | runtime -> prestart hook -> nvidia-container-cli; VISIBLE_DEVICES, DRIVER_CAPABILITIES, REQUIRE_* |
+| CDI | `nvidia-ctk cdi generate` -> `/var/run/cdi/nvidia.yaml`; `--device nvidia.com/gpu=all` |
+| Lab (WSL) | /dev/dxg + 143 mounts + 2 hooks; --gpus = CDI = --runtime nvidia; REQUIRE not applied |
+| Min drivers | 13.x >= 580 · 12.x >= 525 · 11.x >= 450 |
+| Errors | no/old driver: cudaErrorInsufficientDriver · new PTX: CUDA_ERROR_UNSUPPORTED_PTX_VERSION |

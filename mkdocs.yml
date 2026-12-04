@@ -192,6 +192,7 @@ nav:
   - H. AI and GPU Infrastructure:
       - 08-ai-gpu-infra/index.md
       - H1 GPU fundamentals: 08-ai-gpu-infra/01-gpu-fundamentals.md
+      - "H2 The software stack: driver, CUDA, container toolkit": 08-ai-gpu-infra/02-software-stack.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
