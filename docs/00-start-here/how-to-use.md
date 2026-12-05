@@ -62,3 +62,12 @@ you would check, and never bluff a flag or a field name.
 | A collapsed "Answer" block | Try to answer before opening it. |
 | Chapter ids like `B4` or `F8` | Stable ids used by the interview bank and flashcards. |
 | "Last verified" at the top | The date version-sensitive facts were checked against primary sources. |
+
+## Your grove: progress, streaks and eye breaks
+
+The site keeps track of your study in this browser only (nothing is sent anywhere). Tick the goals at the top of
+each chapter, press **Mark chapter done** at the end, and the leaf in the header shows your streak and today's minutes
+against a daily goal. [Your grove](../progress.md) shows every finished chapter, the last four weeks, each part's
+progress, and chapters due for a short self-check review after 3, 7 and 21 days. After a stretch of continuous
+reading you get a reminder to rest your eyes; switch it off or change the interval on the same page.
+

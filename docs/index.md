@@ -4,6 +4,8 @@ A handbook, lab set and interview bank for senior and staff-level infrastructure
 It is built to make you understand systems well enough to answer questions you have never seen,
 not to recite answers.
 
+<div id="grove-resume"></div>
+
 ## What is here
 
 | Area | Where | What you get |

@@ -15,17 +15,29 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
+  # Grove theme: colours in docs/stylesheets/grove.css ("morning meadow" light, "forest at dusk" dark)
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
       toggle:
         icon: material/weather-night
-        name: Switch to dark mode
+        name: Switch to forest at dusk
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       toggle:
         icon: material/weather-sunny
-        name: Switch to light mode
+        name: Switch to morning meadow
+  font:
+    text: Source Sans 3
+    code: JetBrains Mono
+  icon:
+    logo: material/leaf
+
+extra_css:
+  - stylesheets/grove.css
+
+extra_javascript:
+  - javascripts/grove.js
 
 plugins:
   - search
@@ -68,6 +80,7 @@ validation:
 
 nav:
   - Home: index.md
+  - Your grove: progress.md
   - Start here:
       - 00-start-here/index.md
       - How to study with this handbook: 00-start-here/how-to-use.md
