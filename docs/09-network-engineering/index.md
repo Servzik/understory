@@ -1,6 +1,6 @@
 # Part I: Network Engineering depth
 
-Chapter I1 is written; the others are planned. The lab is `labs/25-network-fabric`
+Chapters I1 and I2 are written; the others are planned. The lab is `labs/25-network-fabric`
 ([lab page](../labs/network-fabric.md)). The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
@@ -8,7 +8,7 @@ are in `PROGRESS.md`.
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
 | I1 | [Data-centre topologies: Clos and leaf-spine](01-clos-leaf-spine.md) | P2 | written |
-| I2 | BGP | P2 | planned |
+| I2 | [BGP](02-bgp.md) | P2 | written |
 | I3 | OSPF, IS-IS and ECMP | P2 | planned |
 | I4 | VXLAN, EVPN and SDN | P2 | planned |
 | I5 | Load balancer internals: Maglev and DSR | P2 | planned |

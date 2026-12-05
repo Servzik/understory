@@ -204,3 +204,203 @@ check whether six spines are worth it to keep a failure at a sixth (computed).
 **Chapter:** [I1](../09-network-engineering/01-clos-leaf-spine.md).
 
 </details>
+
+### NE-09 How does BGP convergence work, and how do you make it faster?
+
+`Network · senior · BGP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Breaking convergence into phases and knowing which one dominates.
+
+**Strong spoken answer.** Detect the failure, withdraw the routes, let neighbours recompute best paths, and reprogram
+forwarding tables. In a fabric the last three take milliseconds; detection is the long part. With only the BGP hold
+timer, a spine whose links died cost the flows through it about 9 seconds in my lab. With BFD at FRR's defaults,
+300 ms times three, it was about a second. Other levers: link-down detection where the interface really drops,
+pre-installed backup paths (ECMP or BGP PIC), and keeping update timers at zero inside the fabric.
+
+**Follow-up chain.**
+
+1. *Why not just set the hold timer to 1 second?* Keepalives are processed by the control plane; under load sessions
+   would flap. BFD is lighter and can run in hardware.
+2. *What is path hunting?* After a withdrawal, routers try progressively longer alternative paths before giving up;
+   the shared spine ASN prevents it in a Clos fabric.
+
+**Weak answer and red flags.** "BGP is just slow."
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-10 How do you drain a router with BGP before maintenance?
+
+`Network · senior · operations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Safe change practice in routed networks.
+
+**Strong spoken answer.** Make its paths less preferred while they still work, so traffic moves before anything goes
+down. The standard way is the graceful-shutdown community from RFC 8326: in FRR, `bgp graceful-shutdown` re-announces
+routes with it, and receivers set local preference to 0. In my lab the leaves switched to the other spine without
+losing a probe, and taking the drained spine's links down afterwards lost nothing. Alternatives are AS-path
+prepending, MED, or raising local preference elsewhere. Then confirm traffic has moved by counters, not by config,
+check the remaining capacity, do the work, undo and confirm ECMP comes back.
+
+**Follow-up chain.**
+
+1. *Peer doesn't honour the community?* Prepend, or configure the inbound policy on the peer.
+
+**Weak answer and red flags.** "Shut the BGP sessions." That is a failure, with loss until neighbours converge.
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-11 How does a route leak happen?
+
+`Network · senior · BGP security`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** RFC 7908's taxonomy and the filters that prevent it.
+
+**Strong spoken answer.** A leak is an announcement beyond its intended scope. The classic is a multihomed customer
+passing one provider's routes to another, so the second provider sends traffic through the customer. Others: leaking
+peer routes, re-originating someone else's prefixes, or announcing internal more-specifics. Usually two mistakes
+combine: no outbound filter at the leaker and no inbound filter at its neighbour. In my lab a leaf announcing a /25
+of another leaf's subnet pulled that traffic into a blackhole, because longest prefix wins; per-leaf prefix lists on
+the spines stopped it.
+
+**Follow-up chain.**
+
+1. *Internet-scale defences?* Customer prefix filters built from IRR data, max-prefix limits, RPKI origin
+   validation, peer-lock, and BGP roles (RFC 9234) that mark sessions as customer, peer or provider.
+
+**Weak answer and red flags.** "Someone hacked BGP."
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-12 Walk through BGP best-path selection.
+
+`Network · fundamental · BGP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The decision order and what each step is for.
+
+**Strong spoken answer.** For FRR: highest weight (local to the router), highest local preference (the AS's own
+choice of exit), locally originated, shortest AS path, lowest origin, lowest MED (a neighbour's hint, compared within
+one neighbouring AS), eBGP over iBGP, lowest IGP cost to the next hop (hot potato), then tie-breakers: oldest
+external path, lowest router ID, cluster list, peer address. With multipath, paths equal down to the IGP cost are
+all installed. Before any of this the forwarding table does longest-prefix match.
+
+**Follow-up chain.**
+
+1. *How do you make inbound traffic prefer one link?* You can only ask: prepend or MED on the other link, or more
+   specific announcements on the preferred one.
+
+**Weak answer and red flags.** Starting with "shortest AS path".
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-13 What are BGP communities for?
+
+`Network · senior · BGP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Using tags for policy at scale.
+
+**Strong spoken answer.** Communities tag routes so policy can act on the tag rather than on prefix lists: where a
+route came from (region, customer, peer), and requests to neighbours: don't export, lower my preference, blackhole
+this prefix. Well-known ones include no-export and graceful-shutdown; providers publish their own for customers to
+steer traffic. In my lab leaf 1 saw spine 1's paths with the graceful-shutdown community and local preference 0, and
+moved its traffic off.
+
+**Follow-up chain.**
+
+1. *Large communities?* RFC 8092: three 32-bit fields, so 4-byte ASNs fit.
+
+**Weak answer and red flags.** "Metadata, not used much."
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-14 Why route reflectors, and what do they cost?
+
+`Network · senior · iBGP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** iBGP scaling and its side effects.
+
+**Strong spoken answer.** iBGP doesn't pass routes learned from one iBGP peer to another, so without help every router
+needs a session with every other: n(n−1)/2. Route reflectors re-advertise to their clients, so each router needs a
+session or two. The cost is visibility: a client sees only the reflector's best path, which can break ECMP, choose
+an exit by the reflector's IGP view instead of the client's, and slow failover. Add-path and optimal route
+reflection address that. Fabrics avoid it with eBGP everywhere.
+
+**Follow-up chain.**
+
+1. *How do you avoid loops between reflectors?* ORIGINATOR_ID and CLUSTER_LIST attributes.
+
+**Weak answer and red flags.** "They make BGP faster."
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-15 Traffic for some servers in one rack went to another rack. How do you find out why?
+
+`Network · senior · troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Using longest-prefix match and BGP show commands.
+
+**Strong spoken answer.** Ask the router for the address, not the subnet: `show ip bgp 172.16.4.10` and `ip route get`.
+In my lab that showed a /25 from the wrong leaf's AS winning over the right /24, because the longest match wins before
+any BGP attribute. Then find who originates it and why, withdraw it, and fix the missing filter that let it through:
+the spines should accept only each leaf's own prefixes.
+
+**Follow-up chain.**
+
+1. *How would you catch it before users do?* Alert on new or more-specific prefixes inside your own ranges and on
+   prefix counts per peer.
+
+**Weak answer and red flags.** Looking only at the /24 route.
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
+
+### NE-16 What is BFD, and what are its risks?
+
+`Network · fundamental · convergence`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Fast failure detection and its trade-offs.
+
+**Strong spoken answer.** Bidirectional Forwarding Detection: a lightweight hello between two forwarding planes at
+short intervals, declaring the path down after a few missed packets, and telling clients such as BGP or OSPF to drop
+the adjacency. FRR's defaults are 300 ms and three misses; in my lab that cut loss after a spine failure from about 9
+seconds to about one. The risk is false positives: software BFD on a busy CPU can miss packets and flap sessions, so
+aggressive timers belong in hardware, with dampening.
+
+**Follow-up chain.**
+
+1. *Echo mode?* The peer loops packets back through its forwarding plane, testing the data path rather than the
+   control plane.
+
+**Weak answer and red flags.** "Set it to 10 ms everywhere."
+
+**Chapter:** [I2](../09-network-engineering/02-bgp.md).
+
+</details>
