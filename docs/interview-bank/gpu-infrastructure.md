@@ -1052,3 +1052,133 @@ newer GPUs make per-token cost fall.
 **Chapter:** [H8](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md).
 
 </details>
+
+---
+
+### GPU-37 GPU utilisation during training is 35%. How do you find out why?
+
+`ML platform, SRE · senior · training I/O`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Separating compute from everything else on the step's critical path.
+
+**Strong spoken answer.** I time the step with data already on the GPU and compare it with the real step. If the gap
+is input, it's data starvation. In my lab a 43 ms GPU-only step took 118 to 133 ms with one DataLoader worker, about
+35% busy, and about 90% with four workers. Otherwise I look at gradient exchange that doesn't overlap compute (per-rank
+timing, NCCL bus bandwidth) and at blocking checkpoints, which show up as periodic stalls. The fixes are, in turn:
+workers, pinned memory and preprocessed shards; bucketing and overlap; async checkpoints.
+
+**Follow-up chain.**
+
+1. *More workers didn't help.* In the lab, 16 workers without pinned memory were slower than 4; pinned memory fixed
+   it. Profile CPU contention and copies.
+
+**Weak answer and red flags.** "Buy faster GPUs."
+
+**Chapter:** [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
+
+</details>
+
+---
+
+### GPU-38 How often should a large training job checkpoint?
+
+`ML platform · senior · checkpointing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A quantitative interval, not a habit.
+
+**Strong spoken answer.** Use Young's approximation: interval ≈ √(2 × checkpoint cost × job MTBF), where the job MTBF
+is the node MTBF divided by the node count. A 3 GiB checkpoint cost 3.3 s blocking in my lab. At an 8-hour job MTBF
+that gives about 7 minutes and 0.75% overhead. Cutting the cost (staging to CPU and writing in the background blocked
+only 1.2 to 1.4 s) shortens the interval at the same overhead. Large jobs end up checkpointing every few minutes,
+asynchronously and sharded.
+
+**Follow-up chain.**
+
+1. *Where do checkpoints go?* Local NVMe first, then durable storage, so the stall is the local write.
+
+**Weak answer and red flags.** "Every hour" or "every epoch" without reference to failure rates.
+
+**Chapter:** [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
+
+</details>
+
+---
+
+### GPU-39 What network traffic does an all-reduce create?
+
+`Infra · senior · collectives`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The 2(n−1)/n rule and its consequences.
+
+**Strong spoken answer.** A ring all-reduce is a reduce-scatter then an all-gather. Each rank sends and receives
+2(n−1)/n times the buffer, approaching twice the gradient size, every step, all ranks at once. I measured it with
+gloo on loopback: 1.0, 1.5 and 1.75 times 64 MiB per rank for 2, 4 and 8 ranks, within 0.1% of the formula. So the
+time depends on per-rank bandwidth more than on the number of ranks. The slowest link or NIC sets the pace for the
+whole job, which is why rail-optimised fabrics, RDMA and topology-aware placement matter.
+
+**Follow-up chain.**
+
+1. *How does NCCL choose?* By topology: ring, tree, CollNet, NVLink SHARP (NVLS), PAT; `NCCL_ALGO` restricts it.
+
+**Weak answer and red flags.** "Each GPU sends its gradients to every other GPU."
+
+**Chapter:** [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
+
+</details>
+
+---
+
+### GPU-40 What are GPUDirect RDMA and GPUDirect Storage?
+
+`Infra · fundamental · interconnect`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The CPU-bypass data paths.
+
+**Strong spoken answer.** GPUDirect RDMA gives a third-party PCIe device, typically an RDMA NIC, a direct path to GPU
+memory, so inter-node transfers skip host memory. It needs the NIC and GPU under the same PCIe root complex, which is
+why server topology matters. GPUDirect Storage gives a DMA path between storage and GPU memory without a bounce buffer
+in CPU memory, relieving CPU and system bandwidth for data loading and checkpoints.
+
+**Follow-up chain.**
+
+1. *How do you check the topology?* `nvidia-smi topo -m` shows GPU, NIC and CPU relationships (H1).
+
+**Weak answer and red flags.** Confusing GPUDirect with NVLink.
+
+**Chapter:** [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
+
+</details>
+
+---
+
+### GPU-41 An NCCL job hangs at start on a new cluster. What do you check?
+
+`SRE · senior · NCCL`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Practical NCCL debugging.
+
+**Strong spoken answer.** Turn on `NCCL_DEBUG=INFO` and read which interfaces and transports NCCL picked. Common
+causes: the wrong network interface, fixed with `NCCL_SOCKET_IFNAME`. Blocked ports between nodes. RDMA devices not
+visible in the container, so check `NCCL_IB_HCA` and the device plugin's RDMA resources. Mismatched NCCL versions
+across ranks. Or one rank never starting, for example a pod not scheduled because the job wasn't gang-scheduled. Then
+I check for a single slow or failing node with per-rank logs.
+
+**Follow-up chain.**
+
+1. *It starts but is slow.* Compare bus bandwidth with the link speed; look for a straggler or a congested port.
+
+**Weak answer and red flags.** Restarting the job repeatedly without logs.
+
+**Chapter:** [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
+
+</details>

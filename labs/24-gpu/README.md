@@ -128,3 +128,24 @@ What it does:
 
 Results go to `out/h8-<timestamp>/`: the fetched files, `prices.json` and `report.txt`. Every number after the fetch
 is computed, not measured, and the prices are those of the day the script runs.
+
+## Part H9: training I/O and all-reduce traffic (`run-h9.sh`)
+
+**Status: tested.** 8/8 checks on runs 1 and 2 on 2026-12-05.
+
+```bash
+bash labs/24-gpu/run-h9.sh   # NVIDIA GPU, Docker with --gpus, the PyTorch image; about 3 minutes
+```
+
+What it does, with `h9_train.py` in the PyTorch image (`--shm-size=8g`, which DataLoader workers need):
+
+1. **Data starvation.** A small CNN training step at batch 64, first on a batch already on the GPU, then fed by a
+   Dataset that spends CPU time per sample, with `num_workers` 0, 1, 2, 4, 8 and 16 and with `pin_memory`.
+2. **Checkpoints.** A model and Adam state of 3 GiB: a blocking `torch.save`, then a copy to CPU memory followed by a
+   background write while training steps continue.
+3. **All-reduce traffic.** 2, 4 and 8 processes with the gloo backend all-reduce 64 MiB five times, and the loopback
+   interface's transmit counter is compared with the ring formula 2(n−1)/n × size per rank.
+4. Young's checkpoint interval for several job MTBFs, computed from the measured costs.
+
+The all-reduce part runs on CPU: one GPU cannot show NCCL between GPUs. The traffic pattern is the same one NCCL's
+ring algorithm creates; the speeds are not.

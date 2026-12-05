@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H8. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H9. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -123,3 +123,16 @@ checkpointed work, not large synchronous training.
 | Bound | tok/s <= batch x bandwidth / model bytes |
 | Example | 8B FP16 H100: $7.92/M at batch 1, $0.12/M at batch 64 (computed) |
 | Spot | AWS 2 min, Azure <= 30 s notice; break-even shrinks with node count |
+
+## H9 Storage and networking for training
+
+**The 60-second version.** Only compute keeps the GPU busy; input, gradient exchange and checkpoints steal from it.
+Feed the GPU with workers and pinned memory, checkpoint at sqrt(2 x cost x job MTBF) asynchronously, and give every
+rank bandwidth for 2(n-1)/n of the gradients per step.
+
+| | |
+|---|---|
+| Starvation | GPU-only 43 ms vs 118-133 ms with 1 worker; ~90% busy with 4 (lab) |
+| Checkpoint | 3 GiB: 3.3 s blocking, 1.2-1.4 s staged async (lab); Young sqrt(2 d M) |
+| All-reduce | 2(n-1)/n x S per rank, measured within 0.1% |
+| Path | NCCL (Ring/Tree/NVLS/PAT), RDMA/EFA, GPUDirect RDMA (same root complex), GPUDirect Storage |
