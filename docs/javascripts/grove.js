@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   var KEY = 'grove.v1';
-  var DEFAULTS = { goal: 25, breaks: true, breakEvery: 25 };
+  var DEFAULTS = { goal: 25, breaks: true, breakEvery: 25, art: true };
   var REVIEW_DAYS = [3, 7, 21];
 
   function load() {
@@ -304,6 +304,7 @@
       '<h2>Settings</h2><div class="grove-settings">' +
       '<label>Daily goal <input type="number" min="5" max="240" step="5" id="g-goal" value="' + S.settings.goal + '"> minutes</label>' +
       '<label><input type="checkbox" id="g-breaks"' + (S.settings.breaks ? ' checked' : '') + '> Remind me to rest my eyes every <input type="number" min="10" max="90" step="5" id="g-every" value="' + S.settings.breakEvery + '"> minutes of reading</label>' +
+      '<label><input type="checkbox" id="g-art"' + (S.settings.art ? ' checked' : '') + '> Show the faint fern, branch and ridge in the background</label>' +
       '<p class="grove-meta">Progress is stored only in this browser. Export it to move to another browser or keep a backup.</p>' +
       '<p><button class="grove-btn grove-btn--ghost" id="g-export">Export progress</button> <label class="grove-btn grove-btn--ghost" style="display:inline-flex">Import<input type="file" id="g-import" accept="application/json" hidden></label> ' +
       '<button class="grove-btn grove-btn--ghost" id="g-reset">Reset everything</button></p></div>';
@@ -313,6 +314,7 @@
     else { var ul = document.createElement('ul'); due.forEach(function (r) { var li = document.createElement('li'); li.appendChild(reviewLink(r)); ul.appendChild(li); }); box.appendChild(ul); }
     document.getElementById('g-goal').onchange = function () { S.settings.goal = Math.max(5, +this.value || 25); save(); renderPill(); };
     document.getElementById('g-breaks').onchange = function () { S.settings.breaks = this.checked; save(); };
+    document.getElementById('g-art').onchange = function () { S.settings.art = this.checked; save(); renderArt(); };
     document.getElementById('g-every').onchange = function () { S.settings.breakEvery = Math.max(10, +this.value || 25); save(); };
     document.getElementById('g-export').onclick = function () {
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
@@ -330,8 +332,19 @@
   function stat(v, l) { return '<div class="grove-stat"><div class="v">' + esc(v) + '</div><div class="l">' + esc(l) + '</div></div>'; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  /* ---------- background watermarks ---------- */
+  function renderArt() {
+    if (!document.querySelector('.grove-art')) {
+      ['ridge', 'branch', 'fern'].forEach(function (k) {
+        var d = document.createElement('div'); d.className = 'grove-art grove-art--' + k; d.setAttribute('aria-hidden', 'true');
+        document.body.insertBefore(d, document.body.firstChild);
+      });
+    }
+    document.body.classList.toggle('grove-noart', !S.settings.art);
+  }
+
   function start() {
-    renderPill(); wireChecks(); renderCard(); trackPosition(); renderResume(); renderDashboard();
+    renderArt(); renderPill(); wireChecks(); renderCard(); trackPosition(); renderResume(); renderDashboard();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

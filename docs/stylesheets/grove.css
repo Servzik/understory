@@ -160,3 +160,33 @@
 @media (prefers-reduced-motion: reduce) {
   .grove-toast, .grove-bar > span, .grove-btn { transition: none; }
 }
+
+/* ---------- Background watermarks: a fern, a leafy branch and a mountain ridge ----------
+   Fixed, very faint, tinted from the theme via CSS masks, behind all content and never clickable. Placed at the
+   edges (corners and the bottom strip) so they sit beside the text, not under it. Off: Settings on "Your grove". */
+[data-md-color-scheme="default"] { --grove-art: rgba(79, 111, 92, 0.065); --grove-art-soft: rgba(79, 111, 92, 0.05); }
+[data-md-color-scheme="slate"]   { --grove-art: rgba(143, 179, 154, 0.055); --grove-art-soft: rgba(143, 179, 154, 0.04); }
+.md-container { position: relative; z-index: 1; }
+.grove-art {
+  position: fixed; z-index: 0; pointer-events: none; background-color: var(--grove-art);
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain;
+}
+.grove-art--fern {
+  right: -4.5rem; bottom: 3rem; width: 19rem; height: 24rem; transform: rotate(-6deg);
+  -webkit-mask-image: url("../assets/grove/fern.svg"); mask-image: url("../assets/grove/fern.svg");
+  -webkit-mask-position: bottom right; mask-position: bottom right;
+}
+.grove-art--branch {
+  left: -1rem; top: 3.4rem; width: 22rem; height: 11.5rem;
+  -webkit-mask-image: url("../assets/grove/branch.svg"); mask-image: url("../assets/grove/branch.svg");
+  -webkit-mask-position: top left; mask-position: top left;
+}
+.grove-art--ridge {
+  left: 0; right: 0; bottom: 0; height: 7.5rem; background-color: var(--grove-art-soft);
+  -webkit-mask-image: url("../assets/grove/ridge.svg"); mask-image: url("../assets/grove/ridge.svg");
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+}
+@media (max-width: 76.1875em) { .grove-art--fern { width: 13rem; height: 16rem; right: -3rem; } .grove-art--branch { width: 15rem; height: 8rem; } }
+@media (max-width: 44.9375em) { .grove-art--branch, .grove-art--fern { display: none; } .grove-art--ridge { height: 4.5rem; } }
+body.grove-noart .grove-art { display: none; }
+@media print { .grove-art { display: none; } }
