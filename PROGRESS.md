@@ -3,13 +3,9 @@
 **Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). The P2 parts H (AI and GPU infrastructure) and I (network engineering) are complete, so every chapter in the plan is written. Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** none in the plan: every part, A to N, is written. Open items: the E4 tfpolicy follow-up (deferred by the user) and any review or revision the user asks for. For each, read its
-`CONTENT_PLAN.md` entry and the part's index, measure on kind or locally what can be measured, label the rest, and
-wire it like the Part J chapters (nav, part index, bank, flashcards, cheat sheet, LABS.md, PROGRESS.md). The E4
-tfpolicy follow-up stays deferred by the user. The user asked (2026-12-02) not to stop between chapters.
-Docker Desktop must be running. act 0.2.97 is installed in `~/go/bin`.
-An E4 follow-up stays open: an enforced Terraform Policy run needs the `tfpolicy` plugin, which the user
-chose not to add for now (2026-11-23).
+**Next exact step:** none in the plan: every part, A to N, is written. Open items: the E4 tfpolicy follow-up
+(deferred by the user, 2026-11-23: an enforced Terraform Policy run needs the `tfpolicy` plugin) and any review or
+revision the user asks for. Docker Desktop must be running for the labs. act 0.2.97 is installed in `~/go/bin`.
 
 ## Done
 
