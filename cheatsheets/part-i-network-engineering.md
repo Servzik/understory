@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I10. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I11 (Part I complete). Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -143,3 +143,16 @@ rail-optimised fabrics, spread transfers over many channels, and prefer marking 
 | Ring step (measured) | 4 flows: ~188 of 400 Mbit/s on 3 of 4 hosts; 16 flows: ~375 |
 | Incast (measured) | drop-tail 54 ms; fq_codel 0.7 ms + ~5,800 retransmits; + ECN 1-2 retransmits |
 | PFC | prevents drops, risks storms and deadlock; watchdogs |
+
+## I11 Network troubleshooting methodology
+
+**The 60-second version.** Scope and change first; then name, route, reach, port, size, application; the first failing
+layer is where to look; bisect from both ends and capture on both sides of a suspect device.
+
+| Symptom | Layer (measured) |
+|---|---|
+| Wrong address | name |
+| No ping, traceroute stops, router has no route | network path |
+| Ping fine, TCP times out | filter |
+| Refused at once | service |
+| Small fine, large hangs | MTU |

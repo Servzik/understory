@@ -389,3 +389,90 @@ or repair the bad node with DCGM validation before it returns. Chapters
 [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md), [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
 
 </details>
+
+---
+
+### TS-15 "Service A cannot reach service B."
+
+`Network, SRE · senior · methodology`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Scope and change.** Who is affected, since when, what changed (deploys, DNS, routing, firewall, certificates).
+2. **Name.** Does A resolve B to the right address? In the I11 lab a wrong `/etc/hosts` entry sent every later test
+   to the wrong host.
+3. **Route and reach.** `ip route get`, ping, traceroute: where does the path stop? Then ask that hop's routing table.
+4. **Port.** Refused at once means B's host is reachable and nothing listens; a timeout with working ping means a
+   filter.
+5. **Size and application.** Large transfers (MTU), TLS, HTTP status and logs.
+
+**Root causes, most likely first.** A recent change (security group, NetworkPolicy, DNS record), the service down or
+listening on the wrong address, a filtered route, an MTU problem through an overlay or VPN.
+
+**Fix.** Whatever the first failing layer shows; then add a synthetic probe so the next occurrence is caught by
+monitoring. Chapter [I11](../09-network-engineering/11-network-troubleshooting.md).
+
+</details>
+
+---
+
+### TS-16 "Small API calls work, but uploads and big responses hang."
+
+`Network · senior · MTU`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Confirm the size dependence.** Request a small and a large object; in the I11 lab the 100 kB response returned
+   its HTTP 200 header and then no body.
+2. **Probe the path MTU.** DF probes of decreasing size from both ends (`ping -M do -s`, or `vx_mtu.py` from I4).
+3. **Look for encapsulation.** VXLAN (50 bytes, I4), VPNs, GRE or IPsec on the path.
+4. **Check ICMP.** Is "fragmentation needed" filtered anywhere, so senders never learn the smaller MTU?
+
+**Root causes, most likely first.** An overlay or tunnel with an unadjusted MTU, ICMP blocked by a firewall, an
+interface with a mismatched MTU.
+
+**Fix.** Allow ICMP type 3 code 4, clamp TCP MSS on the tunnel, raise the underlay MTU or lower the tenant MTU.
+Chapters [I4](../09-network-engineering/04-vxlan-evpn-sdn.md), [I11](../09-network-engineering/11-network-troubleshooting.md).
+
+</details>
+
+---
+
+### TS-17 "About half the requests to our anycast service time out."
+
+`Network · senior · anycast`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Which clients and which PoP?** Probes from several networks; responses carry a PoP identifier.
+2. **Is a PoP announcing while unhealthy?** In the I7 lab a PoP whose service had died kept its route, and the flows
+   routed there were lost until the route was withdrawn.
+3. **Is it per flow?** If retries sometimes work, ECMP inside a provider may be splitting flows across PoPs.
+
+**Root causes, most likely first.** A PoP announcing without a health check, a partial failure behind one PoP, a
+route change moving long-lived connections.
+
+**Fix.** Withdraw the bad PoP; tie announcements to health checks; drain in stages. Chapter
+[I7](../09-network-engineering/07-cdn-anycast.md).
+
+</details>
+
+---
+
+### TS-18 "Since the spine maintenance, traffic was lost for several seconds every time."
+
+`Network · senior · operations`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **How was the device taken out?** Shutting it or its sessions down is a failure: neighbours keep sending until
+   detection (I1 and I2 labs: about 9 s with BGP's hold timer, about 1 s with BFD).
+2. **Was it drained first?** Graceful shutdown or prepending moves traffic before the work (I2 lab: no probe lost).
+3. **Detection settings.** BFD on every session? Link-down detection through intermediate devices?
+
+**Root causes, most likely first.** No drain step in the runbook, BFD missing, hold timers at defaults.
+
+**Fix.** Drain with the graceful-shutdown community or prepending, verify traffic has moved, then work; enable BFD.
+Chapters [I1](../09-network-engineering/01-clos-leaf-spine.md), [I2](../09-network-engineering/02-bgp.md).
+
+</details>

@@ -47,7 +47,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Batch scheduling](batch-scheduling.md) | 11, plus 7 in chapters H11 and H12 | in progress |
 | [LLM serving and AI platforms](llm-serving.md) | 19, plus 14 in chapters H13 to H16 | in progress |
 | [LLM and GPU observability](llm-observability.md) | 24, plus 8 in chapters H17 and H18 | complete |
-| [Network engineering](network-engineering.md) | 56, plus 40 in chapters I1 to I10 | in progress |
+| [Network engineering](network-engineering.md) | 56, plus 44 in chapters I1 to I11 | complete for Part I |
 | [Security](security.md) | 12 (with chapters D3, F9 and F10), plus 9 in chapters F9 and F10 | in progress |
 | [Platform engineering](platform.md) | 14 (one from C24), plus 26 in chapters J1 to J8 | complete for Part J |
 | [SRE and SLOs](sre-slo.md) | 4, plus 10 in chapters G1 and G2 | in progress |
@@ -56,12 +56,12 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Incident management](incident-management.md) | 9, plus 10 in chapters G10 and G11 | in progress |
 | [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
 | [Reliability patterns](reliability-patterns.md) | 16, plus 14 in chapters G13 to G15 | in progress |
-| [Troubleshooting scenarios](troubleshooting-scenarios.md) | 14, plus 5 in chapter C27 | in progress |
+| [Troubleshooting scenarios](troubleshooting-scenarios.md) | 18, plus 5 in chapter C27 | in progress |
 | [System design prompts](system-design.md) | 30 prompts, plus 55 questions in chapters K0 to K10 | complete for Part K |
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions; L9 has 12 tests in its chapter | complete for L1 to L11 |
 
-Total so far: 1038 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 1038 full-format entries, 18 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

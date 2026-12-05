@@ -3,6 +3,7 @@
   python3 lb_tools.py serve PORT            HTTP: /id returns the host name; /big returns 50 MB
   python3 lb_tools.py echo PORT             TCP: echoes each line prefixed with the host name
   python3 lb_tools.py ok PORT               HTTP: 200 "ok" for any GET or POST (a stand-in application, I9)
+  python3 lb_tools.py sizes PORT            HTTP: /small returns 3 bytes, /big 100 kB (I11)
   python3 lb_tools.py hold HOST PORT SECS   one TCP connection; sends a numbered line every 100 ms and prints one JSON
                                             object: lines answered, backends that answered, how it ended
   python3 lb_tools.py many HOST PORT N      N short HTTP requests to /id; prints the count per backend as JSON
@@ -20,6 +21,15 @@ if mode == 'serve':
         def log_message(self, *a):
             pass
     http.server.ThreadingHTTPServer(('0.0.0.0', int(sys.argv[2])), H).serve_forever()
+elif mode == 'sizes':   # I11: /small returns 3 bytes, /big returns 100 kB
+    class Z(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'x' * 102400 if self.path == '/big' else b'ok\n'
+            self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, *a):
+            pass
+    http.server.ThreadingHTTPServer(('0.0.0.0', int(sys.argv[2])), Z).serve_forever()
 elif mode == 'ok':
     class O(http.server.BaseHTTPRequestHandler):
         def reply(self):

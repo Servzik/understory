@@ -221,6 +221,7 @@ nav:
       - I8 Zero trust networking: 09-network-engineering/08-zero-trust.md
       - I9 Firewall and WAF design: 09-network-engineering/09-firewall-waf.md
       - "I10 Fabrics for AI clusters: InfiniBand, RoCE, congestion control": 09-network-engineering/10-ai-cluster-fabrics.md
+      - I11 Network troubleshooting methodology: 09-network-engineering/11-network-troubleshooting.md
   - J. Platform Engineering:
       - 10-platform-engineering/index.md
       - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md

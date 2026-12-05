@@ -359,3 +359,30 @@ port's queue is drop-tail, then fq_codel without ECN, then fq_codel with ECN (se
 
 Output in `out/i10-<timestamp>/`: `collide.txt`, `ring-*.json`, `incast-*.json`, `mice-*.json`, `qdisc-*.txt`,
 `summary.txt`, `facts.json`, `checks.txt`.
+
+## Part I11: diagnosing injected faults layer by layer (`run-i11.sh`)
+
+**Status: tested.** 10/10 checks on runs 1 and 2 of the final script on 2026-12-06. Earlier: the first run passed
+9/10, because `i11_diag.py` counted traceroute's `*` as a hop; it now ignores them. With that fixed, two runs passed
+9/10 on a check expecting the route-filter traceroute to stop at leaf 1: no hop answered at all (leaf 1, with no
+route, apparently rate-limited its ICMP after the pings). The script now records leaf 1's own `ip route get`, the
+next step a person would take, and checks that instead. The diagnoses themselves were the same in every run.
+
+```bash
+bash labs/25-network-fabric/run-i11.sh     # about 3 minutes on Docker Desktop for Windows
+```
+
+The I1 BGP fabric; host 4 runs `lb_tools.py sizes` on 8080 (/small 3 bytes, /big 100 kB); host 1 resolves
+`svc.lab.test` from `/etc/hosts` and runs `i11_diag.py svc.lab.test 8080 172.16.4.10` after each fault.
+
+| Fault (runs 1 and 2) | Verdict | Evidence |
+|---|---|---|
+| none | none | all layers fine; 3 B and 100 kB responses |
+| `/etc/hosts` → 172.16.4.99 | name | resolved to 172.16.4.99 |
+| BGP prefix list on spines denies 172.16.4.0/24 from leaf 4 | network path | no ping, no traceroute hop; leaf 1: "Network unreachable" |
+| host 4 drops TCP 8080 | filter | ping fine; TCP timeout after 3 s |
+| leaf 1 LAN MTU 1300, host 4 drops ICMP frag-needed | MTU | 3 B fine; 100 kB: "200 0" (header, no body) in 5 s |
+| service stopped | service | refused at once |
+| all repaired | none | as baseline |
+
+Output in `out/i11-<timestamp>/`: `diag.txt` (one JSON per fault), `route-leaf1.txt`, `checks.txt`.

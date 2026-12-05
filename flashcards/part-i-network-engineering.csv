@@ -83,3 +83,8 @@
 "Ring step measured (4 flows/host, 4x100M uplinks)?","Three of four hosts got ~188 Mbit/s (two uplinks); 16 flows: all ~375 but slowest flow ~5-6 Mbit/s.","part-i i10 senior"
 "Incast: drop-tail vs AQM vs ECN (lab)?","Drop-tail: mice ~54 ms; fq_codel: 0.7 ms but ~5,800 retransmits; fq_codel+ECN: 0.7 ms, 1-2 retransmits.","part-i i10 senior"
 "Rail-optimised fabric?","NIC k of every server to leaf k, so same-rank GPU traffic crosses one switch; 1:1 fabrics, separate back end.","part-i i10 fundamental"
+"Troubleshooting order for 'A cannot reach B'?","Scope and change; name; route; reach and path; port; size; application. First failing layer = where to look; then bisect from both ends.","part-i i11 fundamental"
+"Connection refused vs timeout?","Refused: immediate RST, host reachable, nothing listening. Timeout: something dropped SYN or reply (filter, route, dead host).","part-i i11 fundamental"
+"Ping works, TCP port times out?","A filter: security group, host firewall, NetworkPolicy (lab: host dropping TCP 8080).","part-i i11 fundamental"
+"Small responses work, large hang?","MTU black hole: lab 100 kB gave HTTP 200 header then 0 body bytes; check DF probes, overlays, ICMP frag-needed, MSS clamping.","part-i i11 senior"
+"Traceroute stops: what next?","Ask the last answering device (route table, ACLs); the fault may be the next hop or the return path (lab: leaf 1 'Network unreachable').","part-i i11 senior"

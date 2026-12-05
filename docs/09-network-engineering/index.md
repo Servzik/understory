@@ -1,6 +1,6 @@
 # Part I: Network Engineering depth
 
-Chapters I1 to I10 are written; the others are planned. The lab is `labs/25-network-fabric`
+All chapters, I1 to I11, are written. The lab is `labs/25-network-fabric`
 ([lab page](../labs/network-fabric.md)). The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
@@ -17,4 +17,4 @@ are in `PROGRESS.md`.
 | I8 | [Zero trust networking](08-zero-trust.md) | P2 | written |
 | I9 | [Firewall and WAF design](09-firewall-waf.md) | P2 | written |
 | I10 | [Fabrics for AI clusters: InfiniBand, RoCE, congestion control](10-ai-cluster-fabrics.md) | P2 | written |
-| I11 | Network troubleshooting methodology | P2 | planned |
+| I11 | [Network troubleshooting methodology](11-network-troubleshooting.md) | P2 | written |
