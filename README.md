@@ -1,4 +1,10 @@
-# Senior DevOps / SRE / Platform / Network Interview Handbook
+# Understory
+
+**A field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and
+AI-infrastructure roles.
+
+In a forest, the understory is the layer of growth between the canopy and the forest floor, mostly out of sight from
+above. Infrastructure is the understory of software: rarely seen by its users, and relied on by everything they do.
 
 A study system for senior and staff-level infrastructure interviews: chapters that go from first
 principles to production failure modes, runnable labs, an interview bank, flashcards and cheat sheets.

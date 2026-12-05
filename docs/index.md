@@ -1,8 +1,13 @@
-# Senior DevOps / SRE / Platform / Network Interview Handbook
+# Understory
 
-A handbook, lab set and interview bank for senior and staff-level infrastructure interviews.
-It is built to make you understand systems well enough to answer questions you have never seen,
-not to recite answers.
+**A field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and
+AI-infrastructure roles.
+
+In a forest, the understory is the layer of growth between the canopy and the forest floor, mostly out of sight from
+above. Infrastructure is the understory of software: rarely seen by its users, and relied on by everything they do.
+
+It is a handbook, lab set and interview bank, built to make you understand systems well enough to answer questions
+you have never seen, not to recite answers.
 
 <div id="grove-resume"></div>
 

@@ -1,5 +1,5 @@
-site_name: Senior DevOps / SRE / Platform Interview Handbook
-site_description: From first principles to staff-level depth, with labs and an interview bank.
+site_name: Understory
+site_description: "Understory: a field guide to infrastructure interviews. Senior and staff DevOps, SRE, platform, network and AI-infrastructure roles, from first principles to staff-level depth, with labs and an interview bank."
 docs_dir: docs
 site_dir: site
 use_directory_urls: true
