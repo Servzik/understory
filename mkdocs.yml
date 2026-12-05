@@ -34,8 +34,8 @@ theme:
   font:
     text: Source Sans 3
     code: JetBrains Mono
-  icon:
-    logo: material/leaf
+  logo: assets/understory.svg
+  favicon: assets/understory.svg
 
 extra_css:
   - stylesheets/grove.css

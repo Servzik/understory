@@ -1,3 +1,5 @@
+![Understory logo: a forest canopy, a sprout beneath it and roots that form a small network](assets/understory.svg){ width="110" align=right }
+
 # Understory
 
 **A field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and

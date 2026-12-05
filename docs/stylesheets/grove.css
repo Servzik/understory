@@ -77,7 +77,8 @@
 .md-typeset details { border-color: var(--grove-leaf); }
 .md-typeset blockquote { border-left-color: var(--grove-leaf); color: var(--md-default-fg-color--light); background: var(--grove-surface); border-radius: 0 var(--grove-radius) var(--grove-radius) 0; padding: 0.4em 1em; }
 
-/* Header: calm, no harsh shadow. */
+/* Header: calm, no harsh shadow; the Understory mark a little larger than Material's default logo size. */
+.md-header__button.md-logo img { height: 1.7rem; width: 1.7rem; }
 .md-header { box-shadow: none; }
 .md-header--shadow { box-shadow: 0 1px 0 color-mix(in srgb, var(--md-default-fg-color) 12%, transparent); }
 .md-tabs { background: var(--md-primary-fg-color--dark); }

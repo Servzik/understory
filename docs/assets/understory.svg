@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">Understory</title>
+  <!-- Understory: the forest canopy above, new growth beneath it, and roots below that form a small network:
+       the layer of infrastructure that the visible software grows from. -->
+  <defs>
+    <clipPath id="badge"><circle cx="32" cy="32" r="31"/></clipPath>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="#24362c"/>
+  <g clip-path="url(#badge)">
+    <!-- canopy: overlapping tree crowns with a level underside -->
+    <g fill="#8fb39a">
+      <circle cx="17" cy="23" r="9"/>
+      <circle cx="32" cy="16" r="11"/>
+      <circle cx="47" cy="23" r="9"/>
+      <circle cx="25" cy="21" r="8"/>
+      <circle cx="39" cy="21" r="8"/>
+      <rect x="8" y="21" width="48" height="6"/>
+    </g>
+    <!-- crown highlights for depth -->
+    <g fill="#a9c7b2">
+      <circle cx="30" cy="12.5" r="4"/>
+      <circle cx="15.5" cy="20" r="2.6"/>
+      <circle cx="45" cy="19.5" r="2.6"/>
+    </g>
+  </g>
+  <!-- ground line -->
+  <path d="M13 42 H51" stroke="#8fb39a" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+  <!-- the understory: a sprout in the light beneath the canopy -->
+  <path d="M32 42 V31.5" stroke="#e8c98f" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M32 37 C26.5 37 23.5 33.8 23 29.8 C28 29.8 31.5 32.6 32 37 Z" fill="#e0b36a"/>
+  <path d="M32 34 C37.5 34 40.5 30.8 41 26.8 C36 26.8 32.5 29.6 32 34 Z" fill="#e0b36a"/>
+  <!-- roots as a network: three linked nodes -->
+  <path d="M32 42 L20.5 51.5 M32 42 V55 M32 42 L43.5 51.5 M20.5 51.5 L32 55 L43.5 51.5" fill="none" stroke="#8fb39a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="20.5" cy="51.5" r="3" fill="#e0b36a"/>
+  <circle cx="32" cy="55" r="3" fill="#e0b36a"/>
+  <circle cx="43.5" cy="51.5" r="3" fill="#e0b36a"/>
+  <circle cx="32" cy="32" r="31" fill="none" stroke="#8fb39a" stroke-opacity="0.35" stroke-width="1.5"/>
+</svg>
