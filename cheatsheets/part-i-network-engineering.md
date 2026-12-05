@@ -1,0 +1,21 @@
+# Part I cheat sheet: network engineering
+
+Sections are added as each Part I chapter is written. Written so far: I1. Figures marked measured come from the
+handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
+arithmetic.
+
+## I1 Data-centre topologies: Clos and leaf-spine
+
+**The 60-second version.** Every leaf connects to every spine; spines = leaf uplinks; leaves ≤ spine ports.
+Oversubscription = leaf down ÷ leaf up, kept at the leaf. ECMP spreads flows, not packets. A spine failure costs 1/N
+of capacity plus loss for its flows until detection (the BGP hold time without BFD); a leaf failure takes its
+single-homed servers.
+
+| | |
+|---|---|
+| Sizing | 48x25G down, 8x100G up: 1.5:1, 8 spines, 64-port spines: 64 leaves, 3,072 ports (computed) |
+| Five stages | pods joined by super-spines: 98,304 ports from the same parts (computed) |
+| ECMP | 16 flows ~190 Mbit/s over 2 x 100; 1 flow 95; 8 flows once all on one spine: 95 (measured) |
+| Spine fails | throughput halves; flows via it lost ~9 s (hold time) (measured) |
+| Control plane hangs | routes withdrawn, no loss (measured) |
+| ASNs | spines share one, each leaf its own (RFC 7938) |

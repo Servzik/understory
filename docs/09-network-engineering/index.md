@@ -1,14 +1,13 @@
-<!-- GENERATED from CONTENT_PLAN.md by tools/gen_part_indexes.py; remove this line when hand-editing -->
-
 # Part I: Network Engineering depth
 
-This part is planned but not written yet. The outline, learning objectives and the questions each
+Chapter I1 is written; the others are planned. The lab is `labs/25-network-fabric`
+([lab page](../labs/network-fabric.md)). The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
 | Id | Chapter | Priority | Status |
 |---|---|---|---|
-| I1 | Data-centre topologies: Clos and leaf-spine | P2 | planned |
+| I1 | [Data-centre topologies: Clos and leaf-spine](01-clos-leaf-spine.md) | P2 | written |
 | I2 | BGP | P2 | planned |
 | I3 | OSPF, IS-IS and ECMP | P2 | planned |
 | I4 | VXLAN, EVPN and SDN | P2 | planned |

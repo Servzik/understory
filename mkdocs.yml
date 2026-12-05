@@ -211,6 +211,7 @@ nav:
       - "H18 GPU and node signals: DCGM": 08-ai-gpu-infra/18-gpu-node-signals-dcgm.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
+      - "I1 Data-centre topologies: Clos and leaf-spine": 09-network-engineering/01-clos-leaf-spine.md
   - J. Platform Engineering:
       - 10-platform-engineering/index.md
       - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md
@@ -290,6 +291,7 @@ nav:
       - Batch scheduling: interview-bank/batch-scheduling.md
       - LLM serving: interview-bank/llm-serving.md
       - LLM and GPU observability: interview-bank/llm-observability.md
+      - Network engineering: interview-bank/network-engineering.md
       - Security: interview-bank/security.md
       - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md
@@ -326,4 +328,5 @@ nav:
       - A real GPU: labs/gpu.md
       - GPUs in Kubernetes: labs/simulated-gpu.md
       - Kueue: labs/kueue.md
+      - Network fabric: labs/network-fabric.md
   - Glossary: glossary.md
