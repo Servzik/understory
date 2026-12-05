@@ -917,3 +917,138 @@ example `minCount (8) cannot be satisfied`.
 **Chapter:** [H6](../08-ai-gpu-infra/06-scheduling-gpus.md).
 
 </details>
+
+---
+
+### GPU-32 How do you get GPU capacity in the cloud at all?
+
+`Platform, Infra · senior · capacity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that GPU capacity is bought, not assumed.
+
+**Strong spoken answer.** There are four ways, each with a catch. On-demand works if the region has stock and your
+quota allows it; AWS counts On-Demand quota in vCPUs, and one `p5.48xlarge` is 192 of them. Reservations and
+commitments guarantee capacity or a discount for years, and you pay when idle. Time-boxed blocks such as AWS
+Capacity Blocks reserve instances for days or weeks, booked up to eight weeks ahead. Spot is cheap and revocable. I
+plan a baseline on commitments, bursts on blocks or on-demand, tolerant work on spot, and file quota requests weeks
+ahead.
+
+**Follow-up chain.**
+
+1. *What if a region has no stock?* Other zones and regions, another instance generation, or a block booked ahead.
+
+**Weak answer and red flags.** "Just launch more instances."
+
+**Chapter:** [H8](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md).
+
+</details>
+
+---
+
+### GPU-33 What does a million tokens cost on an H100?
+
+`ML platform · senior · cost`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Unit economics from first principles.
+
+**Strong spoken answer.** It depends on the price per GPU-hour, divided by tokens per hour. For decode the tokens are
+bounded by memory bandwidth over model bytes, times batch. An 8B FP16 model reads 16 GB per step, so an H100 at
+3.35 TB/s tops out near 209 tokens/s at batch 1. At $5.97 per GPU-hour, the AWS Capacity Block price I fetched, that
+is about $7.92 per million tokens. At batch 64 the bound is 13,400 tokens/s, about 12 cents. Those are floors: real
+stacks also read the KV cache, run attention and idle between requests, so I'd measure tokens per GPU-hour on the
+real service.
+
+**Follow-up chain.**
+
+1. *Biggest lever?* Batching (64 times here), then precision (FP8 halves bytes), then price (spot about 2.6 times).
+
+**Weak answer and red flags.** Quoting a number without a batch size or utilisation.
+
+**Chapter:** [H8](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md).
+
+</details>
+
+---
+
+### GPU-34 When is spot viable for GPU workloads?
+
+`SRE, Platform · senior · spot`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A quantitative answer, not "for fault-tolerant work".
+
+**Strong spoken answer.** When the work lost to interruptions leaves spot cheaper than the alternative. Each
+interruption loses about half a checkpoint interval plus restart time. With Azure's H100 spot at 18.5% of
+pay-as-you-go, a single-node job with hourly checkpoints stays cheaper on spot even at about one interruption per
+hour. A synchronous job stops when any node goes, though. At 128 nodes the break-even is one interruption per node
+every ~118 hours. So spot suits inference replicas, batch jobs and checkpointed small jobs, not large synchronous
+training. Notice is short: two minutes on AWS, up to 30 seconds on Azure.
+
+**Follow-up chain.**
+
+1. *What does the AWS Spot Advisor say about GPUs?* On the day I fetched it, `p5.48xlarge` was in the <5%
+   interruption band with 57% savings; `g6.xlarge` was >20%.
+
+**Weak answer and red flags.** Ignoring node count, or assuming 8-GPU spot capacity is available.
+
+**Chapter:** [H8](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md).
+
+</details>
+
+---
+
+### GPU-35 Which instance family for training, which for inference?
+
+`Infra · fundamental · instances`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Matching hardware to workload shape.
+
+**Strong spoken answer.** Training needs many GPUs talking fast: 8-GPU instances with NVSwitch inside and RDMA
+between, like AWS `p5.48xlarge` (8 × H100, 3,200 Gbps EFA) or H200 versions with more memory. Inference is priced per
+token and needs memory for the model and its KV cache, so I pick the smallest GPU that fits with a good batch: L40S or
+L4 instances (`g6e`, `g6`), even fractional L4s for small models. Large models that don't fit one GPU go back to the
+8-GPU instances.
+
+**Follow-up chain.**
+
+1. *Why not train on L4s?* Little memory per GPU and slow links between them: collectives dominate (H9).
+
+**Weak answer and red flags.** "Always the newest GPU."
+
+**Chapter:** [H8](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md).
+
+</details>
+
+---
+
+### GPU-36 Is a 3-year GPU reservation a good deal?
+
+`Platform · staff · cost`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Commitments as a utilisation bet.
+
+**Strong spoken answer.** Only for capacity you will keep busy. On Azure, a 3-year reservation for an 8×H100 VM was
+56% below pay-as-you-go on the day I checked, about $5.40 per GPU-hour. It is paid whether used or not, though, and it
+locks you to one GPU generation for three years. I size reservations to the measured baseline, the utilisation floor
+over a quarter. Peaks go on blocks or on-demand. Before signing, I compare against shorter terms and against how fast
+newer GPUs make per-token cost fall.
+
+**Follow-up chain.**
+
+1. *Break-even utilisation?* The reserved price divided by the on-demand price: 44% busy for the 3-year term here,
+   computed.
+
+**Weak answer and red flags.** "It's half price."
+
+**Chapter:** [H8](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md).
+
+</details>

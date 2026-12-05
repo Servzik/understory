@@ -108,3 +108,23 @@ What you should now be able to explain: what a GPU container's image contains an
 injection paths and what each does with `NVIDIA_*` variables, and the CUDA compatibility rules with the error each
 mismatch produces.
 
+
+## Part H8: what a GPU-hour costs (`run-h8.sh`)
+
+**Status: tested.** 5/5 checks on runs 1 and 2 on 2026-12-05. The first attempt failed when the AWS pricing page
+reset the connection; the fetch now retries with a pause.
+
+```bash
+bash labs/24-gpu/run-h8.sh   # internet only, no GPU, no cloud account; about 30 seconds
+```
+
+What it does:
+
+1. Fetches public prices: the Azure Retail Prices API for `Standard_ND96isr_H100_v5` in `eastus`, the AWS Capacity
+   Blocks for ML pricing page, and the AWS Spot Instance Advisor data.
+2. Runs `h8_cost.py`: per-GPU-hour prices and discounts; an upper bound on decode tokens per second and the cost per
+   million tokens for an 8B and a 70B model at several batch sizes (bandwidth roofline, H1); and spot break-even
+   interruption rates for several checkpoint intervals and job sizes.
+
+Results go to `out/h8-<timestamp>/`: the fetched files, `prices.json` and `report.txt`. Every number after the fetch
+is computed, not measured, and the prices are those of the day the script runs.

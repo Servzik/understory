@@ -1,6 +1,6 @@
 # Part H: AI and GPU Infrastructure
 
-Chapters H1 to H7 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters H1 to H8 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -13,7 +13,7 @@ are in `PROGRESS.md`.
 | H5 | [Sharing GPUs: time-slicing, MIG, MPS, vGPU](05-sharing-gpus.md) | P2 | written |
 | H6 | [Scheduling GPUs: bin-packing, topology, gang scheduling](06-scheduling-gpus.md) | P2 | written |
 | H7 | [Simulated GPU nodes](07-simulated-gpu-nodes.md) | P2 | written |
-| H8 | Cloud GPU infrastructure: instances, capacity, cost | P2 | planned |
+| H8 | [Cloud GPU infrastructure: instances, capacity, cost](08-cloud-gpu-infrastructure.md) | P2 | written |
 | H9 | Storage and networking for training | P2 | planned |
 | H10 | GPU failures and node remediation | P2 | planned |
 | H11 | Kueue in depth | P2 | planned |

@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H7. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H8. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -109,3 +109,17 @@ kubelet. Both test everything Kubernetes does with a GPU resource and nothing th
 | Mock plugin | real Allocate, fake devices: pod gets IDs, CUDA says no driver (measured) |
 | Shows | scheduling, quotas, controllers, fragmentation at scale |
 | Hides | performance, drivers, XIDs, NCCL, NUMA, capacity |
+
+## H8 Cloud GPU infrastructure: instances, capacity, cost
+
+**The 60-second version.** Capacity is bought four ways (on-demand, reservations, blocks, spot). Cost per token is
+price per GPU-hour over tokens per hour; batching moves it far more than discounts. Spot pays for small or
+checkpointed work, not large synchronous training.
+
+| | |
+|---|---|
+| Fetched 2026-12-05 | Azure 8xH100 per GPU-h: $12.29 / $7.87 (1y) / $5.40 (3y) / $2.27 spot; AWS P5 block $5.97 |
+| $/M tokens | $/GPU-h x GPUs / (tok/s x 3,600) x 10^6 |
+| Bound | tok/s <= batch x bandwidth / model bytes |
+| Example | 8B FP16 H100: $7.92/M at batch 1, $0.12/M at batch 64 (computed) |
+| Spot | AWS 2 min, Azure <= 30 s notice; break-even shrinks with node count |

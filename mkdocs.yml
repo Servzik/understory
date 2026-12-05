@@ -198,6 +198,7 @@ nav:
       - "H5 Sharing GPUs: time-slicing, MIG, MPS, vGPU": 08-ai-gpu-infra/05-sharing-gpus.md
       - "H6 Scheduling GPUs: bin-packing, topology, gang scheduling": 08-ai-gpu-infra/06-scheduling-gpus.md
       - H7 Simulated GPU nodes: 08-ai-gpu-infra/07-simulated-gpu-nodes.md
+      - "H8 Cloud GPU infrastructure: instances, capacity, cost": 08-ai-gpu-infra/08-cloud-gpu-infrastructure.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
