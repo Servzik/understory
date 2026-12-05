@@ -4,7 +4,8 @@
 
 Source files: H1: `labs/24-gpu/run-h1.sh` and `labs/24-gpu/h1_bench.py`; H2: `labs/24-gpu/run-h2.sh` and
 `labs/24-gpu/h2_cuda.py`; H8: `labs/24-gpu/run-h8.sh` and `labs/24-gpu/h8_cost.py`; H9:
-`labs/24-gpu/run-h9.sh` and `labs/24-gpu/h9_train.py`. Chapters: [H1: GPU fundamentals](../08-ai-gpu-infra/01-gpu-fundamentals.md),
+`labs/24-gpu/run-h9.sh` and `labs/24-gpu/h9_train.py`; H10: `labs/24-gpu/run-h10.sh` and `labs/24-gpu/h10_straggler.py`. Chapters: [H1: GPU fundamentals](../08-ai-gpu-infra/01-gpu-fundamentals.md),
 [H2: The software stack](../08-ai-gpu-infra/02-software-stack.md),
 [H8: Cloud GPU infrastructure](../08-ai-gpu-infra/08-cloud-gpu-infrastructure.md),
-[H9: Storage and networking for training](../08-ai-gpu-infra/09-storage-networking-training.md).
+[H9: Storage and networking for training](../08-ai-gpu-infra/09-storage-networking-training.md),
+[H10: GPU failures and node remediation](../08-ai-gpu-infra/10-gpu-failures-remediation.md).

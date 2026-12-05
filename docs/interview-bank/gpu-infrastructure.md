@@ -1182,3 +1182,136 @@ I check for a single slow or failing node with per-rank logs.
 **Chapter:** [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
 
 </details>
+
+---
+
+### GPU-42 Which Xids mean you should take the GPU out of service?
+
+`SRE · senior · Xid`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Using NVIDIA's catalog instead of folklore.
+
+**Strong spoken answer.** NVIDIA's Xid catalog gives an action per code. 79, the GPU fell off the bus, goes straight
+to support. 64, a failed row remap, means reset and contact support. 48, an uncorrectable ECC error, means drain and
+reset if 63 or 64 follows, and support if it keeps recurring. 95, an uncontained error, needs a GPU reset; 94 is
+contained, so only the application restarts. 92, many single-bit errors, is a support case. 13, 31, 43 and 45 are
+usually the application. The replacement decision itself is NVIDIA's field diagnostic, for example the
+row-remapping failure flag.
+
+**Follow-up chain.**
+
+1. *Where do you see Xids?* The kernel log: `NVRM: Xid` in the journal or syslog, preceded by the GPU's UUID.
+
+**Weak answer and red flags.** "Any Xid, replace the card."
+
+**Chapter:** [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md).
+
+</details>
+
+---
+
+### GPU-43 How do you find a straggler in a large training job?
+
+`SRE, ML platform · senior · stragglers`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that step time hides the culprit.
+
+**Strong spoken answer.** Every rank waits for the slowest at each all-reduce, so all step times look the same. In
+my lab eight ranks all showed 85 ms while one did 80 ms of compute and the rest 40. I compare per-rank compute
+time, or equivalently wait time: the straggler waits least. Then I look at that rank's GPU clocks and throttle
+reasons, its NIC and link, other load on its host, and its data loading. Then I replace the node or fix the cause.
+
+**Follow-up chain.**
+
+1. *Common causes?* A power- or thermally-throttled GPU, a degraded NVLink or NIC, a noisy neighbour, a slow input
+   pipeline on one rank.
+
+**Weak answer and red flags.** "Look for the node with the highest step time."
+
+**Chapter:** [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md).
+
+</details>
+
+---
+
+### GPU-44 How do you drain a bad GPU node without killing a week-long job?
+
+`Platform · senior · remediation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Coordinating maintenance with long-running work.
+
+**Strong spoken answer.** Cordon first, so nothing new lands while running work continues. The job runs under a
+PodDisruptionBudget that allows no disruptions, so a drain is refused; I measured `Cannot evict pod as it would
+violate the pod's disruption budget`, with all workers still running. The job is told to checkpoint, then the budget
+is relaxed and the drain goes through. The scheduler restarts the job from its checkpoint on healthy nodes. With DRA
+the same works per GPU through device taints. Then reset, validate with DCGM, and uncordon.
+
+**Follow-up chain.**
+
+1. *And if the GPU is failing fast?* Then the checkpoint you have is the one you restart from; the interval was
+   chosen for that (H9).
+
+**Weak answer and red flags.** `kubectl drain --force`.
+
+**Chapter:** [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md).
+
+</details>
+
+---
+
+### GPU-45 What does GPU throttling look like and how do you tell the causes apart?
+
+`SRE · fundamental · throttling`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Reading clock event reasons.
+
+**Strong spoken answer.** The SM clock sits below its maximum and `nvidia-smi` names the reason. `sw_power_cap` means
+the GPU is at its power limit. Thermal slowdown, `hw_slowdown` or power-brake reasons point at cooling or power
+delivery. Under a full load my laptop GPU ran at about 2,400 of 3,105 MHz with the power-cap reason active in every
+sample and no thermal reason. In a synchronous job, a throttled GPU becomes a straggler for everyone, so these
+reasons go on the dashboards.
+
+**Follow-up chain.**
+
+1. *Which is a hardware ticket?* Hardware thermal or power-brake slowdown on one GPU among identical peers.
+
+**Weak answer and red flags.** "Utilisation is 100%, so it's fine."
+
+**Chapter:** [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md).
+
+</details>
+
+---
+
+### GPU-46 What is row remapping and when does it lead to an RMA?
+
+`Infra · senior · memory errors`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Modern GPU memory-error handling.
+
+**Strong spoken answer.** From Ampere on, each DRAM bank has spare rows. The row remapper swaps degraded rows for
+spares in hardware, up to 512 remappings, and the change takes effect after a GPU reset. That's Xid 63, a deferred
+reset. It replaced page retirement, which allowed 64. The RMA decision is the field diagnostic's: the row-remapping
+failure flag must be set and validated, for example when a bank that already has eight uncorrectable rows remapped
+needs another. `nvidia-smi` shows it as `remapped_rows.failure`.
+
+**Follow-up chain.**
+
+1. *And error containment?* From Ampere, most uncorrectable errors only kill the application that hit them (Xid 94);
+   uncontained ones (95) need a reset.
+
+**Weak answer and red flags.** "ECC means the GPU is broken."
+
+**Chapter:** [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md).
+
+</details>

@@ -363,3 +363,29 @@ NodeLocal DNSCache; lower query volume. Chapters [C27](../03-kubernetes/27-troub
 [C13](../03-kubernetes/13-dns.md).
 
 </details>
+
+---
+
+### TS-14 "Training got 40% slower overnight, and nothing was deployed."
+
+`SRE, ML platform · senior · GPU training`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Is it every rank or one?** Step time is the same on every rank in synchronous training, so compare per-rank
+   compute (or wait) time. In the H10 lab, eight ranks all took 85 ms while one did 80 ms of compute and the rest 40.
+2. **The suspect rank's GPU.** `nvidia-smi --query-gpu=clocks.sm,power.draw,temperature.gpu,clocks_event_reasons.active`
+   and the individual reasons: power cap, thermal or hardware slowdown; then ECC and `remapped_rows`; then the kernel
+   log for `NVRM: Xid`.
+3. **The network.** NCCL bus bandwidth against the usual value, a degraded NVLink (Xid 74) or NIC, a congested switch
+   port.
+4. **The input.** That rank's data loading: GPU-only step time against the real one (H9).
+
+**Root causes, most likely first.** One throttled or degraded GPU (cooling, power, a pending reset); a degraded link
+or NIC; a slow input pipeline on one host; a noisy neighbour.
+
+**Fix.** Cordon the node, let the job checkpoint under its PodDisruptionBudget, restart on healthy nodes, and reset
+or repair the bad node with DCGM validation before it returns. Chapters
+[H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md), [H9](../08-ai-gpu-infra/09-storage-networking-training.md).
+
+</details>

@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H9. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H10. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -136,3 +136,18 @@ rank bandwidth for 2(n-1)/n of the gradients per step.
 | Checkpoint | 3 GiB: 3.3 s blocking, 1.2-1.4 s staged async (lab); Young sqrt(2 d M) |
 | All-reduce | 2(n-1)/n x S per rank, measured within 0.1% |
 | Path | NCCL (Ring/Tree/NVLS/PAT), RDMA/EFA, GPUDirect RDMA (same root complex), GPUDirect Storage |
+
+## H10 GPU failures and node remediation
+
+**The 60-second version.** Xids (kernel log) map to actions in NVIDIA's catalog; memory errors are handled by row
+remapping and containment, RMA by the field diagnostic; throttle reasons and per-rank compute find slow GPUs; drains
+wait for the job through a PDB.
+
+| | |
+|---|---|
+| App Xids | 13, 31 restart app; 43 ignore; 45 aborted |
+| Memory | 48 DBE; 63 remap (reset later); 64 remap failed; 94 contained; 95 uncontained (reset) |
+| Hardware | 79 off the bus; 74 NVLink; 119/120 GSP |
+| Throttle | clocks_event_reasons; lab: sw_power_cap 100% under load |
+| Straggler | per-rank compute / least wait (lab) |
+| Drain | cordon, PDB holds (measured), checkpoint, relax, drain, reset, DCGM, uncordon |

@@ -149,3 +149,26 @@ What it does, with `h9_train.py` in the PyTorch image (`--shm-size=8g`, which Da
 
 The all-reduce part runs on CPU: one GPU cannot show NCCL between GPUs. The traffic pattern is the same one NCCL's
 ring algorithm creates; the speeds are not.
+
+## Part H10: throttling, stragglers and a safe drain (`run-h10.sh`)
+
+**Status: tested.** 11/11 checks on runs 1 and 2 of the final script on 2026-12-05. A first version failed two checks
+because the training workers were bare pods, which `kubectl drain` refuses to evict without `--force`; they are now a
+StatefulSet.
+
+```bash
+bash labs/24-gpu/run-h10.sh   # NVIDIA GPU, Docker, kind; about 5 minutes
+KEEP=1 bash labs/24-gpu/run-h10.sh
+```
+
+What it does:
+
+1. Reads the ECC and remapped-row fields, then runs H5's full-GPU kernel (`labs/16-simulated-gpu/h5_share.py`) for
+   about a minute while `nvidia-smi` samples clocks, power, temperature and every clock event (throttle) reason every
+   500 ms.
+2. Runs `h10_straggler.py`: 8 gloo processes with 40 ms of compute per step and an all-reduce, first with no slow
+   rank, then with rank 5 at 80 ms; reports per-rank compute, step and wait times.
+3. On a kind cluster with two KWOK GPU nodes: a 4-worker StatefulSet on `gpu-a` under a PodDisruptionBudget with
+   `maxUnavailable: 0`; cordons the node, starts a new GPU pod, tries a drain, relaxes the budget, drains again.
+
+The lab GPU is a GeForce card under WSL 2: no ECC, no kernel log, so Xids and ECC events cannot be produced here.
