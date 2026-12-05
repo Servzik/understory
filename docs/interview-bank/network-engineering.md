@@ -1278,3 +1278,102 @@ logs to prune unused ones.
 **Chapter:** [I9](../09-network-engineering/09-firewall-waf.md).
 
 </details>
+
+### NE-53 InfiniBand or RoCE for a GPU cluster?
+
+`AI-infra · senior · fabrics`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Trade-offs, not brand loyalty.
+
+**Strong spoken answer.** Both carry RDMA. InfiniBand is lossless by design through credit-based flow control, has a
+subnet manager and adaptive routing, and is the proven choice for the largest training clusters, at the cost of a
+separate fabric, skills and supplier. RoCE v2 runs RDMA over UDP/IP on Ethernet switches the team already operates,
+but needs ECN with DCQCN tuned so queues stay short, and PFC as a safety net with its risks of pause storms and
+deadlock. Newer Ethernet designs add packet spraying and loss tolerance to close the gap.
+
+**Follow-up chain.**
+
+1. *What would you measure in acceptance?* NCCL all-reduce bus bandwidth at scale, tail step time, pause and ECN
+   counters.
+
+**Weak answer and red flags.** "Ethernet is always cheaper and just as good."
+
+**Chapter:** [I10](../09-network-engineering/10-ai-cluster-fabrics.md).
+
+</details>
+
+### NE-54 Why are AI training flows hard for ECMP?
+
+`AI-infra · senior · fabrics`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Flow size distribution and synchronous steps.
+
+**Strong spoken answer.** Collectives produce few, large, long-lived flows of equal size, and the step waits for the
+slowest. ECMP hashes flows blindly, so collisions are almost certain: with four flows on four uplinks there's about a
+9% chance none collide (computed). In my lab a ring step with four flows per host left three of four hosts on two
+uplinks, about 188 of 400 Mbit/s; sixteen flows used all four uplinks, but the slowest flow was still far below a fair
+share. Mitigations: many channels per transfer, adaptive routing, packet spraying, rail-optimised topologies and
+topology-aware job placement.
+
+**Follow-up chain.**
+
+1. *Why do mice suffer too?* They queue behind the elephants on the same paths (I3).
+
+**Weak answer and red flags.** "ECMP balances everything."
+
+**Chapter:** [I10](../09-network-engineering/10-ai-cluster-fabrics.md).
+
+</details>
+
+### NE-55 What is a PFC storm, and how do you prevent one?
+
+`AI-infra · staff · lossless Ethernet`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Understanding PFC's failure modes.
+
+**Strong spoken answer.** PFC pauses a traffic class on a link when a queue fills. A NIC or switch that keeps sending
+pauses, for example a stuck receiver, stops its upstream, which fills and pauses its own upstream, until traffic
+across the fabric stalls, including flows not going near the fault. Cyclic buffer dependencies can deadlock the same
+way. Prevention: PFC watchdogs that drop or ignore pauses after a timeout, deadlock-free routing, as few lossless
+classes as possible, ECN and DCQCN tuned so PFC rarely fires, and alerts on pause counters.
+
+**Follow-up chain.**
+
+1. *Why not just turn PFC off?* RoCE with go-back-N retransmission degrades badly with loss, unless the NICs support
+   selective retransmission.
+
+**Weak answer and red flags.** "PFC makes the network lossless, so there are no problems."
+
+**Chapter:** [I10](../09-network-engineering/10-ai-cluster-fabrics.md).
+
+</details>
+
+### NE-56 What does ECN do that dropping doesn't?
+
+`Network · senior · congestion control`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Congestion signalling.
+
+**Strong spoken answer.** It signals congestion by marking packets instead of discarding them, so senders slow down
+without losing data or waiting for timeouts. In my incast test, an AQM queue without ECN kept latency under a
+millisecond but forced thousands of retransmissions; with ECN the same port marked about 1,750 packets and the senders
+retransmitted once or twice, at the same goodput and latency. DCQCN applies the same idea to RoCE in the NICs.
+
+**Follow-up chain.**
+
+1. *What needs to support it?* Both endpoints negotiate it, and switches must mark rather than drop at the
+   configured thresholds.
+
+**Weak answer and red flags.** "ECN is a QoS priority."
+
+**Chapter:** [I10](../09-network-engineering/10-ai-cluster-fabrics.md).
+
+</details>

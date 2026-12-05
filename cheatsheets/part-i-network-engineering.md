@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I9. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I10. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -130,3 +130,16 @@ low paranoia and tighten slowly.
 | CRS PL1 | 8/8 attacks, 0/10 legitimate blocked (measured) |
 | CRS PL2-3 | 8/8 attacks, 6/10 legitimate blocked (measured) |
 | DetectionOnly | 14 flagged, 0 blocked (measured) |
+
+## I10 Fabrics for AI clusters
+
+**The 60-second version.** Collectives are few, large, synchronised flows: the slowest sets the step. ECMP collides
+them; incast builds queues. RDMA runs on InfiniBand (lossless by design) or RoCE (PFC + ECN + DCQCN). Build 1:1,
+rail-optimised fabrics, spread transfers over many channels, and prefer marking to dropping.
+
+| | |
+|---|---|
+| Collisions (computed) | 4 flows/4 uplinks: 9% no collision, ~47% efficiency |
+| Ring step (measured) | 4 flows: ~188 of 400 Mbit/s on 3 of 4 hosts; 16 flows: ~375 |
+| Incast (measured) | drop-tail 54 ms; fq_codel 0.7 ms + ~5,800 retransmits; + ECN 1-2 retransmits |
+| PFC | prevents drops, risks storms and deadlock; watchdogs |

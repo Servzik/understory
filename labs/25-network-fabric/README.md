@@ -334,3 +334,28 @@ requests are in `out/i9-*/requests.tsv`.
 | PL3 DetectionOnly | 0 blocked; 14 "Inbound Anomaly Score Exceeded" log lines (two per blocked request in blocking mode: 16, 28, 28) |
 
 Output in `out/i9-<timestamp>/`: `firewall.txt`, `requests.tsv`, `waf.tsv`, `waf-log.txt`, `summary.txt`, `checks.txt`.
+
+## Part I10: ring steps over ECMP, and incast with ECN (`run-i10.sh`)
+
+**Status: tested.** 6/6 checks on runs 1 and 2 of the final script on 2026-12-06 (no earlier versions were run).
+
+```bash
+bash labs/25-network-fabric/run-i10.sh     # about 12 minutes on Docker Desktop for Windows
+```
+
+A 4-spine, 4-leaf version of the fabric with every leaf-spine link shaped to 100 Mbit/s. Part A: each host sends to
+the next leaf's host with iperf3, all at once, with 4 and then 16 flows per host. Part B: hosts 1, 2 and 3 send 4 flows
+each to host 4 through leaf 4's 100 Mbit/s port to host 4, while host1b's 16 UDP flows measure round-trip time; the
+port's queue is drop-tail, then fq_codel without ECN, then fq_codel with ECN (senders use `ip route ... features ecn`).
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| 4 flows per host: per-host Mbit/s | 285.5, 190.7, 191.0, 272.0 / 188.1, 187.8, 188.6, 281.4 |
+| 16 flows per host | 365.0 to 376.8 / 373.6 to 380.3 |
+| Slowest single flow, 4 / 16 flows | 21.3 and 6.2 / 5.4 and 5.8 Mbit/s |
+| Drop-tail incast: goodput, retransmits, mice RTT, drops | 97.0 and 105.1 Mbit/s; 942 and 1,201; 53.6 and 53.8 ms; 142 and 154 |
+| fq_codel without ECN | 95.4 Mbit/s; 5,835 and 5,869; 0.75 and 0.73 ms; 3,540 and 3,630 |
+| fq_codel with ECN | 95.4 and 96.8 Mbit/s; 2 and 1; 0.73 and 0.74 ms; 0 drops, 1,750 and 1,774 marks |
+
+Output in `out/i10-<timestamp>/`: `collide.txt`, `ring-*.json`, `incast-*.json`, `mice-*.json`, `qdisc-*.txt`,
+`summary.txt`, `facts.json`, `checks.txt`.
