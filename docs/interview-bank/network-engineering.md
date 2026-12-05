@@ -598,3 +598,151 @@ explicit paths (RSVP-TE, segment routing) and central controllers.
 **Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
 
 </details>
+
+### NE-25 Why EVPN rather than flood-and-learn VXLAN?
+
+`Network · senior · overlays`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Control-plane versus data-plane learning.
+
+**Strong spoken answer.** Flood-and-learn needs a static list of every other VTEP on every VTEP, n times n minus one
+entries, floods unknown traffic to all of them and learns MACs from what arrives. EVPN uses BGP: type-3 routes
+announce VTEPs per VNI, so flood lists build themselves, and type-2 routes carry MACs and IPs, so forwarding tables are
+filled from the control plane. In my lab a leaf built its flood list from two type-3 routes with no static entries and
+installed remote tenant MACs as `extern_learn` entries. EVPN also brings MAC mobility, ARP suppression, multihoming
+and type-5 routing.
+
+**Follow-up chain.**
+
+1. *What is ingress replication?* The source VTEP copies BUM traffic to each VTEP in the flood list, instead of
+   using underlay multicast.
+
+**Weak answer and red flags.** "EVPN is faster."
+
+**Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
+
+</details>
+
+### NE-26 What does an overlay cost in MTU, and how do you handle it?
+
+`Network · senior · overlays`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Encapsulation overhead and MTU black holes.
+
+**Strong spoken answer.** VXLAN over IPv4 adds 50 bytes. On a 1,500-byte underlay a tenant can send 1,450-byte
+packets; in my lab the first 1,451-byte packet with DF set was dropped, the VTEP sent back "fragmentation needed", and
+the sender then refused larger packets with a learned path MTU of 1,450. If ICMP is filtered, big packets just vanish.
+So: jumbo frames in the underlay (9,000 or more) so tenants keep 1,500, or a 1,450 tenant MTU plus TCP MSS clamping,
+and DF probes to verify.
+
+**Follow-up chain.**
+
+1. *Why not let routers fragment?* RFC 7348 forbids VTEPs to; fragments cost CPU and are often dropped.
+
+**Weak answer and red flags.** "Fragmentation handles it."
+
+**Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
+
+</details>
+
+### NE-27 What can the underlay see of overlay traffic?
+
+`Network · senior · visibility`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Troubleshooting across two layers.
+
+**Strong spoken answer.** Only tunnels: UDP 4789 between VTEP loopbacks, plus the VNI. A capture on my lab's spines
+showed loopback-to-loopback VXLAN; tenant addresses appear only if a tool decodes VXLAN, which tcpdump does. Flow
+logs, ACLs and ECMP hashing on the underlay act on outer headers, so the outer UDP source port carries a hash of the
+inner flow for entropy. You need VNI-to-tenant mapping, overlay-aware monitoring and the VTEP's own counters.
+
+**Follow-up chain.**
+
+1. *Did the entropy spread traffic in your lab?* Across switches that hash the outer header it would; the sending
+   Linux VTEP itself sent about 99% of one VTEP pair's packets over one spine, apparently from a cached route.
+
+**Weak answer and red flags.** "The network can see everything."
+
+**Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
+
+</details>
+
+### NE-28 How does EVPN handle a virtual machine moving between racks?
+
+`Network · senior · EVPN`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** MAC mobility.
+
+**Strong spoken answer.** The new leaf learns the MAC locally when the host sends a frame and advertises a type-2 route
+with a higher sequence number in the MAC mobility extended community; every VTEP prefers the higher sequence and
+repoints the MAC. In my lab a tenant host moved from leaf 4 to leaf 2 with the same MAC and IP; leaf 1 repointed it
+about 4 seconds later (including tooling delays), FRR showed the remote sequence as 3, and pings worked again. If a MAC
+flips back and forth too often, EVPN declares a duplicate and freezes it.
+
+**Follow-up chain.**
+
+1. *Why must the host speak first?* The new leaf learns it from a frame; hypervisors send a gratuitous ARP or RARP
+   after migration for this reason.
+
+**Weak answer and red flags.** "BGP reconverges."
+
+**Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
+
+</details>
+
+### NE-29 What are EVPN route types 2, 3 and 5 for?
+
+`Network · fundamental · EVPN`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** EVPN vocabulary.
+
+**Strong spoken answer.** Type 2, MAC/IP advertisement: a MAC, optionally with its IP, behind a VTEP, used for
+forwarding and ARP suppression. Type 3, inclusive multicast: "I am a VTEP for this VNI", used to build the BUM flood
+list. Type 5, IP prefix: a prefix in a tenant VRF, for routing between subnets and to external networks. Types 1 and 4
+serve multihoming: auto-discovery and designated-forwarder election.
+
+**Follow-up chain.**
+
+1. *What carries the VNI and VRF?* Route targets and the label field; the RD keeps routes from different VTEPs
+   distinct.
+
+**Weak answer and red flags.** Not knowing type 3 builds the flood list.
+
+**Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
+
+</details>
+
+### NE-30 Controller-based SDN or BGP EVPN?
+
+`Network · staff · architecture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Centralised against distributed control planes.
+
+**Strong spoken answer.** A controller gives one place for policy and a global view, and can program hypervisor
+switches directly; cloud VPCs work this way. But it is a dependency for every change, has to scale and survive
+partitions, and often ties you to a vendor. EVPN is a standard, distributed protocol that keeps forwarding if
+management fails and interoperates across vendors. Many networks combine them: EVPN in the fabric, a controller or
+intent system generating its configuration.
+
+**Follow-up chain.**
+
+1. *What happens to a controller-based network when the controller is down?* Existing state usually keeps
+   forwarding; new workloads and changes stop.
+
+**Weak answer and red flags.** "SDN replaces routing protocols."
+
+**Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
+
+</details>

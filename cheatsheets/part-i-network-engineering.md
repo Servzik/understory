@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I3. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I4. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -50,3 +50,18 @@ hashes across tiers polarise, and elephants delay the mice that share their path
 | Hash | L3: 16 flows one link, 94 Mbit/s; L4: 188 (measured) |
 | Polarisation | same hash 4 of 16 uplinks; keyed per device 16 (computed) |
 | Elephants | mice on its path ~47 ms vs ~0.3 ms (measured) |
+
+## I4 VXLAN, EVPN and SDN
+
+**The 60-second version.** VXLAN carries tenant frames in UDP between VTEPs (+50 bytes, 24-bit VNI); EVPN is the BGP
+control plane that builds flood lists (type 3) and MAC tables (type 2) and tracks moves. The costs are MTU, visibility
+and another control plane.
+
+| | |
+|---|---|
+| Encapsulation | outer Eth + IP + UDP 4789 + VXLAN = 50 bytes |
+| EVPN | type 3 flood list (2 entries, auto); type 2 MACs `extern_learn` (measured) |
+| Spines | relay routes, no tenant state (measured) |
+| MTU | 1,450 ok; 1,451 dropped then PMTU 1,450 (measured) |
+| Entropy | 19 outer ports for 16 flows, yet ~99% on one spine from the Linux VTEP (measured) |
+| Mobility | higher sequence number wins; Remote Seq 3 after a move (measured) |

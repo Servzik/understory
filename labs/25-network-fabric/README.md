@@ -148,3 +148,41 @@ it does:
 Output in `out/i3-<timestamp>/`: `polarisation.txt`, `ospf-*.txt`, `lsdb-counts.txt`, `ecmp.txt`, `events.txt`,
 `spf.txt`, `adjchg-silent.txt`, `bfd-peers.txt`, `probe-*.json`, `elephant.json`, `hash.txt`, `summary.txt`,
 `facts.json`, `checks.txt`.
+
+## Part I4: VXLAN with BGP EVPN (`run-i4.sh`)
+
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-06. Before the script, a manual
+prototype on the same fabric found that BusyBox `ping` has no don't-fragment option (hence `vx_mtu.py`) and showed the
+output of `show evpn mac`, which the MAC-move check reads.
+
+```bash
+bash labs/25-network-fabric/run-i4.sh     # about 8 minutes on Docker Desktop for Windows
+```
+
+The I1 BGP fabric with the l2vpn evpn address family on every session (`evpn.sh`): leaves advertise all VNIs, spines
+keep the EVPN next hop unchanged. Leaves 1, 2 and 4 get a bridge `br100` with `vxlan100` (VNI 100, sourced from the
+leaf's loopback, no data-plane learning) and a tenant host in a network namespace, 192.168.100.<leaf>/24. What it
+does:
+
+1. Records EVPN sessions, leaf 1's view of VNI 100 (remote VTEPs), type-3 routes and the flood list, and the spines'
+   view.
+2. Pings leaf 4's and leaf 2's tenants from leaf 1's and records leaf 1's forwarding table and type-2 routes.
+3. Captures UDP 4789 on both spines (tcpdump from netshoot in each spine's network namespace) during 16 tenant UDP
+   flows.
+4. Sends DF-marked datagrams of 1,450 and 1,451 bytes (twice) from leaf 1's tenant to leaf 4's.
+5. Moves leaf 4's tenant host to leaf 2 with the same MAC and IP, and watches leaf 1's forwarding table and EVPN.
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| Leaf 1's remote VTEPs for VNI 100; flood list | 10.0.0.2 and 10.0.0.4; 2 entries, from type-3 routes |
+| Spines | EVPN routes relayed; no VNI, no VXLAN device |
+| Tenant pings, leaf 1 to leaves 4 and 2 | 3 of 3 each |
+| Leaf 1's FDB for remote tenants | `dst 10.0.0.4 self extern_learn`, `dst 10.0.0.2 self extern_learn` |
+| Capture on the spines | `10.0.0.1.<port> > 10.0.0.4.4789: VXLAN ... vni 100`; 19 outer source ports for 16 flows |
+| Leaf 1 to leaf 4 tunnel packets per spine | 648 / 4 and 646 / 0 (spine 1 / spine 2) |
+| DF datagrams 1,450 / 1,451 / 1,451 again | delivered / lost / `EMSGSIZE`, route `mtu 1450` |
+| MAC move from leaf 4 to leaf 2 | leaf 1 repointed after 3.8 s (incl. `docker exec`); `Remote Seq: 3`; 3 of 3 pings |
+
+Output in `out/i4-<timestamp>/`: `evpn-summary.txt`, `vni-leaf1.txt`, `type2.txt`, `type3.txt`, `floodlist.txt`,
+`spine-*.txt`, `ping.txt`, `fdb-leaf1.txt`, `cap-spine1.txt`, `cap-spine2.txt`, `probe-tenant.json`, `mtu.txt`,
+`move.txt`, `checks.txt`.
