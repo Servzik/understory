@@ -172,3 +172,17 @@ What it does:
    `maxUnavailable: 0`; cordons the node, starts a new GPU pod, tries a drain, relaxes the budget, drains again.
 
 The lab GPU is a GeForce card under WSL 2: no ECC, no kernel log, so Xids and ECC events cannot be produced here.
+
+## Part H13: training and inference sharing one GPU (`run-h13.sh`)
+
+**Status: tested.** 5/5 checks on runs 1 and 2 of the final script on 2026-12-05. A first version measured only
+batch-1 inference and expected sharing to hurt it; it did not (its tail latency was slightly lower when shared), so
+the script now measures a light and a heavy inference load.
+
+```bash
+bash labs/24-gpu/run-h13.sh   # NVIDIA GPU, Docker with --gpus, the PyTorch image; about 3 minutes
+```
+
+`h13_mix.py` runs a training-like loop (back-to-back FP16 8192×8192 matrix products) and an inference-like service
+(16 FP16 2048×2048 layers at a fixed 100 requests per second). The script measures training alone, then light (batch 1)
+and heavy (batch 512) inference, each alone and then sharing the GPU with training, started at the same moment.

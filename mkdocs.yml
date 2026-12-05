@@ -203,6 +203,7 @@ nav:
       - H10 GPU failures and node remediation: 08-ai-gpu-infra/10-gpu-failures-remediation.md
       - H11 Kueue in depth: 08-ai-gpu-infra/11-kueue.md
       - "H12 Kueue vs Volcano vs YuniKorn vs Run:ai; tenancy and chargeback": 08-ai-gpu-infra/12-batch-systems-chargeback.md
+      - H13 Training vs inference platform design: 08-ai-gpu-infra/13-training-vs-inference.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
@@ -282,6 +283,7 @@ nav:
       - FinOps: interview-bank/finops.md
       - GPU infrastructure: interview-bank/gpu-infrastructure.md
       - Batch scheduling: interview-bank/batch-scheduling.md
+      - LLM serving: interview-bank/llm-serving.md
       - Security: interview-bank/security.md
       - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md

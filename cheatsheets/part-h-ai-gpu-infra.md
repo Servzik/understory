@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H12. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H13. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -178,3 +178,15 @@ with guaranteed quota plus a weighted shared pool, and bill allocated GPU-hours.
 | Run:ai | deserved quota, over-quota weight, limit, rank; KAI Scheduler open source |
 | Fair sharing | 1/1/2 → 4/4/8 of 16, InCohortFairSharing (measured) |
 | Chargeback | allocated GPU-hours from queue usage; idle reported separately |
+
+## H13 Training vs inference platform design
+
+**The 60-second version.** Training is a long synchronous gang optimised for goodput; inference is independent
+requests optimised for latency and cost per token. Separate pools for node shapes, scaling, disruption and blast
+radius; co-locate only preemptible batch inference.
+
+| | |
+|---|---|
+| Sharing (measured) | light inference: p99 unchanged, training -8%; heavy: p50 x1.6, training -37% |
+| Training SLIs | goodput, queue wait, restart time, work lost, NCCL bandwidth |
+| Inference SLIs | TTFT, time per token, errors, availability, $/M tokens |

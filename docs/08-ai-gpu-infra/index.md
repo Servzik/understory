@@ -1,6 +1,6 @@
 # Part H: AI and GPU Infrastructure
 
-Chapters H1 to H12 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters H1 to H13 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -18,7 +18,7 @@ are in `PROGRESS.md`.
 | H10 | [GPU failures and node remediation](10-gpu-failures-remediation.md) | P2 | written |
 | H11 | [Kueue in depth](11-kueue.md) | P2 | written |
 | H12 | [Kueue vs Volcano vs YuniKorn vs Run:ai; tenancy and chargeback](12-batch-systems-chargeback.md) | P2 | written |
-| H13 | Training vs inference platform design | P2 | planned |
+| H13 | [Training vs inference platform design](13-training-vs-inference.md) | P2 | written |
 | H14 | Model serving stacks | P2 | planned |
 | H15 | Inference performance: batching, KV cache, quantisation, sizing | P2 | planned |
 | H16 | Inference autoscaling and cold start | P2 | planned |
