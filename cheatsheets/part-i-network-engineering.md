@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I7. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I8. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -104,3 +104,16 @@ TTL-bound. Drain in stages; announce only while healthy; shield the origin.
 | Withdraw | connections on the PoP reset (4 and 6 of 9) (measured) |
 | Dead service, live route | 11 and 8 of 16 flows lost until withdrawal; recovered 0.4-0.5 s after (measured) |
 | Drain | steer new → wait → withdraw → work → restore |
+
+## I8 Zero trust networking
+
+**The 60-second version.** Reachability is not authorisation: identity (users with SSO and device posture, workloads
+with short-lived certificates) and per-request policy decide. Decide in one place, enforce next to the resource, log
+everything including TLS refusals.
+
+| | |
+|---|---|
+| Network-trusted door | intruder 200 (measured) |
+| Identity door | intruder, foreign CA: refused in handshake; batch /orders 403; frontend 200 (measured) |
+| Stolen key | worked; 90 s certificate expired on its own (measured) |
+| PDP / PEP | policy as code centrally; proxies, sidecars, gateways enforce |

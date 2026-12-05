@@ -1083,3 +1083,101 @@ protects the origin during purges, drains and traffic spikes.
 **Chapter:** [I7](../09-network-engineering/07-cdn-anycast.md).
 
 </details>
+
+### NE-45 What does zero trust change in practice?
+
+`Security · senior · zero trust`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Moving from concepts to concrete changes.
+
+**Strong spoken answer.** Being on the network stops granting access. Every request carries an identity, a user with
+SSO and device posture or a workload with a short-lived certificate, and a policy decides per resource. In my lab an
+intruder on the same network read data from a network-trusted endpoint but couldn't complete the TLS handshake on the
+identity endpoint, and a valid batch identity was still denied the orders path. Concretely: SSO and device checks in
+front of apps instead of a VPN, mTLS between services, policy as code, short credential lifetimes and decision logs.
+
+**Follow-up chain.**
+
+1. *What still needs network controls?* Legacy protocols, blast-radius limits and DDoS, but as defence in depth
+   (I9).
+
+**Weak answer and red flags.** "Buy a zero trust product."
+
+**Chapter:** [I8](../09-network-engineering/08-zero-trust.md).
+
+</details>
+
+### NE-46 Where does the policy decision live in a zero trust architecture?
+
+`Security · senior · zero trust`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** PDP and PEP separation.
+
+**Strong spoken answer.** In a policy decision point that evaluates who, what, device state and context, written as
+code and reviewed like code (OPA, Cedar, mesh authorization policies). It is enforced at policy enforcement points
+next to the resources: an access proxy, a sidecar, a gateway or a library. One place to decide keeps policy
+consistent; enforcement next to the resource means nothing bypasses it. Decisions get logged with identity, including
+rejections at the TLS layer, which in my lab never reached the application's own log.
+
+**Follow-up chain.**
+
+1. *What if the PDP is down?* Enforcement points cache decisions or policies and fail closed for sensitive resources.
+
+**Weak answer and red flags.** "In the firewall."
+
+**Chapter:** [I8](../09-network-engineering/08-zero-trust.md).
+
+</details>
+
+### NE-47 Why short-lived certificates instead of revocation?
+
+`Security · senior · PKI`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Credential lifetime as a security control.
+
+**Strong spoken answer.** Revocation (CRLs, OCSP) is slow, often not checked, and fails open in practice. A certificate
+that lives minutes or hours stops working on its own: in my lab a 90-second workload certificate worked, then was
+refused during the handshake after it expired, with no revocation step. That bounds the use of a stolen key, which in
+the lab worked perfectly from an intruder's machine while valid. It requires automated issuance and rotation, and
+alarms when rotation fails.
+
+**Follow-up chain.**
+
+1. *Risk?* A broken CA or rotation pipeline becomes an outage; monitor certificate expiry everywhere.
+
+**Weak answer and red flags.** "Revocation lists handle it."
+
+**Chapter:** [I8](../09-network-engineering/08-zero-trust.md).
+
+</details>
+
+### NE-48 How would you replace a corporate VPN?
+
+`Security · staff · migration`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Planning a realistic migration.
+
+**Strong spoken answer.** Inventory applications and their users first. Put web applications behind an identity-aware
+proxy with SSO, phishing-resistant MFA and device posture; move service traffic to mTLS with workload identities;
+handle SSH and databases with brokered, short-lived access; keep a small, monitored VPN for what can't be proxied;
+then remove broad network access, application by application, watching denied-request logs. Most of the effort is
+identity, inventory and change management.
+
+**Follow-up chain.**
+
+1. *How do you measure progress?* Share of applications behind the proxy, VPN users and traffic over time, denied
+   requests by reason.
+
+**Weak answer and red flags.** "Switch it off on Monday."
+
+**Chapter:** [I8](../09-network-engineering/08-zero-trust.md).
+
+</details>

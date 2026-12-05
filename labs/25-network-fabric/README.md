@@ -282,3 +282,29 @@ The I1 BGP fabric with BFD. host2 and host3 hold 10.200.0.1 on loopback and run 
 
 Output in `out/i7-<timestamp>/`: `route-leaf1.txt`, `bgp-spine1.txt`, `fib-spines.txt`, `spread.txt`, `hold-*.json`,
 `drain.txt`, `probe-*.json`, `blackhole.*`, `summary.txt`, `checks.txt`.
+
+## Part I8: network trust against identity trust (`run-i8.sh`)
+
+**Status: tested.** 8/8 checks on runs 1 and 2 of the final script on 2026-12-06, with identical results.
+
+```bash
+bash labs/25-network-fabric/run-i8.sh     # Docker; about 3 minutes
+```
+
+Four netshoot containers on the flat network `f-zt` (server, frontend, batch, intruder). OpenSSL 3.5.9 creates a
+private CA and SPIFFE-style certificates (URI SAN `spiffe://lab.test/<name>`), a 90-second frontend certificate and a
+"rogue" self-signed certificate claiming the frontend identity. `zt_server.py` serves `/orders` and `/health` on :8080
+(plain HTTP) and :8443 (mutual TLS; `/orders` only for the frontend identity) and logs each decision.
+
+| Request (runs 1 and 2) | Result (HTTP code, curl exit) |
+|---|---|
+| Intruder, :8080 /orders | 200 |
+| Intruder without certificate, :8443 | refused in the handshake (000, exit 56) |
+| Intruder with the rogue certificate | refused in the handshake (000, exit 56) |
+| Intruder with a copy of the frontend key and certificate | 200 |
+| Batch: /health / /orders | 200 / 403 |
+| Frontend: /orders | 200 |
+| 90-second certificate: valid / after expiry | 200 / refused in the handshake |
+| Decision log lines | 6: the requests that reached the application; none for the 3 handshake refusals |
+
+Output in `out/i8-<timestamp>/`: `certs.txt`, `results.txt`, `decisions.jsonl`, `checks.txt` and the certificates.

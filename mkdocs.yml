@@ -218,6 +218,7 @@ nav:
       - "I5 Load balancer internals: Maglev and DSR": 09-network-engineering/05-load-balancer-internals.md
       - I6 DNS architecture at scale: 09-network-engineering/06-dns-at-scale.md
       - I7 CDN and anycast design: 09-network-engineering/07-cdn-anycast.md
+      - I8 Zero trust networking: 09-network-engineering/08-zero-trust.md
   - J. Platform Engineering:
       - 10-platform-engineering/index.md
       - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md
