@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I6. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I7. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -91,3 +91,16 @@ across regions and providers, run resolvers near clients with serve-stale, and m
 | One authoritative down | slower lookups (2 of 20 at ~2 s), no failures (measured) |
 | All authoritatives down | serve-stale answers at TTL 0; otherwise nothing after TTL (measured) |
 | Negative TTL | min(SOA TTL, minimum) as sent: 3,597 s vs 15 s (measured) |
+
+## I7 CDN and anycast design
+
+**The 60-second version.** Anycast lets BGP pick the PoP: fast and attack-resistant, but route changes move live
+connections and a dead service behind a live route blackholes its catchment. DNS steering is controllable but
+TTL-bound. Drain in stages; announce only while healthy; shield the origin.
+
+| | |
+|---|---|
+| Split | 100 connections ~50/50 between two PoPs on equal paths (measured) |
+| Withdraw | connections on the PoP reset (4 and 6 of 9) (measured) |
+| Dead service, live route | 11 and 8 of 16 flows lost until withdrawal; recovered 0.4-0.5 s after (measured) |
+| Drain | steer new → wait → withdraw → work → restore |

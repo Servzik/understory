@@ -252,3 +252,33 @@ every second); `res1` and `res2` forward to both with a cache, `res1` with `serv
 
 Output in `out/i6-<timestamp>/`: `ttl.txt`, `change.txt`, `one-down.txt`, `region-loss.txt`, `negative.txt`,
 `checks.txt`, and the zone and Corefiles.
+
+## Part I7: anycast PoPs, drains and a dead service behind a live route (`run-i7.sh`)
+
+**Status: tested.** 6/6 checks on runs 1 and 2 of the final script on 2026-12-06. Earlier: the first run failed one
+check that expected leaf 1 to lose a next hop when a PoP withdrew (leaf 1's two next hops are the spines; the split
+between PoPs happens at the spines), so the check now reads spine 1's BGP paths. Of the next two runs, one passed 6/6
+and one sent all 100 connections from both clients, and every UDP flow, to PoP 3 although spine 1's BGP table listed
+both PoPs as multipath. The script did not record the spines' kernel routes then, so that run is unexplained; the
+final script records them (`fib-spines.txt`), and in both final runs both spines had installed both PoPs.
+
+```bash
+bash labs/25-network-fabric/run-i7.sh     # about 8 minutes on Docker Desktop for Windows
+```
+
+The I1 BGP fabric with BFD. host2 and host3 hold 10.200.0.1 on loopback and run `lb_tools.py` (HTTP on 8080, echo on
+8081) and `udp_probe.py echo` (9000); leaves 2 and 3 announce 10.200.0.1/32 (a static route to their host plus a
+`network` statement).
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| Spine 1's BGP paths to 10.200.0.1/32; spines' FIB | 2 (AS 65002 and 65003), both installed on both spines |
+| 100 connections, PoP 2 / PoP 3: host 1 | 57 / 43 and 49 / 51 |
+| 100 connections, PoP 2 / PoP 3: host 4 | 55 / 45 and 42 / 58 |
+| 9 TCP connections when leaf 3 withdrew: kept / reset | 5 / 4 and 3 / 6 |
+| Spine 1's paths after the withdrawal | 1 |
+| PoP 3's service killed, route kept 15 s: lossy flows host 1 / host 4 | 11 of 16 / 8 of 16 (both runs) |
+| Loss began after the kill / ended after the withdrawal | 0.4 s / 0.5 and 0.4 s |
+
+Output in `out/i7-<timestamp>/`: `route-leaf1.txt`, `bgp-spine1.txt`, `fib-spines.txt`, `spread.txt`, `hold-*.json`,
+`drain.txt`, `probe-*.json`, `blackhole.*`, `summary.txt`, `checks.txt`.

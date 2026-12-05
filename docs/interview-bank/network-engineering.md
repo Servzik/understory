@@ -988,3 +988,98 @@ when engineers debug from the wrong view. Keep separate resolvers per view and d
 **Chapter:** [I6](../09-network-engineering/06-dns-at-scale.md).
 
 </details>
+
+### NE-41 Anycast or DNS-based steering for a CDN?
+
+`Network · senior · CDN`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Trade-offs between two steering mechanisms.
+
+**Strong spoken answer.** DNS steering answers each resolver with a chosen PoP: fine control and capacity awareness,
+but decisions are per resolver and changes wait for TTLs. Anycast announces the same prefix everywhere and lets BGP
+deliver: failover in seconds and DDoS absorption, but BGP policy decides where users land and route changes can move
+live connections. In my lab one client's connections split between two anycast PoPs on equal-cost paths. Most large
+CDNs use both: anycast at the edge and for DNS, DNS steering between groups of PoPs.
+
+**Follow-up chain.**
+
+1. *How do you control an anycast PoP's load?* Prepend or withdraw towards some peers, use communities, or move users
+   with DNS.
+
+**Weak answer and red flags.** "Anycast always picks the nearest PoP."
+
+**Chapter:** [I7](../09-network-engineering/07-cdn-anycast.md).
+
+</details>
+
+### NE-42 How do you drain an anycast PoP?
+
+`Network · senior · operations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that a withdrawal is not graceful for TCP.
+
+**Strong spoken answer.** Not by just withdrawing the route: in my lab that reset every connection that was on the
+PoP, because the next PoP had no state for them. Steer new traffic away first, with DNS or by prepending, stop
+accepting new connections at the PoP, let existing ones finish or reconnect at the application level, then withdraw,
+do the work, restore and watch. Make sure the other PoPs have capacity and warm caches.
+
+**Follow-up chain.**
+
+1. *How do QUIC or long-lived connections change this?* QUIC can migrate, but the server side still needs state;
+   long sessions need shared state or tolerance for reconnects.
+
+**Weak answer and red flags.** "Withdraw the BGP route; traffic shifts instantly."
+
+**Chapter:** [I7](../09-network-engineering/07-cdn-anycast.md).
+
+</details>
+
+### NE-43 Some users of an anycast service time out while others are fine. Why?
+
+`Network · senior · troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Health-tied announcements.
+
+**Strong spoken answer.** One PoP is announcing the route while its service is broken, so everyone whose traffic routes
+there fails. I reproduced it: a PoP's service died, its leaf kept announcing, and the flows hashed to it were lost
+until a health check withdrew the route; within half a second of that, all flows answered again. Fix: announcements
+driven by local health checks, alarms on per-PoP error rates, and probes from many networks.
+
+**Follow-up chain.**
+
+1. *Why didn't BFD catch it?* BFD checks the network path, which was fine.
+
+**Weak answer and red flags.** "Restart the service everywhere."
+
+**Chapter:** [I7](../09-network-engineering/07-cdn-anycast.md).
+
+</details>
+
+### NE-44 What is origin shielding?
+
+`Network · fundamental · CDN`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Cache hierarchies.
+
+**Strong spoken answer.** A middle cache tier between edge PoPs and the origin: edge misses go to the shield, and only
+the shield's misses reach the origin, so the origin sees roughly one request per object per shield instead of one per
+PoP. Combined with request coalescing, which turns many simultaneous misses for the same object into one fetch, it
+protects the origin during purges, drains and traffic spikes.
+
+**Follow-up chain.**
+
+1. *Cost?* An extra hop on misses and another tier to operate.
+
+**Weak answer and red flags.** "A firewall in front of the origin."
+
+**Chapter:** [I7](../09-network-engineering/07-cdn-anycast.md).
+
+</details>
