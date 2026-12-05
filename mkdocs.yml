@@ -213,6 +213,7 @@ nav:
       - 09-network-engineering/index.md
       - "I1 Data-centre topologies: Clos and leaf-spine": 09-network-engineering/01-clos-leaf-spine.md
       - I2 BGP: 09-network-engineering/02-bgp.md
+      - I3 OSPF, IS-IS and ECMP: 09-network-engineering/03-ospf-isis-ecmp.md
   - J. Platform Engineering:
       - 10-platform-engineering/index.md
       - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md

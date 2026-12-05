@@ -404,3 +404,197 @@ aggressive timers belong in hardware, with dampening.
 **Chapter:** [I2](../09-network-engineering/02-bgp.md).
 
 </details>
+
+### NE-17 Why do large data-centre fabrics run BGP rather than OSPF?
+
+`Network · senior · routing design`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing the real trade-offs, not "BGP scales".
+
+**Strong spoken answer.** RFC 7938's reasons: a link-state protocol floods every change to the whole area and every
+router reruns SPF, while BGP only propagates best-path changes and masks a failure as soon as an alternative exists;
+BGP rides on TCP, with a simpler state machine than adjacencies and flooding; per-hop policy is natural; and the
+shared spine ASN stops unwanted long paths that a single flooding domain can pick up. In my lab a spine link failure
+made a leaf two hops away rerun SPF. OSPF or IS-IS remain fine for smaller fabrics and as underlays for iBGP or EVPN.
+
+**Follow-up chain.**
+
+1. *And convergence?* Both are dominated by detection. In my lab a silent spine failure cut flows for about 33
+   seconds under OSPF's default 40-second dead interval, against about 9 with BGP's data-centre timers; BFD brought
+   both to under a second or about one.
+
+**Weak answer and red flags.** "OSPF can't do ECMP." It can.
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-18 What is ECMP hash polarisation?
+
+`Network · senior · ECMP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Correlated hashing across stages.
+
+**Strong spoken answer.** When consecutive tiers use the same hash function on the same fields, the second tier's
+choice is determined by the first: a spine only receives flows whose hash already picked it, so it sends them all up
+the same link. In my simulation of a four-way two-stage fabric, one hash everywhere used 4 of 16 spine uplinks.
+Per-device seeds fix it only if they change the function: appending a seed to a CRC, which is linear, still used 4;
+a keyed non-linear hash used all 16. Vendors expose hash seeds and field selection for this reason.
+
+**Follow-up chain.**
+
+1. *How would you spot it?* Uneven utilisation on one tier's uplinks while the tier below is balanced.
+
+**Weak answer and red flags.** Confusing it with a single elephant flow.
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-19 What are elephant flows, and why do they hurt?
+
+`Network · senior · traffic engineering`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Flow-size mix and its effect on ECMP and latency.
+
+**Strong spoken answer.** A few long, high-throughput flows (backups, replication, training traffic) among many
+short "mice". ECMP places flows by hash without knowing their size, so an elephant fills one path and every mouse
+hashed onto it queues behind it. In my lab an elephant on one 100 Mbit/s uplink raised the round-trip time of the
+mice sharing its path by tens of milliseconds while mice on the other path stayed under a millisecond. Fixes:
+flowlet switching, adaptive or congestion-aware load balancing, separate queues, or splitting elephants into many
+flows.
+
+**Follow-up chain.**
+
+1. *Why are AI clusters worse?* Collective communication is almost all elephants, synchronised (I10).
+
+**Weak answer and red flags.** "Add bandwidth."
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-20 Explain OSPF areas and why they exist.
+
+`Network · fundamental · OSPF`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Link-state scaling.
+
+**Strong spoken answer.** Within an area every router has the same link-state database and runs SPF on it, so every
+change floods across the area. Areas bound that: area border routers summarise into the backbone, area 0, so a change
+inside one area doesn't make routers elsewhere recompute their topology, only update summaries. Stub and NSSA areas
+cut external routes further. The cost is less optimal routing across areas and more design work.
+
+**Follow-up chain.**
+
+1. *IS-IS equivalent?* Levels: level 1 within an area, level 2 for the backbone; IS-IS runs directly on layer 2, not
+   on IP.
+
+**Weak answer and red flags.** "Areas are for security."
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-21 OSPF vs IS-IS: when would you choose each?
+
+`Network · senior · IGP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Practical knowledge of both link-state protocols.
+
+**Strong spoken answer.** Both are link-state with SPF. IS-IS runs directly over layer 2 with TLVs, so new address
+families and features are added as new TLVs; it handles IPv4 and IPv6 in one instance and is the usual choice in
+large service-provider cores. OSPF runs over IP, needs OSPFv3 for IPv6, and is more common in enterprises. In a data
+centre either works as an underlay; at large scale many skip both for eBGP.
+
+**Follow-up chain.**
+
+1. *What is a DR?* On broadcast segments OSPF elects a designated router to reduce adjacencies; point-to-point links
+   skip it, which is why fabric links are usually configured point-to-point.
+
+**Weak answer and red flags.** "IS-IS is legacy."
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-22 How does ECMP choose a path, and what happens when a path is added or removed?
+
+`Network · fundamental · ECMP`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Hash-based selection and disruption.
+
+**Strong spoken answer.** The router hashes header fields, usually the 5-tuple, and maps the result to one of the
+equal-cost next hops, so a flow stays on one path and in order. With a plain modulo, changing the number of next hops
+remaps most flows; hash-threshold and resilient (consistent) hashing remap only the flows of the changed path, as RFC
+2992 discusses. Which fields go into the hash matters: with Linux's layer-3 hash, 16 flows between the same two hosts
+all took one path in my lab and got one link's 95 Mbit/s.
+
+**Follow-up chain.**
+
+1. *Why does remapping matter?* Moved TCP flows reorder, and flows through stateful devices or load balancers break.
+
+**Weak answer and red flags.** "Round-robin per packet."
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-23 How do you make OSPF converge faster?
+
+`Network · senior · convergence`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Detection, SPF and FIB timers.
+
+**Strong spoken answer.** Detection first: the default dead interval is 40 seconds; a silent spine failure cut flows
+for about 33 seconds in my lab, while a failure the spine could still announce converged in under 0.1 s. BFD brought the silent case to under a second. Alternatives are sub-second hellos (FRR's
+`dead-interval minimal hello-multiplier`) and point-to-point network types so links don't wait for DR elections.
+Then SPF and LSA throttling timers, incremental SPF, and pre-computed backups (loop-free alternates) so the FIB
+switches before SPF finishes.
+
+**Follow-up chain.**
+
+1. *Risk of aggressive timers?* Flapping and CPU load; throttle SPF with exponential back-off.
+
+**Weak answer and red flags.** "Lower the hello timer to 1 second" with no mention of detection versus computation.
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>
+
+### NE-24 Unequal-cost or weighted multipath: when is it needed?
+
+`Network · staff · traffic engineering`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Going beyond equal-cost hashing.
+
+**Strong spoken answer.** ECMP splits flows equally across equal paths. After a partial failure, say a spine losing
+half its links to one leaf, equal splitting overloads the weaker path. Weighted ECMP (for example BGP's link-bandwidth
+community, or controller-set weights) splits in proportion to capacity. WAN traffic engineering goes further with
+explicit paths (RSVP-TE, segment routing) and central controllers.
+
+**Follow-up chain.**
+
+1. *How does Linux do it?* Nexthop weights in a multipath route (`nexthop via X weight 2`).
+
+**Weak answer and red flags.** "Just add more links."
+
+**Chapter:** [I3](../09-network-engineering/03-ospf-isis-ecmp.md).
+
+</details>

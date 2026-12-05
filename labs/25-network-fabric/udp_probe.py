@@ -2,9 +2,10 @@
 
   python udp_probe.py echo PORT                          echo every datagram back to its sender
   python udp_probe.py probe DEST PORT FLOWS PPS SECONDS  send from FLOWS source ports, PPS packets/s per flow
-The probe prints one JSON object: for every flow (source port) the packets sent and lost and the wall-clock
-times of the first and last lost packet. A packet counts as lost when no echo arrives within 1 s. Different source
-ports hash onto different ECMP paths, so a set of flows samples every path of a fabric.
+The probe prints one JSON object: for every flow (source port) the packets sent and lost, the wall-clock
+times of the first and last lost packet, and the median and 99th-percentile round-trip time of the echoes. A packet
+counts as lost when no echo arrives within 1 s. Different source ports hash onto different ECMP paths, so a set of
+flows samples every path of a fabric.
 """
 import json, select, socket, sys, time
 
@@ -25,6 +26,7 @@ for i in range(flows):
     socks.append(s)
 sent = [dict() for _ in range(flows)]          # seq -> send time
 got = [set() for _ in range(flows)]
+rtts = [[] for _ in range(flows)]
 interval = 1.0 / pps
 t0 = time.time(); seq = 0; nxt = t0
 while True:
@@ -43,11 +45,14 @@ while True:
                 data, _ = s.recvfrom(2048)
                 i, q = map(int, data.split())
                 got[i].add(q)
+                rtts[i].append(time.time() - sent[i][q])
         except BlockingIOError:
             pass
 res = {'start': t0, 'pps_per_flow': pps, 'flows': []}
 for i in range(flows):
     lost = sorted(q for q in sent[i] if q not in got[i])
+    rt = sorted(rtts[i]); pct = lambda p: round(rt[min(len(rt) - 1, int(p * len(rt)))] * 1000, 3) if rt else None
     res['flows'].append({'sport': 41000 + i, 'sent': len(sent[i]), 'lost': len(lost),
-                         'first_lost': sent[i][lost[0]] if lost else None, 'last_lost': sent[i][lost[-1]] if lost else None})
+                         'first_lost': sent[i][lost[0]] if lost else None, 'last_lost': sent[i][lost[-1]] if lost else None,
+                         'rtt_ms_p50': pct(0.5), 'rtt_ms_p99': pct(0.99)})
 print(json.dumps(res))

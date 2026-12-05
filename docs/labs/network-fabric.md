@@ -3,6 +3,7 @@
 ---
 
 Source files: `labs/25-network-fabric/fabric.sh` (builds the fabric), `gen_frr.py` (FRR configurations),
-`udp_probe.py`, `fab_events.py`; I1: `run-i1.sh` with `i1_size.py`; I2: `run-i2.sh`. Chapters:
+`udp_probe.py`, `fab_events.py`; I1: `run-i1.sh` with `i1_size.py`; I2: `run-i2.sh`; I3: `run-i3.sh` with `i3_polar.py`. Chapters:
 [I1: Data-centre topologies, Clos and leaf-spine](../09-network-engineering/01-clos-leaf-spine.md),
-[I2: BGP](../09-network-engineering/02-bgp.md).
+[I2: BGP](../09-network-engineering/02-bgp.md),
+[I3: OSPF, IS-IS and ECMP](../09-network-engineering/03-ospf-isis-ecmp.md).

@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 and I2. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I3. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -34,3 +34,19 @@ filter inbound.
 | Drain | `bgp graceful-shutdown`: localpref 0, zero loss (measured) |
 | Hijack | /25 beat /24; spine prefix lists fixed it (measured) |
 | Defences | prefix filters, max-prefix, RPKI, peer-lock, BGP roles |
+
+## I3 OSPF, IS-IS and ECMP
+
+**The 60-second version.** Link-state protocols flood every change to the whole area and every router runs SPF;
+BGP sends only best paths. An announced failure converges at flooding speed, a silent one at detection speed (dead
+interval 40 s, BFD under 1 s). ECMP hashes header fields: addresses-only hashing pins a host pair to one link, shared
+hashes across tiers polarise, and elephants delay the mice that share their path.
+
+| | |
+|---|---|
+| OSPF defaults | hello 10 s, dead 40 s, DR on broadcast |
+| Failures | announced < 0.1 s; silent ~33 s (dead 40 s); BFD ~0.7 s (measured) |
+| Flooding | leaf two hops away reran SPF (measured) |
+| Hash | L3: 16 flows one link, 94 Mbit/s; L4: 188 (measured) |
+| Polarisation | same hash 4 of 16 uplinks; keyed per device 16 (computed) |
+| Elephants | mice on its path ~47 ms vs ~0.3 ms (measured) |

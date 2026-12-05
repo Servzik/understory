@@ -98,3 +98,53 @@ The I1 fabric without link shaping, with BFD on every BGP session (FRR defaults:
 
 Output in `out/i2-<timestamp>/`: `bfd-peers*.txt`, `spine1-summary*.txt`, `events.txt`, `probe-*.json`,
 `drain-path.txt`, `hijack-path.txt`, `hijack.txt`, `summary.txt`, `facts.json`, `checks.txt`.
+
+## Part I3: OSPF, failures, ECMP hashing and elephant flows (`run-i3.sh`)
+
+**Status: tested.** 10/10 checks on runs 1 and 2 of the final script on 2026-12-06. What the earlier runs found:
+
+- The first version failed spine 1 only by taking its links down, expecting OSPF's 40-second dead interval. Leaf 1
+  dropped spine 1 in 0.27 s instead: the interfaces went down a few milliseconds apart and spine 1 flooded each change
+  through the links still up (8/9). That became test 2a, and test 2b adds a silent failure.
+- With both tests, one run passed 10/10 and the next 9/10: in the silent test flows recovered after 13 to 25 s while
+  every leaf logged its adjacency timing out at about 37 s. The leaves' adjacencies with spine 1 had not finished
+  re-forming after the previous test (still `Init`), so the test began from a half-repaired fabric. The repair step now
+  waits until every leaf has two `Full` adjacencies, and the script saves the adjacency log.
+- One attempt of the final script stopped while building the fabric because a second copy of the script, started by
+  mistake, was building the same `f-*` networks at the same time. The runs reported below ran alone.
+
+```bash
+bash labs/25-network-fabric/run-i3.sh     # about 25 minutes on Docker Desktop for Windows
+```
+
+The I1 fabric running OSPF (area 0, FRR's default broadcast network type and timers) with BFD daemons running. What
+it does:
+
+0. Simulates hash polarisation in a two-stage fabric (`i3_polar.py`; computed).
+1. Records OSPF adjacencies, timers, the link-state database and the ECMP routes.
+2. Fails spine 1 under 32 UDP probe flows: (a) its links go down one by one, counting SPF runs on leaf 4; (b)
+   silently, with `tc netem loss 100%` on every fabric interface at once (`fab_events.py blackhole`).
+3. Enables `ip ospf bfd` on every fabric interface and repeats the silent failure.
+4. Shapes the links as in I1, measures 16 TCP flows, then runs one elephant TCP flow while 16 UDP flows measure
+   round-trip time.
+5. Rebuilds the fabric with `HASH=0` (Linux's layer-3 ECMP hash) and measures 16 TCP flows again.
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| OSPF timers; leaf 1's adjacencies | hello 10 s, dead 40 s; 2 Full (spines as DR) |
+| Link-state database on leaf 1 | 6 router LSAs, 8 network LSAs |
+| ECMP next hops, every leaf to every other leaf's LAN | 2 (12 of 12) |
+| Announced failure: leaf 1 at one next hop; flows with loss; longest loss | 38 and 64 ms; 24 and 22 of 32; 0.06 s |
+| SPF runs on leaf 4 during the announced failure | 3 more in both runs |
+| Silent failure: leaf 1 at one next hop; flows with loss; longest loss | 35.0 and 32.7 s; 24 and 22 of 32; 32.2 and 33.0 s |
+| Silent failure: adjacency log on all four leaves | `Full -> Deleted (InactivityTimer)` within about 1 s of one another |
+| Silent failure with BFD | 0.66 and 0.72 s; 24 and 22 of 32; 0.68 and 0.74 s |
+| 16 TCP flows, layer-4 hash / layer-3 hash | 190.4 and 190.2 / 94.5 and 94.5 Mbit/s |
+| Elephant (1 TCP flow) | 95.4 and 95.6 Mbit/s |
+| Mice on the elephant's path: flows, median RTT | 10 and 10; 46.9 and 47.0 ms |
+| Mice on the other path | 6 and 6; 0.33 and 0.36 ms |
+| Polarisation simulation (computed) | same CRC 4 of 16 uplinks; CRC with seed 4; keyed hash 16 |
+
+Output in `out/i3-<timestamp>/`: `polarisation.txt`, `ospf-*.txt`, `lsdb-counts.txt`, `ecmp.txt`, `events.txt`,
+`spf.txt`, `adjchg-silent.txt`, `bfd-peers.txt`, `probe-*.json`, `elephant.json`, `hash.txt`, `summary.txt`,
+`facts.json`, `checks.txt`.

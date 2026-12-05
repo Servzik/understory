@@ -4,7 +4,8 @@
 #   fx <container> <cmd...>                                 run a command in a container
 #   ifname <container> <ip>                                 the interface that holds an IP address
 #   shape <container> <ip> <rate>                           limit egress of that interface (tc tbf)
-# Addressing is in gen_frr.py. Every container and network is named f-*.
+# Addressing is in gen_frr.py. Every container and network is named f-*. HASH=0 builds the routers with Linux's
+# layer-3 ECMP hash (source and destination address only); the default, 1, adds ports and protocol.
 FRR=quay.io/frrouting/frr:10.6.2@sha256:89e5e1ec8b17c5dffaf57dbac58a29ebeb3731a84e5bc09dad1662adff2ba7f5
 HOSTIMG=nicolaka/netshoot:v0.17@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a
 
@@ -23,7 +24,7 @@ fabric_up() {
   "$PY" gen_frr.py "$cfg" "$S" "$L" "$proto" $bfd
   local wcfg; wcfg=$(cygpath -w "$HERE/$cfg" 2>/dev/null || echo "$HERE/$cfg")
   local opts=(--cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add NET_RAW --sysctl net.ipv4.ip_forward=1
-              --sysctl net.ipv4.fib_multipath_hash_policy=1 --sysctl net.ipv4.conf.all.rp_filter=0)
+              --sysctl net.ipv4.fib_multipath_hash_policy=${HASH:-1} --sysctl net.ipv4.conf.all.rp_filter=0)
   for l in $(seq 1 $L); do
     docker network create --subnet 172.16.$l.0/24 "f-h$l" >/dev/null
     for s in $(seq 1 $S); do docker network create --subnet 10.255.$l$s.0/29 "f-l${l}s$s" >/dev/null; done
