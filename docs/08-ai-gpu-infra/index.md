@@ -1,6 +1,6 @@
 # Part H: AI and GPU Infrastructure
 
-Chapters H1 to H16 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters H1 to H17 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -22,5 +22,5 @@ are in `PROGRESS.md`.
 | H14 | [Model serving stacks](14-model-serving-stacks.md) | P2 | written |
 | H15 | [Inference performance: batching, KV cache, quantisation, sizing](15-inference-performance.md) | P2 | written |
 | H16 | [Inference autoscaling and cold start](16-inference-autoscaling.md) | P2 | written |
-| H17 | LLM inference telemetry | P2 | planned |
+| H17 | [LLM inference telemetry](17-llm-inference-telemetry.md) | P2 | written |
 | H18 | GPU and node signals: DCGM | P2 | planned |

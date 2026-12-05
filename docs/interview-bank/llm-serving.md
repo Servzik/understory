@@ -1,7 +1,7 @@
 # Interview bank: LLM serving and AI platforms
 
-Entries for Part H's platform and serving chapters (H13 to H17): training against inference platforms, serving
-stacks, inference performance, autoscaling and telemetry. Answer aloud before opening each block. Tags use the format
+Entries for Part H's platform and serving chapters (H13 to H16): training against inference platforms, serving
+stacks, inference performance and autoscaling. Telemetry is in [LLM and GPU observability](llm-observability.md). Answer aloud before opening each block. Tags use the format
 `track · level · topic`. Questions worked inside a chapter's interview section are not repeated here.
 
 Numbers marked measured come from the handbook's labs on one RTX 4070 Laptop GPU (`labs/24-gpu`). Use them for their

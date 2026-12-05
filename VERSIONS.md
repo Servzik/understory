@@ -140,5 +140,5 @@ Re-check this file before an interview loop: several of these change every few m
 
 ## Not yet checked (to verify when the relevant chapter is written)
 
-vLLM and Triton metric names, Karpenter version,
+Triton metric names, Karpenter version,
 Prometheus 3.x and OpenTelemetry Collector versions.

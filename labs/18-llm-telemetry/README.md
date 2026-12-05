@@ -123,3 +123,43 @@ Uses the H14 image, model and weight cache, and `labs/24-gpu/h15_bench.py` as th
    to read the time per output token.
 2. Sends 1,175-token prompts at 8, 64, 128 and 256 requests per second for 15 seconds each, sampling GPU utilisation
    (`nvidia-smi`) and vLLM's running, waiting and KV-cache gauges every second.
+
+## Part H17: an LLM server's SLIs from its own histograms (`run-h17.sh`)
+
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-05. Two earlier attempts: the first
+stopped before measuring because Docker Desktop was not running; the second passed 7 of 8 with an earlier check that
+expected the queue-time p95 at normal load to be under 0.1 s. It read 285 ms although no request had queued: the
+smallest queue-time bucket is 0.3 s and `histogram_quantile` interpolates inside it. The script now also reads the
+mean queue time (sum ÷ count) and the share queued within 0.3 s, and checks the interpolation artefact on purpose.
+
+```bash
+bash labs/24-gpu/run-h14.sh                 # once: the vLLM image (~10 GB) and the model weights
+bash labs/18-llm-telemetry/run-h17.sh       # NVIDIA GPU with 8 GB, Docker; about 5 minutes
+```
+
+vLLM v0.34.0 (H14's image, model and weight cache) on `127.0.0.1:18000` and Prometheus v3.16.0 on
+`127.0.0.1:19090`, on the Docker network `h17-net`, scraping vLLM every 2 seconds; all removed at the end. What it
+does:
+
+1. Prints the bucket bounds of vLLM's TTFT and inter-token-latency histograms.
+2. Sends 1,175-token prompts with 64 output tokens at 32 requests per second for 60 s (normal load) and at 128 for
+   40 s (overload), with `labs/24-gpu/h15_bench.py`. After each window, `h17_promq.py` runs PromQL instant queries:
+   percentiles of TTFT, inter-token, queue and end-to-end latency; token rates; average running and maximum waiting
+   requests; maximum KV-cache use; preemptions; mean queue time; and the share of requests meeting "TTFT ≤ 0.5 s"
+   and of token gaps meeting "≤ 0.05 s", from the buckets at those bounds.
+3. Compares the server's TTFT with the client's for the same requests.
+
+| | Normal, 32 req/s (runs 1 and 2) | Overload, 128 req/s (runs 1 and 2) |
+|---|---|---|
+| Requests (Prometheus / client) | 1,916 and 1,922 / 1,872 | 5,232 and 5,238 / 5,111 |
+| Server TTFT p50 / p95 / p99 | 27.3 to 27.6 / 39 / 60 to 169 ms | 16.0 to 19.4 / 37.5 to 37.9 / 39.5 to 39.6 s |
+| Client TTFT p50 / p95 / p99 | 32 to 34 / 53 to 54 / 63 to 64 ms | 16.6 to 18.5 / 32.7 to 37.1 / 34.4 to 39.1 s |
+| Inter-token p50 / p95 | 5.1 to 5.2 / 9.7 to 9.8 ms | 74.7 to 78.2 / 97.5 to 97.8 ms |
+| Queue time: interpolated p50 / mean / share ≤ 0.3 s | 150 ms / 0.0 ms / 100% | 16.2 to 18.8 s / 15.9 to 18.3 s / 5.0% |
+| Running (average) / waiting (maximum) / KV (maximum) | 11.3 to 12.3 / 0 / 1.2 to 1.4% | 226.7 to 229.9 / 2,312 to 2,470 / 11.4 to 11.5% |
+| Tokens per second, prompt / generated | 34,000 / 1,850 | 70,700 to 75,200 / 3,890 to 4,090 |
+| Good ratio, TTFT ≤ 0.5 s / gaps ≤ 0.05 s | 1.0000 / 0.9999 to 1.0000 | 0.038 to 0.050 / 0.30 to 0.37 |
+| Burn rate against 99% | 0 | 95 to 96 times / 63 to 70 times |
+
+Preemptions were 0 in every window. Output in `out/h17-<timestamp>/`: `buckets.txt`, `prom-*.json`, `client-*.json`,
+`summary.txt`, `checks.txt` and the generated `prometheus.yml`.

@@ -7,5 +7,6 @@ helper `traceq.py`; `run-g8.sh` with `logq.py` and `loki/loki.yaml`; the scripts
 configurations into their work folders. Chapters:
 [G7: OpenTelemetry and tracing](../07-observability-sre/07-opentelemetry-tracing.md),
 [G8: Logging, Loki and ELK](../07-observability-sre/08-logging-loki-elk.md),
-[H16: Inference autoscaling and cold start](../08-ai-gpu-infra/16-inference-autoscaling.md). H16: `run-h16.sh`, with
-`labs/24-gpu/h15_bench.py`.
+[H16: Inference autoscaling and cold start](../08-ai-gpu-infra/16-inference-autoscaling.md),
+[H17: LLM inference telemetry](../08-ai-gpu-infra/17-llm-inference-telemetry.md). H16: `run-h16.sh`; H17: `run-h17.sh`
+with `h17_promq.py`; both use `labs/24-gpu/h15_bench.py`.

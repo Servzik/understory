@@ -207,6 +207,7 @@ nav:
       - H14 Model serving stacks: 08-ai-gpu-infra/14-model-serving-stacks.md
       - "H15 Inference performance: batching, KV cache, quantisation, sizing": 08-ai-gpu-infra/15-inference-performance.md
       - H16 Inference autoscaling and cold start: 08-ai-gpu-infra/16-inference-autoscaling.md
+      - H17 LLM inference telemetry: 08-ai-gpu-infra/17-llm-inference-telemetry.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
@@ -287,6 +288,7 @@ nav:
       - GPU infrastructure: interview-bank/gpu-infrastructure.md
       - Batch scheduling: interview-bank/batch-scheduling.md
       - LLM serving: interview-bank/llm-serving.md
+      - LLM and GPU observability: interview-bank/llm-observability.md
       - Security: interview-bank/security.md
       - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md

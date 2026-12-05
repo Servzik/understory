@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H16. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H17. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -229,3 +229,17 @@ reserve scale-to-zero for non-interactive work.
 | Waiting | 0 at 64 req/s, hundreds at 128 (measured) |
 | Cold start | default 70-74 s; compile cache 48-51 s; + KV preset 40-43 s; eager 2.4x slower per token |
 | Wiring | KEDA Prometheus scaler; Knative/KServe KPA |
+
+## H17 LLM inference telemetry
+
+**The 60-second version.** Two latency SLOs for streaming, first token and smoothness, as bucket ratios per model;
+saturation is waiting requests and queue time. Histogram quantiles interpolate: a queue that was always empty showed
+a p50 of 150 ms.
+
+| | |
+|---|---|
+| SLIs | TTFT, inter-token, success; queue time; tokens/s |
+| SLO | 99% TTFT <= 0.5 s; 99% gaps <= 0.05 s (bucket bounds) |
+| Normal (measured) | TTFT p50 27 ms; gaps 5 ms; waiting 0; 100% good |
+| Overload (measured) | TTFT p50 16-19 s; gaps 75-78 ms; waiting 2,300+; 4-5% good, burn ~95x |
+| Traps | quantile interpolation; thresholds off bucket bounds; increase() extrapolation; server vs client |
