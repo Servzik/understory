@@ -1,4 +1,4 @@
-![Understory logo: a forest canopy, a sprout beneath it and roots that form a small network](assets/understory.svg){ width="110" align=right }
+![Understory logo: a "U" holding two leaves that grow from a single node at its base](assets/understory.svg){ width="104" align=right }
 
 # Understory
 
