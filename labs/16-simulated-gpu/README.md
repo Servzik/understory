@@ -3,7 +3,7 @@
 Part H's Kubernetes labs (H3 to H7). H3 makes a real GPU schedulable on a kind cluster with the handbook's own device
 plugin, then uses KWOK fake nodes for fleet-scale scheduling questions. H4 measures Dynamic Resource Allocation (no GPU
 needed). H5 shares the real GPU by time-slicing. H6 schedules GPU pods on KWOK nodes: bin-packing, gangs and
-topology. The authoring machine's GPU is an RTX 4070
+topology. H7 shows what simulation can and cannot teach. The authoring machine's GPU is an RTX 4070
 Laptop GPU behind Docker Desktop's WSL 2 backend (`DECISIONS.md` D-017). NVIDIA's device plugin and GPU Operator are
 not installed here: they need a Linux node with NVIDIA's driver and container toolkit, and are covered from NVIDIA's
 documentation in the chapter.
@@ -200,3 +200,25 @@ What is real and what is not: the scheduler, the API server and the Workload API
 are KWOK fakes, so nothing runs and no NUMA or network topology exists below the labels.
 
 Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h6`.
+
+## Part H7: what a simulated GPU node can and cannot show (`run-h7.sh`)
+
+**Status: tested.** 11/11 checks on runs 1 and 2 of the final script on 2026-12-05, each on a fresh cluster. An
+earlier run failed one check that read the node's allocated GPUs after the short test pod had already finished; the
+check now reads the plugin's `Allocate` log.
+
+```bash
+bash labs/16-simulated-gpu/run-h7.sh          # Docker, kind; about 6 minutes; no GPU needed
+KEEP=1 bash labs/16-simulated-gpu/run-h7.sh   # keep the kind cluster h7 afterwards
+```
+
+What it does:
+
+1. Runs the H3 device plugin in simulation mode (`--count=8 --device-node=/dev/nvidia0`) on a kind worker with no
+   NVIDIA device and no driver libraries, and the H3 test pod asking for 2 GPUs.
+2. Creates 128 KWOK nodes with 8 GPUs each and scales a Deployment to 1,000 single-GPU pods; reports free GPUs per
+   node and tries an 8-GPU pod.
+3. Scales down to 500 pods and tries forty 8-GPU pods.
+4. Patches one fake node's allocatable from 8 to 7 and checks that it stays and that an 8-GPU pod no longer fits there.
+
+Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h7`.

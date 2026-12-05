@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H6. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H7. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -97,3 +97,15 @@ constrain gangs to topology domains; align NUMA with the Topology Manager.
 | Gang | PodGroup `gang.minCount`; pod `schedulingGroup.podGroupName`; `GenericWorkload` gate |
 | Topology | PodGroup `schedulingConstraints.topology` (alpha); refuses gangs too big for a domain |
 | Node | Topology Manager: best-effort / restricted / single-numa-node |
+
+## H7 Simulated GPU nodes
+
+**The 60-second version.** KWOK fakes nodes by writing their status; a mock device plugin fakes devices behind a real
+kubelet. Both test everything Kubernetes does with a GPU resource and nothing the GPU does.
+
+| | |
+|---|---|
+| KWOK | Node with `nvidia.com/gpu` in status; 128 nodes in 1 s; 1,000 pods in 50 s (measured) |
+| Mock plugin | real Allocate, fake devices: pod gets IDs, CUDA says no driver (measured) |
+| Shows | scheduling, quotas, controllers, fragmentation at scale |
+| Hides | performance, drivers, XIDs, NCCL, NUMA, capacity |
