@@ -208,6 +208,7 @@ nav:
       - "H15 Inference performance: batching, KV cache, quantisation, sizing": 08-ai-gpu-infra/15-inference-performance.md
       - H16 Inference autoscaling and cold start: 08-ai-gpu-infra/16-inference-autoscaling.md
       - H17 LLM inference telemetry: 08-ai-gpu-infra/17-llm-inference-telemetry.md
+      - "H18 GPU and node signals: DCGM": 08-ai-gpu-infra/18-gpu-node-signals-dcgm.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:

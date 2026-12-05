@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H17. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H18 (Part H complete). Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -243,3 +243,17 @@ a p50 of 150 ms.
 | Normal (measured) | TTFT p50 27 ms; gaps 5 ms; waiting 0; 100% good |
 | Overload (measured) | TTFT p50 16-19 s; gaps 75-78 ms; waiting 2,300+; 4-5% good, burn ~95x |
 | Traps | quantile interpolation; thresholds off bucket bounds; increase() extrapolation; server vs client |
+
+## H18 GPU and node signals: DCGM
+
+**The 60-second version.** GPU utilisation is time with any kernel running, not how much of the GPU is used. Pair it
+with job throughput, power, memory utilisation and clock events, and on data-centre GPUs SM active, occupancy and
+tensor active.
+
+| | |
+|---|---|
+| Measured | one-SM kernel util 0.95, 1/46 of the work, 29 W vs 79 W |
+| Memory util | bandwidth activity: copy 1.00, matmul 0.29 |
+| Capping | power_cap event 100% in matmul; SM ~15% lower |
+| Health | POWER WARN at the cap is MONITOR, not a fault |
+| Exporter | 30 s default interval; profiling fields need data-centre GPUs; names changed in 4.x |

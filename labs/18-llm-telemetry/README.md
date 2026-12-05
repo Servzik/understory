@@ -163,3 +163,40 @@ does:
 
 Preemptions were 0 in every window. Output in `out/h17-<timestamp>/`: `buckets.txt`, `prom-*.json`, `client-*.json`,
 `summary.txt`, `checks.txt` and the generated `prometheus.yml`.
+
+## Part H18: GPU signals from DCGM Exporter, and what "100% utilisation" hides (`run-h18.sh`)
+
+**Status: tested.** 11/11 checks on runs 1 and 2 of the final script on 2026-12-05. Two earlier runs of earlier
+versions: the first passed 6 of 9. The one-SM kernel read 0.79 utilisation because each 128 ms launch left a gap
+under WSL's GPU scheduling (launches are now about 1.3 s), and the health check failed because DCGM's POWER watch
+reported a WARN. The second run recorded the health labels: `DCGM_FR_CLOCK_THROTTLE_POWER`, severity MONITOR, during
+power-capped work. The checks now assert exactly that and add two power-cap checks.
+
+```bash
+bash labs/18-llm-telemetry/run-h18.sh     # NVIDIA GPU, Docker; about 4 minutes
+```
+
+DCGM Exporter 4.10.0 (DCGM 4.8.0, `nvcr.io/nvidia/k8s/dcgm-exporter:4.8.0-4.10.0` by digest) on `127.0.0.1:19400`,
+collecting every second, with `dcgm/h18-counters.csv`: the release's default rows plus throttle counters, clock events,
+Xid counts, health and the SM profiling fields. Removed at the end. What it does:
+
+1. Lists the fields served and those the exporter skipped (profiling is not supported on this GeForce GPU).
+2. Samples idle for 10 s, then runs six 20-second workloads from `h18_load.py` in the pinned PyTorch image (Triton for
+   the custom kernel), while `h18_sample.py` reads the exporter and `nvidia-smi` every second.
+3. Compares utilisation, memory utilisation, power, SM clock, temperature, clock events, throttle time and health
+   with the useful work each workload did.
+
+| Workload (runs 1 and 2) | GPU util | Memory util | Power | SM clock | Useful work |
+|---|---|---|---|---|---|
+| idle | 0.00 | 0.00 | 17 W | 1,980 MHz | |
+| matmul (fp16 8192²) | 1.00 | 0.28 to 0.29 | 97 to 102 W | 2,152 to 2,205 MHz | 38.9 to 39.5 TFLOPS |
+| wide (FMA kernel, 1,152 programs) | 0.96 to 0.97 | 0.01 | 78 to 79 W | 2,550 MHz | 18.4 to 18.5 TFLOPS |
+| narrow (same kernel, 1 program) | 0.95 to 0.96 | 0.00 | 29 W | 2,550 to 2,565 MHz | 0.39 to 0.40 TFLOPS |
+| copy (1 GiB) | 0.99 | 1.00 | 57 W | 2,550 to 2,565 MHz | 227 GB/s |
+| stall (0.1 s work, 0.1 s wait) | 0.50 to 0.51 (nvidia-smi 0.64 to 0.65) | 0.15 to 0.16 | 63 to 70 W | 2,055 to 2,145 MHz | 21.4 to 21.6 TFLOPS |
+| launch (tiny kernels from Python) | 0.30 to 0.34 | 0.00 | 16 W | 1,245 MHz | 88,000 to 95,000 kernels/s |
+
+The `power_cap` clock event was active in every matmul and stall sample, and in 44 to 56% of the wide samples; the
+enforced power limit read 101 W in run 1 and 97 W in run 2. Health was PASS apart from the POWER watch's MONITOR
+warning; no Xids. Output in `out/h18-<timestamp>/`: `served.txt`, `skipped.txt`, `samples-*.jsonl`, `load-*.json`,
+`summary.txt`, `facts.json`, `checks.txt`.
