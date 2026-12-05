@@ -201,6 +201,7 @@ nav:
       - "H8 Cloud GPU infrastructure: instances, capacity, cost": 08-ai-gpu-infra/08-cloud-gpu-infrastructure.md
       - H9 Storage and networking for training: 08-ai-gpu-infra/09-storage-networking-training.md
       - H10 GPU failures and node remediation: 08-ai-gpu-infra/10-gpu-failures-remediation.md
+      - H11 Kueue in depth: 08-ai-gpu-infra/11-kueue.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:
@@ -279,6 +280,7 @@ nav:
       - Cloud (AWS): interview-bank/cloud-aws.md
       - FinOps: interview-bank/finops.md
       - GPU infrastructure: interview-bank/gpu-infrastructure.md
+      - Batch scheduling: interview-bank/batch-scheduling.md
       - Security: interview-bank/security.md
       - Platform engineering: interview-bank/platform.md
       - SRE and SLOs: interview-bank/sre-slo.md
@@ -314,4 +316,5 @@ nav:
       - Platform engineering: labs/platform.md
       - A real GPU: labs/gpu.md
       - GPUs in Kubernetes: labs/simulated-gpu.md
+      - Kueue: labs/kueue.md
   - Glossary: glossary.md

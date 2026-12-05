@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H10. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H11. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -151,3 +151,16 @@ wait for the job through a PDB.
 | Throttle | clocks_event_reasons; lab: sw_power_cap 100% under load |
 | Straggler | per-rank compute / least wait (lab) |
 | Drain | cordon, PDB holds (measured), checkpoint, relax, drain, reset, DCGM, uncordon |
+
+## H11 Kueue in depth
+
+**The 60-second version.** Kueue holds jobs suspended in queues and admits whole workloads against ClusterQueue
+quotas, borrowing idle quota in a cohort and reclaiming it by preemption; kube-scheduler still places pods.
+
+| | |
+|---|---|
+| Flow | queue-name label → suspended → Workload → admitted → unsuspend + flavor node labels |
+| Quota | nominalQuota, borrowingLimit, lendingLimit, cohortName |
+| Preemption | reclaimWithinCohort, borrowWithinCohort, withinClusterQueue; reasons InCohortReclamation, InClusterQueue |
+| Lab | admit 0.8 s; borrow 8; reclaim < 2 s; whole-cluster pair → one runs, other 0 pods; waitForPodsReady 40 s |
+| Capacity | quota <= capacity, waitForPodsReady, ProvisioningRequest check |
