@@ -17,6 +17,10 @@ network is named `f-*` and is removed when a script ends.
 Needs Docker. On Docker Desktop for Windows each `docker exec` takes about a second, so the scripts run slower there
 than on Linux.
 
+The shared helpers (`fabric.sh`, `udp_probe.py`, `fab_events.py`, `lb_tools.py`) gained options while later parts were
+written. The labs that had run before those changes (I1, I2, I5, I7, I9) were rerun twice each with the final helpers on
+2026-12-06 and passed every check; the reruns are recorded in `LABS.md`.
+
 ## Part I1: capacity, ECMP and failure domains (`run-i1.sh`)
 
 **Status: tested.** 11/11 checks on runs 1 and 2 of the final script on 2026-12-05. What the earlier runs found:
