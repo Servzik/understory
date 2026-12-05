@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H13. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H14. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -190,3 +190,15 @@ radius; co-locate only preemptible batch inference.
 | Sharing (measured) | light inference: p99 unchanged, training -8%; heavy: p50 x1.6, training -37% |
 | Training SLIs | goodput, queue wait, restart time, work lost, NCCL bandwidth |
 | Inference SLIs | TTFT, time per token, errors, availability, $/M tokens |
+
+## H14 Model serving stacks
+
+**The 60-second version.** Put names in layers: AI gateway, inference gateway (InferencePool + Endpoint Picker),
+platform (KServe, llm-d), engine (vLLM, SGLang, TensorRT-LLM; Triton for many frameworks). Default to vLLM behind the
+Inference Extension.
+
+| | |
+|---|---|
+| Lab (vLLM, 0.5B, 8 GB) | ready 53 s; KV cache 237,568 tokens; TTFT 14-36 ms; 5.0 ms/token; 32 concurrent x28 tokens/s |
+| Routing | EPP scores pods by KV-cache use, queue, LoRA; ext-proc |
+| Choose | vLLM default; TRT-LLM peak NVIDIA; Triton multi-framework; KServe CRD platform; llm-d/Dynamo distributed |

@@ -135,3 +135,131 @@ on-demand, scale down at night, and measure cost per million tokens, where batch
 **Chapter:** [H13](../08-ai-gpu-infra/13-training-vs-inference.md).
 
 </details>
+
+---
+
+### LS-06 vLLM, TensorRT-LLM, Triton, KServe: what is each, and which would you choose?
+
+`ML platform · senior · serving stacks`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Putting names in layers.
+
+**Strong spoken answer.** vLLM and TensorRT-LLM are LLM engines with servers: continuous batching, KV-cache
+management, kernels. Triton is a general inference server for many frameworks. KServe is a Kubernetes platform whose
+LLM runtime uses vLLM. My default for open-weight LLMs is vLLM: widest model support, an OpenAI-compatible API and
+good metrics. I'd use TensorRT-LLM for peak throughput on a fixed model on Hopper or Blackwell, Triton when one server
+hosts many model types, and KServe when the platform team wants one CRD with autoscaling and canaries.
+
+**Follow-up chain.**
+
+1. *Where does llm-d fit?* It packages a router and disaggregated serving around engines such as vLLM, SGLang and
+   TensorRT-LLM.
+
+**Weak answer and red flags.** Treating KServe and vLLM as competitors.
+
+**Chapter:** [H14](../08-ai-gpu-infra/14-model-serving-stacks.md).
+
+</details>
+
+---
+
+### LS-07 Why doesn't a normal Kubernetes Service load-balance LLM traffic well?
+
+`Platform, Network · senior · routing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Why inference-aware routing exists.
+
+**Strong spoken answer.** A Service spreads connections without knowing what each pod is doing. LLM requests vary
+enormously in cost. A pod with a full KV cache or a long queue makes new requests wait, and a pod that already has a
+prompt's prefix cached answers much faster. The Gateway API Inference Extension adds an InferencePool backend and an
+Endpoint Picker that scores pods on KV-cache use, queue length and LoRA adapters through ext-proc, so the gateway
+sends each request to the pod likely to answer soonest.
+
+**Follow-up chain.**
+
+1. *What if the picker fails?* With `failureMode: FailOpen` the gateway still forwards requests.
+
+**Weak answer and red flags.** "Use least-connections."
+
+**Chapter:** [H14](../08-ai-gpu-infra/14-model-serving-stacks.md).
+
+</details>
+
+---
+
+### LS-08 Where do the AI gateway and the inference gateway sit?
+
+`Platform · fundamental · gateways`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Separating tenancy from scheduling.
+
+**Strong spoken answer.** The AI gateway sits at the edge. It handles identity, quotas and per-tenant limits, and
+routes between self-hosted models and external providers; LiteLLM, Gloo AI Gateway and Apigee are examples. The
+inference gateway sits in the cluster: Gateway API with an InferencePool backend and an Endpoint Picker that chooses
+a model-server pod. Behind both, the engine batches what it receives.
+
+**Follow-up chain.**
+
+1. *Where do you enforce a token quota?* At the AI gateway, which sees the tenant; the engine only sees requests.
+
+**Weak answer and red flags.** One undifferentiated "load balancer".
+
+**Chapter:** [H14](../08-ai-gpu-infra/14-model-serving-stacks.md).
+
+</details>
+
+---
+
+### LS-09 An LLM pod is restarted by Kubernetes during start-up, again and again. Why?
+
+`SRE · fundamental · operations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Start-up realities of model servers.
+
+**Strong spoken answer.** Probes that assume a fast start. Even a 1 GB model took 53 seconds to become ready in my
+lab, after loading weights, profiling memory, allocating the KV cache and capturing CUDA graphs, and 190 seconds when
+it also downloaded the weights. A liveness probe that fires earlier kills it in a loop. Fix it with a startup probe
+sized to the real start time, pre-pulled images, and cached weights with a pinned revision.
+
+**Follow-up chain.**
+
+1. *And readiness?* Ready only when `/health` answers, so the router never sends traffic to a loading pod.
+
+**Weak answer and red flags.** "Increase memory."
+
+**Chapter:** [H14](../08-ai-gpu-infra/14-model-serving-stacks.md).
+
+</details>
+
+---
+
+### LS-10 What does continuous batching buy you?
+
+`ML platform · fundamental · batching`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Engine behaviour in numbers.
+
+**Strong spoken answer.** The engine adds and removes sequences from the running batch at every decode step, so the
+GPU keeps working on many requests at once. Decode is memory-bound, so a batch shares each read of the weights. In my
+lab 32 concurrent requests on vLLM got 27 to 28 times the tokens per second of one request, about 5,340 against 190,
+while each request took only 10 to 15% longer. Without it, requests would queue or wait for a whole batch to finish.
+
+**Follow-up chain.**
+
+1. *What limits it?* KV-cache memory for the sequences in flight, and eventually compute (H15).
+
+**Weak answer and red flags.** "It batches requests every 100 ms."
+
+**Chapter:** [H14](../08-ai-gpu-infra/14-model-serving-stacks.md).
+
+</details>

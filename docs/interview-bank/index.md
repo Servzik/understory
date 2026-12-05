@@ -45,7 +45,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [FinOps and cloud cost](finops.md) | 8, plus 4 in chapter D11 | complete for D11 |
 | [GPU infrastructure](gpu-infrastructure.md) | 46, plus 45 in chapters H1 to H10 | in progress |
 | [Batch scheduling](batch-scheduling.md) | 11, plus 7 in chapters H11 and H12 | in progress |
-| [LLM serving and AI platforms](llm-serving.md) | 5, plus 3 in chapter H13 | in progress |
+| [LLM serving and AI platforms](llm-serving.md) | 10, plus 6 in chapters H13 and H14 | in progress |
 | [Security](security.md) | 12 (with chapters D3, F9 and F10), plus 9 in chapters F9 and F10 | in progress |
 | [Platform engineering](platform.md) | 14 (one from C24), plus 26 in chapters J1 to J8 | complete for Part J |
 | [SRE and SLOs](sre-slo.md) | 4, plus 10 in chapters G1 and G2 | in progress |
@@ -59,7 +59,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
 | [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions; L9 has 12 tests in its chapter | complete for L1 to L11 |
 
-Total so far: 944 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 949 full-format entries, 13 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

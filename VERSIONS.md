@@ -89,6 +89,8 @@ Re-check this file before an interview loop: several of these change every few m
 | Kueue | v0.21.0 (latest release on 2026-12-05), API `kueue.x-k8s.io/v1beta2` | Installed on kind from the release manifests (H11 lab) | <https://github.com/kubernetes-sigs/kueue/releases> |
 | Volcano | v1.16.1 (latest release on 2026-12-05) | Installed on kind from the release-tagged installer YAML (H12 lab) | <https://github.com/volcano-sh/volcano/releases> |
 | Apache YuniKorn | v1.10.0 (latest release on 2026-12-05) | Docs | <https://github.com/apache/yunikorn-k8shim/releases> |
+| vLLM | v0.34.0 (latest release on 2026-12-05), image `vllm/vllm-openai` by digest | Run on the lab GPU (H14 lab) | <https://github.com/vllm-project/vllm/releases> |
+| Gateway API Inference Extension | InferencePool v1 (stable) | Docs | <https://gateway-api-inference-extension.sigs.k8s.io/> |
 | DRA Driver for NVIDIA GPUs | ComputeDomains officially supported; GPU allocation not yet (README, read 2026-12-05) | Docs | <https://github.com/kubernetes-sigs/dra-driver-nvidia-gpu> |
 | NVIDIA GPU Operator | v26.7.3 (current patch release in the installation guide, read 2026-12-05) | Docs | <https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/getting-started.html> |
 | Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |

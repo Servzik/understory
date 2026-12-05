@@ -204,6 +204,7 @@ nav:
       - H11 Kueue in depth: 08-ai-gpu-infra/11-kueue.md
       - "H12 Kueue vs Volcano vs YuniKorn vs Run:ai; tenancy and chargeback": 08-ai-gpu-infra/12-batch-systems-chargeback.md
       - H13 Training vs inference platform design: 08-ai-gpu-infra/13-training-vs-inference.md
+      - H14 Model serving stacks: 08-ai-gpu-infra/14-model-serving-stacks.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:

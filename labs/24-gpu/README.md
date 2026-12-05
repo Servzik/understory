@@ -186,3 +186,26 @@ bash labs/24-gpu/run-h13.sh   # NVIDIA GPU, Docker with --gpus, the PyTorch imag
 `h13_mix.py` runs a training-like loop (back-to-back FP16 8192×8192 matrix products) and an inference-like service
 (16 FP16 2048×2048 layers at a fixed 100 requests per second). The script measures training alone, then light (batch 1)
 and heavy (batch 512) inference, each alone and then sharing the GPU with training, started at the same moment.
+
+## Part H14: an LLM serving engine on the lab GPU (`run-h14.sh`)
+
+**Status: tested.** 7/7 checks on runs 1 and 2 of the final script on 2026-12-05. The first run (which also downloaded
+the weights) produced every measurement, then stopped before its checks because a `grep` with no match ended the
+script; the greps are now allowed to find nothing.
+
+```bash
+bash labs/24-gpu/run-h14.sh   # NVIDIA GPU with 8 GB, Docker; about 1 minute after the first run
+```
+
+Needs about 10 GB (compressed) for the `vllm/vllm-openai` v0.34.0 image, pinned by digest, and about 1 GB for the
+weights of `Qwen/Qwen2.5-0.5B-Instruct` (Apache-2.0), pinned to a Hugging Face revision and cached in the Docker volume
+`hf-cache`. The server listens on 127.0.0.1:18000 only.
+
+What it does:
+
+1. Starts vLLM's OpenAI-compatible server with `--max-model-len 4096 --gpu-memory-utilization 0.6`, waits for
+   `/health`, and saves the start-up log lines about weights, KV cache, CUDA graphs and engine initialisation.
+2. Runs `h14_client.py`: lists models, asks a chat question, streams 128 tokens (time to first token, time per output
+   token), sends 1, 8 and 32 concurrent requests that each generate exactly 128 tokens, and lists the metric names on
+   `/metrics`.
+3. Reads GPU memory while serving, then removes the container.
