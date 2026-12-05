@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H11. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H12. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -164,3 +164,17 @@ quotas, borrowing idle quota in a cohort and reclaiming it by preemption; kube-s
 | Preemption | reclaimWithinCohort, borrowWithinCohort, withinClusterQueue; reasons InCohortReclamation, InClusterQueue |
 | Lab | admit 0.8 s; borrow 8; reclaim < 2 s; whole-cluster pair → one runs, other 0 pods; waitForPodsReady 40 s |
 | Capacity | quota <= capacity, waitForPodsReady, ProvisioningRequest check |
+
+## H12 Kueue vs Volcano vs YuniKorn vs Run:ai; tenancy and chargeback
+
+**The 60-second version.** Kueue admits whole jobs and keeps kube-scheduler; Volcano, YuniKorn and Run:ai bring
+their own schedulers. Default to Kueue; flip for scheduler-level gangs, YARN-style queues or a product. Share GPUs
+with guaranteed quota plus a weighted shared pool, and bill allocated GPU-hours.
+
+| | |
+|---|---|
+| Gang wait | Kueue: 0 pods; Volcano: 8 Pending pods, PodGroup Inqueue (measured) |
+| Volcano Queue | guarantee, deserved, weight, capability, reclaimable, priority |
+| Run:ai | deserved quota, over-quota weight, limit, rank; KAI Scheduler open source |
+| Fair sharing | 1/1/2 → 4/4/8 of 16, InCohortFairSharing (measured) |
+| Chargeback | allocated GPU-hours from queue usage; idle reported separately |

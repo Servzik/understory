@@ -87,6 +87,8 @@ Re-check this file before an interview loop: several of these change every few m
 | dra-example-driver | v0.2.0 (the Kubernetes v1.37 tutorial's version; v0.5.0 also published) | Installed on kind by digest (H4 lab) | <https://github.com/kubernetes-sigs/dra-example-driver> |
 | Workload API (PodGroup, gang scheduling) | `scheduling.k8s.io/v1beta1`, beta in Kubernetes v1.37, disabled by default (`GenericWorkload`); topology-aware workload scheduling alpha | Run on kind v1.37 with the gates on (H6 lab) | <https://kubernetes.io/docs/concepts/scheduling-eviction/gang-scheduling/> |
 | Kueue | v0.21.0 (latest release on 2026-12-05), API `kueue.x-k8s.io/v1beta2` | Installed on kind from the release manifests (H11 lab) | <https://github.com/kubernetes-sigs/kueue/releases> |
+| Volcano | v1.16.1 (latest release on 2026-12-05) | Installed on kind from the release-tagged installer YAML (H12 lab) | <https://github.com/volcano-sh/volcano/releases> |
+| Apache YuniKorn | v1.10.0 (latest release on 2026-12-05) | Docs | <https://github.com/apache/yunikorn-k8shim/releases> |
 | DRA Driver for NVIDIA GPUs | ComputeDomains officially supported; GPU allocation not yet (README, read 2026-12-05) | Docs | <https://github.com/kubernetes-sigs/dra-driver-nvidia-gpu> |
 | NVIDIA GPU Operator | v26.7.3 (current patch release in the installation guide, read 2026-12-05) | Docs | <https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/getting-started.html> |
 | Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |

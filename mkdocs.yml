@@ -202,6 +202,7 @@ nav:
       - H9 Storage and networking for training: 08-ai-gpu-infra/09-storage-networking-training.md
       - H10 GPU failures and node remediation: 08-ai-gpu-infra/10-gpu-failures-remediation.md
       - H11 Kueue in depth: 08-ai-gpu-infra/11-kueue.md
+      - "H12 Kueue vs Volcano vs YuniKorn vs Run:ai; tenancy and chargeback": 08-ai-gpu-infra/12-batch-systems-chargeback.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:

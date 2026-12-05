@@ -169,3 +169,138 @@ then lowest priority, then most recently admitted, and Kueue then minimises the 
 **Chapter:** [H11](../08-ai-gpu-infra/11-kueue.md).
 
 </details>
+
+---
+
+### BS-07 Kueue or Volcano for a GPU training platform?
+
+`Platform · senior · choosing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Reasoning from where each system acts.
+
+**Strong spoken answer.** Kueue admits whole jobs against quotas and uses kube-scheduler. Volcano is a second
+scheduler with its own job API, gang plugin and queues. I'd default to Kueue because it adds quota and queueing
+without replacing a core component, and it integrates the common job types including MPIJob, JobSet and Ray. I'd
+choose Volcano when I need gang placement inside the scheduler with HPC plugins, task topology for example, and can
+afford a second scheduler on its own node pools. I measured the visible difference: for two whole-cluster jobs,
+Kueue's waiting job had no pods, while Volcano's had all 8 pods created and Pending, held by its scheduler.
+
+**Follow-up chain.**
+
+1. *What changes with Kubernetes v1.37?* Native PodGroups with gang scheduling (beta, off by default) plus Kueue for
+   quota may remove the reason for a second scheduler.
+
+**Weak answer and red flags.** "Volcano is faster."
+
+**Chapter:** [H12](../08-ai-gpu-infra/12-batch-systems-chargeback.md).
+
+</details>
+
+---
+
+### BS-08 How do you set GPU quotas so GPUs are neither idle nor fought over?
+
+`Platform, ML platform · staff · tenancy`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Combining guarantees with sharing.
+
+**Strong spoken answer.** Two tiers. Each team gets a nominal, guaranteed quota sized to its budget, which it can
+always reclaim. Everything else sits in a shared pool split by fair-sharing weights, so idle GPUs are borrowed and
+contention resolves by policy rather than negotiation. In the lab, three teams with weights 1, 1 and 2 shared 16 GPUs.
+One team alone took all 16. When the others arrived, Kueue preempted six of its jobs and settled at 4, 4 and 8, with
+0% idle. On top of that: priorities for production work, preemption contracts and checkpoints for borrowed work, and
+a quarterly review of quotas against usage.
+
+**Follow-up chain.**
+
+1. *A team says its quota was stolen.* Show nominal against borrowed: it lost borrowed capacity, by contract.
+
+**Weak answer and red flags.** "Give everyone a fixed quota."
+
+**Chapter:** [H12](../08-ai-gpu-infra/12-batch-systems-chargeback.md).
+
+</details>
+
+---
+
+### BS-09 How would you do chargeback for an internal GPU cloud?
+
+`Platform, FinOps · senior · chargeback`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** What to measure and bill.
+
+**Strong spoken answer.** I bill GPU-hours allocated, not used: an allocated GPU is unavailable to others whether it
+is busy or not. I take allocation per team from the queue system, integrating ClusterQueue usage over time, and price
+it per GPU-hour from what the platform pays. I report idle capacity separately and decide explicitly how to spread
+it. I start with showback, so teams see their numbers before money moves, and report utilisation alongside as an
+efficiency metric. In my lab a one-minute window split 25%, 25% and 50% between three teams with 0% idle.
+
+**Follow-up chain.**
+
+1. *Borrowed versus reserved?* Charge nominal quota at the reserved rate whether used or not, and borrowed hours at a
+   lower, preemptible rate.
+
+**Weak answer and red flags.** Billing by GPU utilisation percentage.
+
+**Chapter:** [H12](../08-ai-gpu-infra/12-batch-systems-chargeback.md).
+
+</details>
+
+---
+
+### BS-10 What does Run:ai add over open-source batch systems?
+
+`ML platform · senior · products`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing the product's model without marketing.
+
+**Strong spoken answer.** It is a product built around a workload scheduler that always handles pod groups. Its
+organisational model has projects and departments, each with a deserved quota per node pool, over-quota sharing by
+weight, a hard Limit, and ranks. It adds GPU fractions, dynamic fractions, time-slicing and memory swap, plus a UI
+and support. The scheduler part is open source as KAI Scheduler. I'd choose it when an organisation wants a managed
+product rather than assembling Kueue, quotas and dashboards itself, and accepts the licence and lock-in.
+
+**Follow-up chain.**
+
+1. *How does deserved quota differ from Kueue's nominal quota?* Similar idea. Run:ai forbids non-preemptible work
+   above deserved quota and shares the remainder by over-quota weight.
+
+**Weak answer and red flags.** "It makes GPUs faster."
+
+**Chapter:** [H12](../08-ai-gpu-infra/12-batch-systems-chargeback.md).
+
+</details>
+
+---
+
+### BS-11 Why is running two schedulers on the same GPU nodes a problem?
+
+`Platform · senior · operations`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Scheduler conflicts.
+
+**Strong spoken answer.** Each scheduler keeps its own view of free capacity and binds its own pods. Two of them on
+the same nodes can both decide the last GPUs are free, and one of the bindings then fails at the kubelet. Neither
+sees the other's queue or priorities, so preemption and fairness only hold within each scheduler. The usual fix is
+one scheduler per node pool, or one scheduler with an admission layer like Kueue on top.
+
+**Follow-up chain.**
+
+1. *YuniKorn's admission controller?* It routes all pods to YuniKorn by default, which avoids mixing at the cost of
+   making YuniKorn the scheduler for everything it covers.
+
+**Weak answer and red flags.** "Kubernetes handles it."
+
+**Chapter:** [H12](../08-ai-gpu-infra/12-batch-systems-chargeback.md).
+
+</details>

@@ -41,3 +41,25 @@ What it does:
 
 Results go to `out/h11-<timestamp>/`. Cleanup: the script deletes the cluster unless `KEEP=1`; then
 `kind delete cluster --name h11`.
+
+## Part H12: Volcano, fair sharing and showback (`run-h12.sh`)
+
+**Status: tested.** 8/8 checks on runs 1 and 2 of the final script on 2026-12-05, each on a fresh cluster (an earlier
+run of the same script, with the cluster kept, also passed 8/8).
+
+```bash
+bash labs/17-kueue/run-h12.sh          # Docker, kind; about 7 minutes
+KEEP=1 bash labs/17-kueue/run-h12.sh   # keep the kind cluster h12 afterwards
+```
+
+Setup: the same two KWOK nodes of 8 GPUs, with Volcano v1.16.1 (from its release-tagged installer YAML) and Kueue
+v0.21.0 with fair sharing enabled in its configuration.
+
+What it does:
+
+1. Two VolcanoJobs of 8 tasks × 2 GPUs with `minAvailable: 8` in Volcano's default queue: which runs, and what the
+   waiting one's PodGroup and pods look like.
+2. A Kueue Cohort with a 16-GPU pool and ClusterQueues `cq-a`, `cq-b`, `cq-c` with no nominal GPU quota and
+   fair-sharing weights 1, 1 and 2. Team a submits eight 2-GPU Jobs alone; then teams b and c submit eight each.
+3. Samples each ClusterQueue's GPU usage every 5 seconds for about a minute (deleting four of team c's Jobs halfway)
+   and integrates it into GPU-hours per team and idle, priced at H8's fetched $5.97 per GPU-hour.
