@@ -209,3 +209,29 @@ What it does:
    token), sends 1, 8 and 32 concurrent requests that each generate exactly 128 tokens, and lists the metric names on
    `/metrics`.
 3. Reads GPU memory while serving, then removes the container.
+
+## Part H15: inference performance with vLLM (`run-h15.sh`)
+
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-05. Development runs changed three
+things: rates up to 32 requests per second did not reach the GPU's prefill capacity (now 8 to 256), a memory share
+of 0.25 left no room for any KV-cache block after CUDA graphs (now 0.33), and a check that expected a two-fold
+latency spread under preemption was replaced by the preemption count itself.
+
+```bash
+bash labs/24-gpu/run-h15.sh   # as H14; about 8 minutes
+```
+
+Same image, model and weight cache as H14. `h15_bench.py` is the load generator: open-loop Poisson arrivals at a
+fixed rate, or a burst of N requests at once, each a streamed completion; it reports time-to-first-token and
+total-time percentiles, generated tokens per second, and vLLM's queue-time and preemption counters over the run.
+
+What it does:
+
+1. **A.** Default server (`--max-model-len 4096 --gpu-memory-utilization 0.6`): reconciles vLLM's KV-cache token
+   count with the model's configuration, then sends 1,175-token prompts for 64 output tokens at 8, 64, 128 and 256
+   requests per second for 15 seconds each, and a burst of 32 short requests.
+2. **B.** Small KV cache (`--max-model-len 2048 --gpu-memory-utilization 0.33`): 64 requests at once, each about 830
+   prompt tokens and 1,000 output tokens.
+3. **C.** FP8 weights (`--quantization fp8`): weight memory, KV-cache tokens, the 32-request burst, and one chat
+   question.
+4. **D.** Sizing for Qwen2.5-7B and 72B from their published configurations (computed).

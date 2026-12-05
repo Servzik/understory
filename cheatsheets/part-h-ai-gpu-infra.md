@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H14. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H15. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -202,3 +202,17 @@ Inference Extension.
 | Lab (vLLM, 0.5B, 8 GB) | ready 53 s; KV cache 237,568 tokens; TTFT 14-36 ms; 5.0 ms/token; 32 concurrent x28 tokens/s |
 | Routing | EPP scores pods by KV-cache use, queue, LoRA; ext-proc |
 | Choose | vLLM default; TRT-LLM peak NVIDIA; Triton multi-framework; KServe CRD platform; llm-d/Dynamo distributed |
+
+## H15 Inference performance: batching, KV cache, quantisation, sizing
+
+**The 60-second version.** Memory = weights + KV cache (2 x layers x KV heads x head dim x bytes, per token, times
+context and concurrency) + overhead. TTFT = queue + prefill; past prefill capacity it is queue. Full KV cache means
+preemption. Quantise where weights dominate, and measure.
+
+| | |
+|---|---|
+| KV check | formula within ~1% of vLLM's 237,568 tokens (measured) |
+| 72B | 320 KiB/token; 32k x 16 users = 160 GiB KV (computed) |
+| TTFT knee | ~100 ms up to 64 req/s; ~8 s queueing at 128 (measured) |
+| KV full | preempt + recompute; 20 preemptions (measured) |
+| FP8 (0.5B) | -37% weights, +10% KV, but slower (measured) |

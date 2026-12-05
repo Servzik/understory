@@ -263,3 +263,134 @@ while each request took only 10 to 15% longer. Without it, requests would queue 
 **Chapter:** [H14](../08-ai-gpu-infra/14-model-serving-stacks.md).
 
 </details>
+
+---
+
+### LS-11 How much GPU memory does a model need at a given context and concurrency?
+
+`ML platform · fundamental · sizing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The sizing formula and its inputs.
+
+**Strong spoken answer.** Weights plus KV cache plus overhead. Weights are parameters times bytes per parameter. KV
+cache per token is 2 × layers × KV heads × head dimension × bytes, and the cache needed is that times context
+length times concurrency. For Qwen2.5-72B in BF16 that's 135 GiB of weights and 320 KiB per token: 16 users at 32k
+context need another 160 GiB, so around five 80 GB GPUs before overheads, in practice a tensor-parallel group of 8. I
+checked the formula against vLLM on a small model: it predicted the engine's own KV-cache size to about 1%.
+
+**Follow-up chain.**
+
+1. *How do you cut it?* Fewer KV heads (a model choice), shorter context, KV-cache or weight quantisation, more GPUs.
+
+**Weak answer and red flags.** "Model size times two."
+
+**Chapter:** [H15](../08-ai-gpu-infra/15-inference-performance.md).
+
+</details>
+
+---
+
+### LS-12 Why does time to first token rise under load?
+
+`SRE · senior · latency`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Prefill, decode and queueing.
+
+**Strong spoken answer.** TTFT is queue time plus prefill time. Prefill processes the whole prompt and is
+compute-bound; it competes with decode for the GPU. Once prompt tokens arrive faster than the GPU can prefill them,
+requests queue, and TTFT becomes mostly queue time. In my lab with 1,175-token prompts, median TTFT stayed around
+100 ms up to 64 requests per second and jumped to about 8 seconds at 128, while generated tokens per second barely
+moved. Time per token degrades more gently because decode batches well.
+
+**Follow-up chain.**
+
+1. *What do you alert on?* Queue time and waiting requests, which lead TTFT.
+
+**Weak answer and red flags.** "The model gets slower."
+
+**Chapter:** [H15](../08-ai-gpu-infra/15-inference-performance.md).
+
+</details>
+
+---
+
+### LS-13 What happens when the KV cache is full?
+
+`ML platform · senior · KV cache`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Engine behaviour under memory pressure.
+
+**Strong spoken answer.** The engine can't grow every running sequence, so it stops admitting new ones and preempts
+some running requests. vLLM's V1 engine recomputes preempted requests later by default. Nothing fails; latency
+stretches. In my lab a cache of 49,152 tokens received 64 requests needing about 117,000, and vLLM preempted running
+requests to fit. You see it in `vllm:num_preemptions_total` and KV-cache usage. Fix it with more memory per replica,
+fewer concurrent sequences, a shorter maximum context, or more replicas.
+
+**Follow-up chain.**
+
+1. *Why not just reject requests?* That's admission control at the router, often the better user experience at
+   saturation.
+
+**Weak answer and red flags.** "It crashes with OOM."
+
+**Chapter:** [H15](../08-ai-gpu-infra/15-inference-performance.md).
+
+</details>
+
+---
+
+### LS-14 Does quantisation always make inference faster?
+
+`ML platform · senior · quantisation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Evidence over slogans.
+
+**Strong spoken answer.** No. It always saves memory, which can mean more KV cache, longer context or fewer GPUs. It
+speeds up decode when weight reads dominate, which is true for large models. On a 0.5B model in my lab, FP8 cut weight
+memory by 37% and gave 10% more KV cache, but served fewer tokens per second than BF16. I'd benchmark each model on
+the target GPU and run a quality evaluation before switching.
+
+**Follow-up chain.**
+
+1. *KV-cache quantisation?* More sequences per GPU, with its own quality risk.
+
+**Weak answer and red flags.** "INT4 is always 4x faster."
+
+**Chapter:** [H15](../08-ai-gpu-infra/15-inference-performance.md).
+
+</details>
+
+---
+
+### LS-15 What is the difference between prefill and decode, operationally?
+
+`ML platform · fundamental · inference phases`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The two phases and what each needs.
+
+**Strong spoken answer.** Prefill processes the prompt in one pass: many tokens at once, compute-bound, it sets TTFT
+and fills the KV cache. Decode then produces one token per step for each sequence: memory-bound, it reads all weights
+per step and shares that read across the batch, and it sets time per output token. Engines interleave them, and vLLM
+chunks long prefills to protect decode latency. At scale they can be split onto different GPUs (prefill/decode
+disaggregation) because they want different hardware balance.
+
+**Follow-up chain.**
+
+1. *Which do you scale for long prompts?* Prefill capacity; the TTFT knee in the lab came from prompt tokens per
+   second.
+
+**Weak answer and red flags.** Treating generation as one uniform phase.
+
+**Chapter:** [H15](../08-ai-gpu-infra/15-inference-performance.md).
+
+</details>
