@@ -92,6 +92,7 @@ Re-check this file before an interview loop: several of these change every few m
 | vLLM | v0.34.0 (latest release on 2026-12-05), image `vllm/vllm-openai` by digest | Run on the lab GPU (H14 lab) | <https://github.com/vllm-project/vllm/releases> |
 | DCGM Exporter | 4.10.0 (2026-11-30) with DCGM 4.8.0, image `nvcr.io/nvidia/k8s/dcgm-exporter:4.8.0-4.10.0` by digest; Triton 3.9.0 (in the PyTorch image) | Run on the lab GPU (H18 lab) | <https://github.com/NVIDIA/dcgm-exporter/releases> |
 | FRRouting | 10.6.2 (2026-08-31), image `quay.io/frrouting/frr:10.6.2` by digest; netshoot v0.17 for hosts | Run (I1 lab) | <https://github.com/FRRouting/frr/releases> |
+| CoreDNS (I6) | 1.15.0 (2026-10-21), image `coredns/coredns:1.15.0` by digest | Run (I6 lab) | <https://github.com/coredns/coredns/releases> |
 | Gateway API Inference Extension | InferencePool v1 (stable) | Docs | <https://gateway-api-inference-extension.sigs.k8s.io/> |
 | DRA Driver for NVIDIA GPUs | ComputeDomains officially supported; GPU allocation not yet (README, read 2026-12-05) | Docs | <https://github.com/kubernetes-sigs/dra-driver-nvidia-gpu> |
 | NVIDIA GPU Operator | v26.7.3 (current patch release in the installation guide, read 2026-12-05) | Docs | <https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/getting-started.html> |

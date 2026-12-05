@@ -869,3 +869,122 @@ ingress or Gateway controllers are L7.
 **Chapter:** [I5](../09-network-engineering/05-load-balancer-internals.md).
 
 </details>
+
+### NE-36 How do you make DNS survive a region loss?
+
+`Network · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Where DNS state lives and how long caches carry you.
+
+**Strong spoken answer.** Authoritative servers in several regions and networks, anycast, ideally two providers, so the
+zone stays answerable. Resolvers in every region with serve-stale, so cached names keep answering if authoritatives
+become unreachable. In my lab, with both authoritative servers gone, a resolver without serve-stale stopped answering
+as soon as the 20-second TTL expired, while one with serve-stale kept answering at TTL 0; names nobody had cached
+failed either way. Then health-checked records steer traffic away from the lost region.
+
+**Follow-up chain.**
+
+1. *Why two providers?* A provider outage or a mistaken push takes out every zone it hosts.
+
+**Weak answer and red flags.** "DNS is highly available by design."
+
+**Chapter:** [I6](../09-network-engineering/06-dns-at-scale.md).
+
+</details>
+
+### NE-37 What is your TTL strategy?
+
+`Network · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Trade-offs behind one number.
+
+**Strong spoken answer.** TTL is failover time against query load and outage tolerance. In my lab clients behind a
+resolver kept a changed record's old answer for 16 of its 20 seconds. I use 30 to 60 seconds for names used for
+failover or steering, hours for stable names and NS records, and I lower a TTL one full old-TTL period before a
+planned change, then raise it again after.
+
+**Follow-up chain.**
+
+1. *Why not 5 seconds everywhere?* Query load on resolvers and authoritatives, more dependence on DNS uptime, and
+   many clients enforce minimums anyway.
+
+**Weak answer and red flags.** "Changes propagate in a few minutes."
+
+**Chapter:** [I6](../09-network-engineering/06-dns-at-scale.md).
+
+</details>
+
+### NE-38 A record was created but some clients still get NXDOMAIN. Why?
+
+`Network · senior · troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Negative caching.
+
+**Strong spoken answer.** Someone queried the name before it existed and resolvers cached the NXDOMAIN for the
+negative TTL, min of the SOA record's TTL and its minimum field, as the server sent it. In my lab, with an SOA TTL of
+3600 and a minimum of 15, the server sent the SOA with TTL 3600 and the resolver cached the NXDOMAIN for about an
+hour; with the SOA TTL at 15, the new name appeared after 15 seconds. Fix the SOA values, flush the resolver caches
+you control, and stop deployment scripts polling before creating.
+
+**Follow-up chain.**
+
+1. *How do you check?* Query the resolver and read the SOA TTL in the authority section of its NXDOMAIN.
+
+**Weak answer and red flags.** "Propagation delay."
+
+**Chapter:** [I6](../09-network-engineering/06-dns-at-scale.md).
+
+</details>
+
+### NE-39 Authoritative or recursive DNS: what's the difference, and who runs which?
+
+`Network · fundamental · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** DNS architecture basics.
+
+**Strong spoken answer.** Authoritative servers answer for zones they hold; recursive resolvers answer clients by
+walking from the root down and caching. Companies usually buy authoritative service from providers with global
+anycast and run or rent recursive resolvers close to their clients, plus node-local caches in Kubernetes. They
+secure resolvers with DNSSEC validation and rate limits, and keep them away from the internet as open resolvers.
+
+**Follow-up chain.**
+
+1. *What did one authoritative server failing cost in your lab?* Two of twenty lookups took about 2 seconds; none
+   failed.
+
+**Weak answer and red flags.** Mixing the two roles.
+
+**Chapter:** [I6](../09-network-engineering/06-dns-at-scale.md).
+
+</details>
+
+### NE-40 What is split-horizon DNS, and what goes wrong with it?
+
+`Network · senior · DNS`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Views and their failure modes.
+
+**Strong spoken answer.** The same name answers differently by who asks: internal clients get private addresses, the
+internet public ones. It's done with views, separate internal zones such as cloud private hosted zones, or resolver
+policy. It goes wrong when answers leak between views, when laptops move between networks with cached answers, and
+when engineers debug from the wrong view. Keep separate resolvers per view and document which one each network uses.
+
+**Follow-up chain.**
+
+1. *Alternative?* Distinct internal names (an internal subdomain) avoid most of the confusion.
+
+**Weak answer and red flags.** Not knowing it exists.
+
+**Chapter:** [I6](../09-network-engineering/06-dns-at-scale.md).
+
+</details>

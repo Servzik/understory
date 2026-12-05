@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I5. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I6. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -79,3 +79,15 @@ responses off the balancers.
 | mod N (computed) | 99% moved |
 | IPVS mh | source address only by default; `mh-port` adds the port (measured) |
 | DSR | 50 MB: ~86 KB through the balancer vs 100 MB with NAT (measured) |
+
+## I6 DNS architecture at scale
+
+**The 60-second version.** TTLs are failover time; caches outlive changes and outages. Spread authoritative servers
+across regions and providers, run resolvers near clients with serve-stale, and mind negative caching.
+
+| | |
+|---|---|
+| Change visible via resolver | after the remaining TTL: 16 s of 20 (measured) |
+| One authoritative down | slower lookups (2 of 20 at ~2 s), no failures (measured) |
+| All authoritatives down | serve-stale answers at TTL 0; otherwise nothing after TTL (measured) |
+| Negative TTL | min(SOA TTL, minimum) as sent: 3,597 s vs 15 s (measured) |

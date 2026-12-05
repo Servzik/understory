@@ -224,3 +224,31 @@ backend's loopback; the client routes it to a balancer. What it does:
 
 Output in `out/i5-<timestamp>/`: `maglev.txt`, `spread.txt`, `ipvs-lb1.txt`, `bytes.txt`, `*-curl.txt`,
 `hold-*.json*`, `move.txt`, `checks.txt`.
+
+## Part I6: DNS caching, outages and negative answers (`run-i6.sh`)
+
+**Status: tested.** 8/8 checks on runs 1 and 2 of the final script on 2026-12-06. Earlier versions found that a
+resolver with no reachable authoritative returned nothing within dig's 4 s rather than SERVFAIL (now reported as
+TIMEOUT), that the authoritative sent the SOA in NXDOMAIN answers with its full 3600 s TTL (now measured as its own
+case), and, in two runs that passed 8/8, that the script's `grep -q FAIL` matched "SERVFAIL" in a passing check's
+description and exited 1; it now matches `^FAIL`.
+
+```bash
+bash labs/25-network-fabric/run-i6.sh     # Docker; about 2 minutes
+```
+
+CoreDNS 1.15.0 on the Docker network `f-dns`: `auth1` and `auth2` serve `example.test` from one zone file (reloaded
+every second); `res1` and `res2` forward to both with a cache, `res1` with `serve_stale`; a netshoot client runs `dig`.
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| Cached TTL after 4 s | 20 → 16 |
+| `www` changed: authoritative / resolver answered new after | 2.0 and 1.9 s / 16.4 and 16.1 s |
+| auth1 down: 20 uncached queries | all NOERROR; 2 took about 2 s in each run |
+| Both down, expired name: res1 (serve_stale) / res2 | NOERROR with TTL 0 / no answer in 4 s |
+| Both down, never-cached name via res1 | no answer in 4 s |
+| NXDOMAIN with SOA TTL 3600, minimum 15: SOA TTL sent / cached | 3600 / 3,597 s |
+| SOA TTL 15: name looked up, then created: visible after | 14.8 and 15.1 s |
+
+Output in `out/i6-<timestamp>/`: `ttl.txt`, `change.txt`, `one-down.txt`, `region-loss.txt`, `negative.txt`,
+`checks.txt`, and the zone and Corefiles.
