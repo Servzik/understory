@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I4. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I5. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -65,3 +65,17 @@ and another control plane.
 | MTU | 1,450 ok; 1,451 dropped then PMTU 1,450 (measured) |
 | Entropy | 19 outer ports for 16 flows, yet ~99% on one spine from the Linux VTEP (measured) |
 | Mobility | higher sequence number wins; Remote Seq 3 after a move (measured) |
+
+## I5 Load balancer internals: Maglev and DSR
+
+**The 60-second version.** Routers ECMP to L4 balancers; each balancer hashes the 5-tuple with the same consistent
+hash (Maglev) and forwards even packets of connections it never saw, so losing a balancer breaks nothing. DSR keeps
+responses off the balancers.
+
+| | |
+|---|---|
+| Survive balancer loss | 9/9 with shared Maglev + sloppy TCP; 0/9 without; 2/9 with rr (measured) |
+| Maglev (computed) | 1.6% moved removing 1 of 100; balance ~1.00 |
+| mod N (computed) | 99% moved |
+| IPVS mh | source address only by default; `mh-port` adds the port (measured) |
+| DSR | 50 MB: ~86 KB through the balancer vs 100 MB with NAT (measured) |

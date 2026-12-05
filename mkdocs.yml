@@ -215,6 +215,7 @@ nav:
       - I2 BGP: 09-network-engineering/02-bgp.md
       - I3 OSPF, IS-IS and ECMP: 09-network-engineering/03-ospf-isis-ecmp.md
       - I4 VXLAN, EVPN and SDN: 09-network-engineering/04-vxlan-evpn-sdn.md
+      - "I5 Load balancer internals: Maglev and DSR": 09-network-engineering/05-load-balancer-internals.md
   - J. Platform Engineering:
       - 10-platform-engineering/index.md
       - J1 Platform as a product: 10-platform-engineering/01-platform-as-a-product.md

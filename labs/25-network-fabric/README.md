@@ -186,3 +186,41 @@ does:
 Output in `out/i4-<timestamp>/`: `evpn-summary.txt`, `vni-leaf1.txt`, `type2.txt`, `type3.txt`, `floodlist.txt`,
 `spine-*.txt`, `ping.txt`, `fdb-leaf1.txt`, `cap-spine1.txt`, `cap-spine2.txt`, `probe-tenant.json`, `mtu.txt`,
 `move.txt`, `checks.txt`.
+
+## Part I5: an L4 balancer with Maglev hashing and DSR (`run-i5.sh`)
+
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-06. Earlier versions found that IPVS's
+`mh` scheduler hashes the source address only (all 300 connections from one client to one backend; the script now also
+tests `mh-port`); that `net.ipv4.vs.sloppy_tcp` cannot be changed inside a running container (`/proc/sys` is
+read-only), so it is now set when each balancer is created; and that nine Windows processes appending to one file
+overwrote each other's results, so each connection now writes its own file.
+
+```bash
+bash labs/25-network-fabric/run-i5.sh     # Docker on a kernel with IPVS; about 5 minutes
+```
+
+A Docker network `f-lb` (10.98.0.0/24) with a client, three IPVS balancers (lb2 created with `sloppy_tcp=1`) and three
+backends running `lb_tools.py` (HTTP on 8080, a line echo on 8081). The VIP 10.98.1.100 sits on each balancer's and
+backend's loopback; the client routes it to a balancer. What it does:
+
+0. Simulates Maglev, mod-N and ring hashing (`i5_maglev.py`; computed).
+1. Sends 300 short connections through lb1 with `mh`, `mh` plus `mh-port`, and `rr`.
+2. Downloads 50 MB through lb1 in NAT mode and in DR (direct server return) mode, reading lb1's interface counters.
+3. Opens 9 long-lived connections through lb1 (`mh`, `mh-port`, DR) and after 5 s routes the client's VIP traffic to
+   another balancer: lb2 with the same scheduler (sloppy TCP), lb3 with the same scheduler (no sloppy TCP), lb2 with
+   round robin.
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| Maglev: flows moved removing 1 of 100 backends; balance (computed) | 1.6%; 1.001 / 0.999 of the mean |
+| mod N / ring, same test (computed) | 99.0% / 1.1% (ring balance 1.292 / 0.798) |
+| 300 connections, `mh` | all to one backend |
+| 300 connections, `mh` + `mh-port` | 101 / 91 / 108 and 100 / 128 / 72 |
+| 300 connections, `rr` | 100 / 100 / 100 |
+| 50 MB download: bytes through lb1, NAT / DSR | 100.2 MB / 87.7 and 85.9 KB |
+| 9 connections moved, same Maglev table + sloppy TCP | 9 of 9 continued on the same backend |
+| Same, without sloppy TCP | 0 of 9 (all reset) |
+| Round robin on the new balancer | 2 of 9 continued; 7 reset |
+
+Output in `out/i5-<timestamp>/`: `maglev.txt`, `spread.txt`, `ipvs-lb1.txt`, `bytes.txt`, `*-curl.txt`,
+`hold-*.json*`, `move.txt`, `checks.txt`.

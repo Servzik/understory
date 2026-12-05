@@ -746,3 +746,126 @@ intent system generating its configuration.
 **Chapter:** [I4](../09-network-engineering/04-vxlan-evpn-sdn.md).
 
 </details>
+
+### NE-31 How do connections survive the failure of an L4 load balancer?
+
+`Network · senior · load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The Maglev design: consistent hashing over connection state.
+
+**Strong spoken answer.** The routers' ECMP moves the failed balancer's flows to the others, which never saw those
+connections. They survive if every balancer computes the same backend from the same consistent hash of the 5-tuple
+and forwards mid-connection packets rather than dropping them; connection tables just cover backend changes. I tested
+it with IPVS's Maglev scheduler: nine connections moved to a second balancer and all nine continued on the same
+backends. With the default that only accepts SYNs, all nine were reset; with round robin on the new balancer, most
+broke.
+
+**Follow-up chain.**
+
+1. *What about backend changes?* Consistent hashing keeps most flows; connection tables or draining protect the
+   rest.
+
+**Weak answer and red flags.** "Use an active-passive pair and sync the state." It works at small scale only.
+
+**Chapter:** [I5](../09-network-engineering/05-load-balancer-internals.md).
+
+</details>
+
+### NE-32 Why use direct server return?
+
+`Network · senior · load balancing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Asymmetric traffic and balancer capacity.
+
+**Strong spoken answer.** Responses are usually much bigger than requests. With DSR the balancer forwards only the
+inbound packets, rewriting the destination MAC or tunnelling, and the backend replies to the client directly from the
+VIP. For a 50 MB download in my lab the balancer carried about 100 MB with NAT and a few tens of kilobytes with DSR.
+Costs: backends must hold the VIP on loopback without answering ARP for it, the balancer can't do L7 work or see
+responses, and plain DR needs layer-2 adjacency.
+
+**Follow-up chain.**
+
+1. *How do you health-check DSR backends?* Separately, from the balancer or a checker, since response traffic is
+   invisible.
+
+**Weak answer and red flags.** "DSR is faster" without saying why.
+
+**Chapter:** [I5](../09-network-engineering/05-load-balancer-internals.md).
+
+</details>
+
+### NE-33 Explain Maglev hashing.
+
+`Network · senior · algorithms`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Consistent hashing trade-offs.
+
+**Strong spoken answer.** Each backend gets a permutation of a prime-sized lookup table from an offset and a skip
+derived from its name; backends take turns taking their next preferred free slot until the table is full. A flow's
+hash indexes the table. Each backend owns almost exactly M/N slots, so balance is near perfect, and when one
+backend goes, most slots keep their owner. In my simulation with 100 backends Maglev moved 1.6% of flows against a 1%
+minimum, hash mod N moved 99%, and a 100-virtual-node ring moved 1.1% but its busiest backend got 29% more than the
+mean.
+
+**Follow-up chain.**
+
+1. *Why a prime table size?* So every skip value generates a full permutation of the slots.
+
+**Weak answer and red flags.** "It's a hash ring."
+
+**Chapter:** [I5](../09-network-engineering/05-load-balancer-internals.md).
+
+</details>
+
+### NE-34 All traffic from one office goes to a single backend. Why?
+
+`Network · fundamental · troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Hash inputs and NAT.
+
+**Strong spoken answer.** The balancer hashes on the source address only, and the whole office is behind one NAT
+address. IPVS's Maglev scheduler does exactly that by default: in my lab 300 connections from one client all went to
+one backend; with the `mh-port` flag they spread over all three. Fix the hash inputs, or balance at L7 where the
+client is identifiable.
+
+**Follow-up chain.**
+
+1. *Why would anyone hash on source only?* Session affinity without cookies, and it keeps working across connections.
+
+**Weak answer and red flags.** "The backend is faster."
+
+**Chapter:** [I5](../09-network-engineering/05-load-balancer-internals.md).
+
+</details>
+
+### NE-35 L4 or L7 load balancing?
+
+`Network · senior · architecture`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Placing each layer where it belongs.
+
+**Strong spoken answer.** L4 balancers forward packets by the 5-tuple: very fast, stateless with consistent hashing,
+and with DSR they never carry responses; they can't route by URL, terminate TLS or retry. L7 proxies terminate
+connections and can do all of that, at a CPU cost per request. Large systems layer them: ECMP to L4 balancers, L4 to a
+fleet of L7 proxies, proxies to services. In Kubernetes, kube-proxy (iptables, IPVS or eBPF) is the L4 layer and
+ingress or Gateway controllers are L7.
+
+**Follow-up chain.**
+
+1. *Where does TLS terminate?* At the L7 tier, or pass through L4 to backends that terminate it themselves.
+
+**Weak answer and red flags.** "Always use L7."
+
+**Chapter:** [I5](../09-network-engineering/05-load-balancer-internals.md).
+
+</details>

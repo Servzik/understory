@@ -1,6 +1,6 @@
 # Part I: Network Engineering depth
 
-Chapters I1 to I4 are written; the others are planned. The lab is `labs/25-network-fabric`
+Chapters I1 to I5 are written; the others are planned. The lab is `labs/25-network-fabric`
 ([lab page](../labs/network-fabric.md)). The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
@@ -11,7 +11,7 @@ are in `PROGRESS.md`.
 | I2 | [BGP](02-bgp.md) | P2 | written |
 | I3 | [OSPF, IS-IS and ECMP](03-ospf-isis-ecmp.md) | P2 | written |
 | I4 | [VXLAN, EVPN and SDN](04-vxlan-evpn-sdn.md) | P2 | written |
-| I5 | Load balancer internals: Maglev and DSR | P2 | planned |
+| I5 | [Load balancer internals: Maglev and DSR](05-load-balancer-internals.md) | P2 | written |
 | I6 | DNS architecture at scale | P2 | planned |
 | I7 | CDN and anycast design | P2 | planned |
 | I8 | Zero trust networking | P2 | planned |
