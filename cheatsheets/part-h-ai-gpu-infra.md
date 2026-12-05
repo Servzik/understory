@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H3. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H4. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -54,3 +54,18 @@ whose answer the runtime applies. The GPU Operator runs the whole node stack as 
 | NVIDIA plugin | DEVICE_LIST_STRATEGY envvar (default) / volume-mounts / cdi-*; FAIL_ON_INIT_ERROR=true |
 | Operator | operator, NFD, driver, toolkit, device plugin, GFD, DCGM exporter, validators, MIG Manager |
 | Pending | Insufficient · untolerated taint · selector mismatch · fragmentation |
+
+## H4 Dynamic Resource Allocation
+
+**The 60-second version.** Drivers publish devices with attributes in ResourceSlices; claims ask for devices with CEL,
+counts and constraints; the scheduler picks devices and node together; the kubelet has the driver prepare them via
+CDI. Core stable since v1.35; no preemption for DRA devices.
+
+| | |
+|---|---|
+| Kinds | ResourceSlice · DeviceClass · ResourceClaim / Template · DeviceTaintRule |
+| Express | CEL on attributes/capacity · matchAttribute (NUMA) · firstAvailable · shared claims · partitions · capacity shares · admin access |
+| Stable | core (1.35); prioritized list, admin access (1.36); extended resource mapping, device taints (1.37) |
+| Limit | no preemption (measured) |
+| Migration | DeviceClass `extendedResourceName: nvidia.com/gpu`, pool by pool |
+| Pending | `cannot allocate all claims` · CEL `no such key` · `DRA driver ... is not registered` |

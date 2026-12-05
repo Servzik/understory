@@ -83,6 +83,9 @@ Re-check this file before an interview loop: several of these change every few m
 | vCluster | chart 0.38.0 (2026-11-17; the docs call 0.38 a limited-availability release) | Installed on kind (C24 lab) | <https://www.vcluster.com/docs> |
 | KWOK | v0.8.0 (2026-06-23) | Installed on kind (C25 and H3 labs) | <https://github.com/kubernetes-sigs/kwok/releases> |
 | Kubernetes device plugin API | `k8s.io/kubelet` v0.37.0 (`deviceplugin/v1beta1`), `google.golang.org/grpc` v1.85.0 | Built into the handbook's device plugin and run on kind (H3 lab) | <https://pkg.go.dev/k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1> |
+| Dynamic Resource Allocation | Core stable since Kubernetes v1.35, `resource.k8s.io/v1`; feature states for v1.37 in H4 | Run on kind v1.37 with KWOK and the example driver (H4 lab) | <https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/> |
+| dra-example-driver | v0.2.0 (the Kubernetes v1.37 tutorial's version; v0.5.0 also published) | Installed on kind by digest (H4 lab) | <https://github.com/kubernetes-sigs/dra-example-driver> |
+| DRA Driver for NVIDIA GPUs | ComputeDomains officially supported; GPU allocation not yet (README, read 2026-12-05) | Docs | <https://github.com/kubernetes-sigs/dra-driver-nvidia-gpu> |
 | NVIDIA GPU Operator | v26.7.3 (current patch release in the installation guide, read 2026-12-05) | Docs | <https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/getting-started.html> |
 | Argo Rollouts | v1.10.2 (2026-11-04) | Installed on kind (E9 lab) | <https://github.com/argoproj/argo-rollouts/releases> |
 | Grafana Mimir | 3.2.6 (2026-11-18) | Run in Docker, monolithic (G5 lab) | <https://github.com/grafana/mimir/releases> |
@@ -131,5 +134,5 @@ Re-check this file before an interview loop: several of these change every few m
 
 ## Not yet checked (to verify when the relevant chapter is written)
 
-Dynamic Resource Allocation status, Kueue API version, vLLM and Triton metric names, Karpenter version,
+Kueue API version, vLLM and Triton metric names, Karpenter version,
 Prometheus 3.x and OpenTelemetry Collector versions.

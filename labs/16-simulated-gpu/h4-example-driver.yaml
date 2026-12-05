@@ -1,0 +1,94 @@
+# H4 Part 13: the Kubernetes project's example DRA driver (kubernetes-sigs/dra-example-driver), installed as in the
+# Kubernetes tutorial "Install Drivers and Allocate Devices with DRA" for v1.37: a DeviceClass, RBAC, a PriorityClass
+# and the kubelet plugin as a DaemonSet. The image is the tutorial's v0.2.0, pinned by digest. The driver simulates
+# GPUs: it publishes a ResourceSlice for its node, and when a claim is prepared it writes a CDI spec that adds
+# environment variables (GPU_DEVICE_<n>) to the container instead of real device nodes.
+apiVersion: v1
+kind: Namespace
+metadata: {name: dra-tutorial}
+---
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata: {name: gpu.example.com}
+spec:
+  selectors:
+    - cel:
+        expression: "device.driver == 'gpu.example.com'"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dra-example-driver-service-account
+  namespace: dra-tutorial
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: dra-example-driver-role}
+rules:
+  - apiGroups: ["resource.k8s.io"]
+    resources: ["resourceclaims"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get"]
+  - apiGroups: ["resource.k8s.io"]
+    resources: ["resourceslices"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: dra-example-driver-role-binding}
+subjects:
+  - kind: ServiceAccount
+    name: dra-example-driver-service-account
+    namespace: dra-tutorial
+roleRef:
+  kind: ClusterRole
+  name: dra-example-driver-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: dra-driver-high-priority}
+value: 1000000
+globalDefault: false
+description: "For DRA driver pods only."
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dra-example-driver-kubeletplugin
+  namespace: dra-tutorial
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: dra-example-driver}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: dra-example-driver}
+    spec:
+      priorityClassName: dra-driver-high-priority
+      serviceAccountName: dra-example-driver-service-account
+      containers:
+        - name: plugin
+          securityContext: {privileged: true}
+          image: registry.k8s.io/dra-example-driver/dra-example-driver:v0.2.0@sha256:6fd370402b8f54e0b57b251414f1692a9252f1e6edaf1fc3305b8ba66bf12e99
+          imagePullPolicy: IfNotPresent
+          command: ["dra-example-kubeletplugin"]
+          env:
+            - {name: CDI_ROOT, value: /var/run/cdi}
+            - {name: KUBELET_REGISTRAR_DIRECTORY_PATH, value: /var/lib/kubelet/plugins_registry}
+            - {name: KUBELET_PLUGINS_DIRECTORY_PATH, value: /var/lib/kubelet/plugins}
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - name: NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - {name: NUM_DEVICES, value: "9"}
+            - {name: HEALTHCHECK_PORT, value: "51515"}
+          volumeMounts:
+            - {name: plugins-registry, mountPath: /var/lib/kubelet/plugins_registry}
+            - {name: plugins, mountPath: /var/lib/kubelet/plugins}
+            - {name: cdi, mountPath: /var/run/cdi}
+      volumes:
+        - {name: plugins-registry, hostPath: {path: /var/lib/kubelet/plugins_registry}}
+        - {name: plugins, hostPath: {path: /var/lib/kubelet/plugins}}
+        - {name: cdi, hostPath: {path: /var/run/cdi}}

@@ -1,0 +1,115 @@
+# H4: the devices of a made-up DRA driver, gpu.handbook.example, published by hand. A real driver publishes and
+# reconciles its own ResourceSlices; here there is no driver, so nothing overwrites these. All values are invented
+# for the lab: the names, models and memory sizes describe no real product.
+#
+#   dra-0  4 "small" devices, 40Gi each, two per NUMA node (standard attribute resource.kubernetes.io/numaNode)
+#   dra-1  2 "large" devices, 80Gi each
+#   dra-2  one partitionable GPU: a shared counter of 80Gi, and three devices drawing on it (whole 80Gi, two halves)
+#   dra-3  one device that allows multiple allocations, with 80Gi of consumable memory
+#   dra-4  one "solo" device, for the preemption test
+#   h4-worker (a real kubelet, no driver installed)  one "real" device
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata: {name: gpu.handbook.example}
+spec:
+  selectors:
+    - cel: {expression: 'device.driver == "gpu.handbook.example"'}
+---
+# The same devices requested as an extended resource: a pod asking for handbook.example/gpu gets "small" devices.
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata: {name: gpu-small}
+spec:
+  selectors:
+    - cel: {expression: 'device.driver == "gpu.handbook.example" && device.attributes["gpu.handbook.example"].model == "small"'}
+  extendedResourceName: handbook.example/gpu
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: dra-0-gpus}
+spec:
+  driver: gpu.handbook.example
+  nodeName: dra-0
+  pool: {name: dra-0, generation: 1, resourceSliceCount: 1}
+  devices:
+    - {name: gpu-0, attributes: {model: {string: small}, resource.kubernetes.io/numaNode: {int: 0}}, capacity: {memory: {value: 40Gi}}}
+    - {name: gpu-1, attributes: {model: {string: small}, resource.kubernetes.io/numaNode: {int: 0}}, capacity: {memory: {value: 40Gi}}}
+    - {name: gpu-2, attributes: {model: {string: small}, resource.kubernetes.io/numaNode: {int: 1}}, capacity: {memory: {value: 40Gi}}}
+    - {name: gpu-3, attributes: {model: {string: small}, resource.kubernetes.io/numaNode: {int: 1}}, capacity: {memory: {value: 40Gi}}}
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: dra-1-gpus}
+spec:
+  driver: gpu.handbook.example
+  nodeName: dra-1
+  pool: {name: dra-1, generation: 1, resourceSliceCount: 1}
+  devices:
+    - {name: gpu-0, attributes: {model: {string: large}, resource.kubernetes.io/numaNode: {int: 0}}, capacity: {memory: {value: 80Gi}}}
+    - {name: gpu-1, attributes: {model: {string: large}, resource.kubernetes.io/numaNode: {int: 1}}, capacity: {memory: {value: 80Gi}}}
+---
+# Partitionable devices: counters and devices must be in separate slices of the same pool.
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: dra-2-counters}
+spec:
+  driver: gpu.handbook.example
+  nodeName: dra-2
+  pool: {name: dra-2, generation: 1, resourceSliceCount: 2}
+  sharedCounters:
+    - name: gpu-0-counters
+      counters: {memory: {value: 80Gi}}
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: dra-2-partitions}
+spec:
+  driver: gpu.handbook.example
+  nodeName: dra-2
+  pool: {name: dra-2, generation: 1, resourceSliceCount: 2}
+  devices:
+    - name: gpu-0-whole
+      attributes: {model: {string: partitioned}, profile: {string: whole}}
+      capacity: {memory: {value: 80Gi}}
+      consumesCounters: [{counterSet: gpu-0-counters, counters: {memory: {value: 80Gi}}}]
+    - name: gpu-0-half-a
+      attributes: {model: {string: partitioned}, profile: {string: half}}
+      capacity: {memory: {value: 40Gi}}
+      consumesCounters: [{counterSet: gpu-0-counters, counters: {memory: {value: 40Gi}}}]
+    - name: gpu-0-half-b
+      attributes: {model: {string: partitioned}, profile: {string: half}}
+      capacity: {memory: {value: 40Gi}}
+      consumesCounters: [{counterSet: gpu-0-counters, counters: {memory: {value: 40Gi}}}]
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: dra-3-shared}
+spec:
+  driver: gpu.handbook.example
+  nodeName: dra-3
+  pool: {name: dra-3, generation: 1, resourceSliceCount: 1}
+  devices:
+    - name: shared-0
+      allowMultipleAllocations: true
+      attributes: {model: {string: shared}}
+      capacity: {memory: {value: 80Gi}}
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: dra-4-solo}
+spec:
+  driver: gpu.handbook.example
+  nodeName: dra-4
+  pool: {name: dra-4, generation: 1, resourceSliceCount: 1}
+  devices:
+    - {name: solo-0, attributes: {model: {string: solo}}, capacity: {memory: {value: 40Gi}}}
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceSlice
+metadata: {name: h4-worker-real}
+spec:
+  driver: gpu.handbook.example
+  nodeName: h4-worker
+  pool: {name: h4-worker, generation: 1, resourceSliceCount: 1}
+  devices:
+    - {name: real-0, attributes: {model: {string: real}}, capacity: {memory: {value: 8Gi}}}

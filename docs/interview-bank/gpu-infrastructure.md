@@ -507,3 +507,143 @@ or MPS replicas, or MIG instances with their own resource names. The scheduler s
 **Chapter:** [H3](../08-ai-gpu-infra/03-gpus-in-kubernetes.md).
 
 </details>
+
+---
+
+### GPU-17 What can Dynamic Resource Allocation express that `nvidia.com/gpu: 2` cannot?
+
+`Platform, Infra · senior · DRA`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Whether you know DRA by what it does, not by its object names.
+
+**Strong spoken answer.** A count says how many, never which. With DRA a driver publishes devices with typed
+attributes and capacities, and a claim filters them with CEL: "memory at least 80 GiB". It adds constraints across
+devices (two on one NUMA node), alternatives in order (one large, else two small), one claim shared by several pods,
+partitions of one GPU that the scheduler accounts for, capacity shares of one device, admin access to devices already
+in use, and taints on single devices. The scheduler picks the devices and the node together. I measured each of these
+on v1.37 with KWOK nodes and hand-published ResourceSlices.
+
+**Follow-up chain.**
+
+1. *What did you lose?* Preemption: a high-priority pod waited for a DRA device while a device-plugin GPU was
+   preempted.
+2. *Who does the node-side work?* The driver's kubelet plugin, through NodePrepareResources and CDI.
+
+**Weak answer and red flags.** "It's the new device plugin API." "It lets you request half a GPU" with nothing on how.
+
+**Chapter:** [H4](../08-ai-gpu-infra/04-dynamic-resource-allocation.md).
+
+</details>
+
+---
+
+### GPU-18 How mature is DRA in Kubernetes v1.37?
+
+`Platform · fundamental · DRA`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Precise, sourced maturity claims instead of "it's alpha".
+
+**Strong spoken answer.** The core is stable since v1.35 and served as `resource.k8s.io/v1`. Prioritized lists and
+admin access went stable in v1.36; extended resource allocation through DRA and device taints in v1.37. Partitionable
+devices and consumable capacity are beta and on by default. Workload claims for pod groups are beta but off; node
+allocatable resources and several attribute features are alpha. The scheduler still does not preempt for DRA devices.
+Driver maturity is a separate question: NVIDIA's DRA driver officially supports ComputeDomains, not yet GPU
+allocation.
+
+**Follow-up chain.**
+
+1. *An old driver fails on 1.37. Why?* It speaks `v1beta1` or `v1beta2`, which must be enabled by hand.
+
+**Weak answer and red flags.** One word for the whole feature set; no distinction between API and driver maturity.
+
+**Chapter:** [H4](../08-ai-gpu-infra/04-dynamic-resource-allocation.md).
+
+</details>
+
+---
+
+### GPU-19 How would you migrate a GPU fleet from the device plugin to DRA?
+
+`Platform · staff · migration`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A staged plan that keeps existing workloads running.
+
+**Strong spoken answer.** Pool by pool. On one node pool, install the DRA driver and remove the device plugin: a given
+node serves an extended resource from one or the other. Create a DeviceClass with `extendedResourceName:
+nvidia.com/gpu`, so unchanged pods that ask for `nvidia.com/gpu` get devices through claims Kubernetes generates. I
+measured this path: a pod asking for 2 of the mapped resource got two DRA devices, and the node's allocatable never
+listed the resource. Then move the workloads that need attributes, sharing or topology to explicit claims.
+
+Gate each step on driver support for the features you need, and on how the batch system treats claims. Add a plan for
+the loss of preemption, and update runbooks: drains use device taints, and the driver must be drained last.
+
+**Follow-up chain.**
+
+1. *What monitoring changes?* "Allocatable below capacity" no longer covers DRA devices. Watch claims, slices, the
+   `resource_claim` workqueue and the kubelet's `dra_operations_duration_seconds`.
+
+**Weak answer and red flags.** Big-bang cutover; no mention of preemption or driver support.
+
+**Chapter:** [H4](../08-ai-gpu-infra/04-dynamic-resource-allocation.md).
+
+</details>
+
+---
+
+### GPU-20 A pod with a ResourceClaim is Pending. How do you debug it?
+
+`SRE · senior · DRA troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing where DRA failures show up.
+
+**Strong spoken answer.** First, is it unscheduled or stuck on the node? If unscheduled, the event says `cannot
+allocate all claims` for any shortage, so I compare the claim's class, selectors, count and constraints with
+`kubectl get resourceslices -o yaml`. A `CEL runtime error: no such key` means a selector reads an attribute some
+device lacks; one such device blocked the pod everywhere in my lab. A missing named claim also keeps it Pending. If
+the pod is bound but `ContainerCreating`, the kubelet event says whether the driver is registered on the node; in the
+lab it said `DRA driver ... is not registered`. Then I check the driver's logs for prepare errors.
+
+**Follow-up chain.**
+
+1. *High-priority pod, all devices busy?* No preemption for DRA: free a device or rely on admission and quota.
+
+**Weak answer and red flags.** Looking only at node allocatable.
+
+**Chapter:** [H4](../08-ai-gpu-infra/04-dynamic-resource-allocation.md).
+
+</details>
+
+---
+
+### GPU-21 How do you take one faulty GPU out of service with DRA?
+
+`SRE · senior · device taints`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Operating DRA devices, not just requesting them.
+
+**Strong spoken answer.** With a DeviceTaintRule that selects that device by driver, pool and name. I start with
+`effect: None`, a dry run whose status says how many pods would be evicted. Then `NoSchedule`: running pods stay, new
+claims avoid the device. Then `NoExecute` once the job has checkpointed: the device-taint eviction controller deletes
+the pods using it, in under a second in the lab. Claims can tolerate the taint, with a delay, to buy time. Deleting
+the rule returns the device.
+
+**Follow-up chain.**
+
+1. *And with the device plugin?* The plugin must report the device unhealthy; allocatable drops but running pods are
+   not evicted (H3).
+
+**Weak answer and red flags.** Cordoning the whole node to drain one GPU.
+
+**Chapter:** [H4](../08-ai-gpu-infra/04-dynamic-resource-allocation.md).
+
+</details>

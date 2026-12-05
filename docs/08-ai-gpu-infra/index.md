@@ -1,6 +1,6 @@
 # Part H: AI and GPU Infrastructure
 
-Chapters H1 to H3 are written; the others are planned. The outline, learning objectives and the questions each
+Chapters H1 to H4 are written; the others are planned. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -9,7 +9,7 @@ are in `PROGRESS.md`.
 | H1 | [GPU fundamentals](01-gpu-fundamentals.md) | P2 | written |
 | H2 | [The software stack: driver, CUDA, container toolkit](02-software-stack.md) | P2 | written |
 | H3 | [GPUs in Kubernetes: device plugins and the GPU Operator](03-gpus-in-kubernetes.md) | P2 | written |
-| H4 | Dynamic Resource Allocation | P2 | planned |
+| H4 | [Dynamic Resource Allocation](04-dynamic-resource-allocation.md) | P2 | written |
 | H5 | Sharing GPUs: time-slicing, MIG, MPS, vGPU | P2 | planned |
 | H6 | Scheduling GPUs: bin-packing, topology, gang scheduling | P2 | planned |
 | H7 | Simulated GPU nodes | P2 | planned |

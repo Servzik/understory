@@ -1,7 +1,8 @@
 # Lab 16: GPUs in Kubernetes
 
 Part H's Kubernetes labs (H3 to H7). H3 makes a real GPU schedulable on a kind cluster with the handbook's own device
-plugin, then uses KWOK fake nodes for fleet-scale scheduling questions. The authoring machine's GPU is an RTX 4070
+plugin, then uses KWOK fake nodes for fleet-scale scheduling questions. H4 measures Dynamic Resource Allocation (no GPU
+needed). The authoring machine's GPU is an RTX 4070
 Laptop GPU behind Docker Desktop's WSL 2 backend (`DECISIONS.md` D-017). NVIDIA's device plugin and GPU Operator are
 not installed here: they need a Linux node with NVIDIA's driver and container toolkit, and are covered from NVIDIA's
 documentation in the chapter.
@@ -76,3 +77,63 @@ scheduler are real. The plugin is the handbook's, and its health signal is a fil
 nodes have no kubelet and no GPUs; only the scheduler sees them.
 
 Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h3`.
+
+## Part H4: Dynamic Resource Allocation (`run-h4.sh`)
+
+**Status: tested.** 34/34 checks on runs 1 and 2 of the final script on 2026-12-05, each on a fresh cluster. Earlier
+development runs on a reused cluster found three problems in the script itself, all fixed: flow-style YAML could not
+hold the CEL expressions, a namespace labelled by a previous run made the admin-access refusal check pass for the
+wrong reason, and two checks assumed the example driver would pick `gpu-0`.
+
+```bash
+bash labs/16-simulated-gpu/run-h4.sh          # Docker, kind; about 5 minutes
+KEEP=1 bash labs/16-simulated-gpu/run-h4.sh   # keep the kind cluster h4 afterwards
+```
+
+No GPU is needed. The scheduler-side parts use KWOK nodes and devices of a made-up driver, `gpu.handbook.example`,
+published by hand in `h4-devices.yaml` (every name, model and size is invented). The node-side parts use one real kind
+worker.
+
+Files:
+
+| File | What it is |
+|---|---|
+| `h4-devices.yaml` | Two DeviceClasses (one mapped to the extended resource `handbook.example/gpu`) and ResourceSlices for five KWOK nodes and the real worker: small and large devices, NUMA attributes, a partitionable device with shared counters, a device with consumable capacity |
+| `h4-example-driver.yaml` | The Kubernetes tutorial's install of `kubernetes-sigs/dra-example-driver` v0.2.0 (image by digest): DeviceClass, RBAC, PriorityClass, kubelet plugin DaemonSet |
+
+What it does:
+
+1. Lists the `resource.k8s.io` kinds and versions and the published devices.
+2. A CEL selector on capacity; the generated claim's owner, reservation, node selector and deletion.
+3. Two devices on one NUMA node (`matchAttribute`), until none are left.
+4. One ResourceClaim shared by two pods.
+5. A prioritized list: one large device, else two small.
+6. Admin access, refused and then allowed by a namespace label.
+7. An extended resource served by DRA, and the `deviceclass.resource.kubernetes.io/` form.
+8. A partitionable device: whole against halves.
+9. Consumable capacity: 32Gi shares of an 80Gi device.
+10. Preemption for a device-plugin-style resource against a DRA device.
+11. A CEL selector that reads a missing attribute.
+12. A claim on a real node without the driver.
+13. Device taints: a `None` dry run, `NoSchedule`, then `NoExecute`.
+14. The example driver on the real node: its ResourceSlice, the pod's variables, the CDI spec, prepare and unprepare,
+    and the kubelet's DRA metrics.
+
+Measured (runs 1 and 2 of the final script; allocations were identical across runs unless noted):
+
+| Measurement | Result |
+|---|---|
+| API | `resource.k8s.io/v1` only; DeviceClass, DeviceTaintRule, ResourceClaim, ResourceClaimTemplate, ResourceSlice |
+| DRA shortage message | `cannot allocate all claims` for every kind of shortage |
+| Preemption | device-plugin-style resource: low-priority pod deleted; DRA device: high-priority pod Pending |
+| Extended resource via DRA | 2 devices through a generated claim; not listed in node allocatable |
+| CEL missing attribute | `CEL runtime error: no such key: vendor` in the scheduling message |
+| No driver on the node | `DRA driver gpu.handbook.example is not registered`; container never created |
+| `NoExecute` device taint → pod deleted | 0.2 and 0.6 s |
+| Example driver applied → ResourceSlice | 10.0 and 8.0 s; 9 devices |
+
+What is real and what is not: the API server, scheduler, resourceclaim controller, device-taint eviction controller,
+the kubelet on the worker and the example driver are real. The devices on KWOK nodes exist only as ResourceSlices; no
+kubelet prepares them. The example driver simulates GPUs and injects environment variables, not devices.
+
+Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h4`.
