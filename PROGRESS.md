@@ -1,9 +1,9 @@
 # Progress
 
-**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Part H (AI and GPU infrastructure, P2) is complete. Still planned: the rest of the P2 part I (network engineering, I9 to I11; I1 to I8 written). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Part H (AI and GPU infrastructure, P2) is complete. Still planned: the rest of the P2 part I (network engineering, I10 and I11; I1 to I9 written). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** the P2 part I, in plan order: I9 to I11 (I1 to I8 done; Part H complete). For each, read its
+**Next exact step:** the P2 part I, in plan order: I10 and I11 (I1 to I9 done; Part H complete). For each, read its
 `CONTENT_PLAN.md` entry and the part's index, measure on kind or locally what can be measured, label the rest, and
 wire it like the Part J chapters (nav, part index, bank, flashcards, cheat sheet, LABS.md, PROGRESS.md). The E4
 tfpolicy follow-up stays deferred by the user. The user asked (2026-12-02) not to stop between chapters.
@@ -160,15 +160,16 @@ chose not to add for now (2026-11-23).
 | 3 | I6 DNS architecture at scale (P2) | `labs/25-network-fabric/run-i6.sh`: **Tested**: 8/8 on runs 1 and 2 of the final script (earlier versions: no-answer reported as TIMEOUT, the 3600 s SOA case measured separately, and a grep that matched SERVFAIL fixed). CoreDNS 1.15.0, two authoritatives and two caching resolvers: a changed record reached clients via the resolver after 16.1 to 16.4 s (TTL 20; authoritative after ~2 s); with one authoritative down all 20 uncached lookups answered, 2 at ~2 s; with both down res1 (serve_stale) answered an expired name at TTL 0 while res2 and an uncached name got no answer in 4 s; an NXDOMAIN with SOA TTL 3600 / minimum 15 was cached for 3,597 s, with SOA TTL 15 a new name appeared after 14.8 to 15.1 s. Bank NE-36 to NE-40 + 4 in chapter, 7 flashcards, cheat sheet section |
 | 3 | I7 CDN and anycast design (P2) | `labs/25-network-fabric/run-i7.sh`: **Tested**: 6/6 on runs 1 and 2 of the final script. Earlier: one check fixed (the PoP split happens at the spines), and one unexplained run where all traffic went to one PoP although BGP listed both; the final script records spine FIBs. Two anycast PoPs on the FRR fabric: spines held both paths and installed both; 100 connections split 57/43, 49/51 (host 1) and 55/45, 42/58 (host 4); withdrawing PoP 3 kept 5 and 3 of 9 TCP connections (those on PoP 2) and reset 4 and 6; with PoP 3's service dead but announced, 11 of 16 (host 1) and 8 of 16 (host 4) UDP flows were lost until the withdrawal and recovered 0.4 to 0.5 s after it. Bank NE-41 to NE-44 + 4 in chapter, 6 flashcards, cheat sheet section |
 | 3 | I8 Zero trust networking (P2) | `labs/25-network-fabric/run-i8.sh` with `zt_server.py`: **Tested**: 8/8 on runs 1 and 2 of the final script, identical results. A server with a network-trusted door (plain HTTP) and an identity door (mTLS, SPIFFE URI SANs, per-path policy): the intruder read /orders over plain HTTP but was refused in the TLS handshake on the identity door, as was a foreign-CA certificate claiming the frontend identity; batch got /health 200 and /orders 403; a stolen frontend key worked from the intruder; a 90-second certificate worked and then was refused after expiry; the 3 handshake refusals left no line in the application's decision log. Bank NE-45 to NE-48 + 4 in chapter, 7 flashcards, cheat sheet section |
+| 3 | I9 Firewall and WAF design (P2) | `labs/25-network-fabric/run-i9.sh` with `fw_syn.py`: **Tested**: 7/7 on runs 1 and 2 of the final script, identical results (earlier versions fixed source-port reuse in the SYN generator, a broken stand-in app, set -e on curl failures and an unstripped comparison). Stateful iptables firewall: 20,000 abandoned connection attempts left 20,000 SYN_SENT conntrack entries (120 s timeout, table max 262,144), NOTRACK left 0. OWASP CRS 4.25.2: PL1 blocked 8/8 attacks and 0/10 legitimate requests, PL2 and PL3 8/8 and 6/10, PL3 DetectionOnly blocked nothing and logged 14. Bank NE-49 to NE-52 + 4 in chapter, 7 flashcards, cheat sheet section |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 172 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
-| Interview entries (full format) | 1030 (plus 30 design and 40 behavioural prompts) | 600+ |
+| Chapters written | 173 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
+| Interview entries (full format) | 1034 (plus 30 design and 40 behavioural prompts) | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
-| Flashcards | 2261 | about 1,500 |
+| Flashcards | 2268 | about 1,500 |
 | Labs tested | 17 lab folders (coding L, system design K0 to K10, cloud without an account D1 to D10, disaster recovery G15 and database reliability G16, load, capacity and reliability patterns G12 and G14, telemetry stack G7 and G8, SLOs, burn-rate alerts, Prometheus internals, PromQL, Grafana, alerting and incident drills G1 to G4, G6, G10 and G11, GitOps E8, release safety E10 and migrations E11, Terraform E1 to E4, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster + CI/CD E6 and E7, GitOps E8) | 18 |
 
 ## Build order from here

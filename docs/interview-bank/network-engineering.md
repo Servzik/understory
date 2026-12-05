@@ -1181,3 +1181,100 @@ identity, inventory and change management.
 **Chapter:** [I8](../09-network-engineering/08-zero-trust.md).
 
 </details>
+
+### NE-49 Where do stateful firewalls fail at scale?
+
+`Network · senior · firewalls`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing the connection table is the weak point.
+
+**Strong spoken answer.** Every flow needs a table entry, so the table is a shared, finite resource. In my lab one
+client sent 20,000 connection attempts to a server that ignored them, in under two seconds, and the firewall held
+20,000 half-open entries for 120 seconds each; a default 262,144-entry table would fill in about twenty seconds at that
+rate, and then new connections fail for everyone. Other failure modes: inspection throughput, asymmetric routing that
+sends replies through a device with no state, and failover without state sync. Fixes: NOTRACK or stateless ACLs for
+high-volume public traffic (zero entries in the lab), SYN cookies, shorter half-open timeouts, and table monitoring.
+
+**Follow-up chain.**
+
+1. *Why not just raise the table size?* Memory and lookup cost grow; an attacker can still fill it, just later.
+
+**Weak answer and red flags.** "Buy a bigger firewall."
+
+**Chapter:** [I9](../09-network-engineering/09-firewall-waf.md).
+
+</details>
+
+### NE-50 How do you run a WAF without blocking customers?
+
+`Security · senior · WAF`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Tuning discipline.
+
+**Strong spoken answer.** Measure before blocking. The OWASP Core Rule Set at paranoia level 1 blocked all eight of my
+attack requests and none of ten odd but legitimate ones; level 2 still blocked the eight attacks and also six
+legitimate requests, such as prose with "select ... from" and HTML in a profile field. So: run detection-only on real
+traffic first (it flagged the same fourteen requests without blocking), write targeted exclusions for specific
+parameters and paths, version and test them, block at PL1, then tighten gradually while watching block rates and
+complaints, with a quick switch back to detection.
+
+**Follow-up chain.**
+
+1. *What about APIs?* Schema validation at the gateway often beats generic rules for JSON APIs.
+
+**Weak answer and red flags.** "Turn on the highest paranoia level."
+
+**Chapter:** [I9](../09-network-engineering/09-firewall-waf.md).
+
+</details>
+
+### NE-51 What can a WAF not protect you from?
+
+`Security · senior · WAF`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Limits of signature-based filtering.
+
+**Strong spoken answer.** Vulnerabilities in business logic (broken access control, IDOR), novel payloads and encodings
+the rules don't normalise, payloads in parts of the request it doesn't inspect such as bodies beyond its limit, and
+any route that reaches the application without passing through it. It reduces exposure to known patterns; secure
+code, authorisation checks and patching still do the real work. Lock the origin so the WAF can't be bypassed.
+
+**Follow-up chain.**
+
+1. *How do you lock the origin?* Allow only the WAF or CDN's addresses, or require mTLS or a signed header from it.
+
+**Weak answer and red flags.** "With a WAF we don't need to fix the SQL injection."
+
+**Chapter:** [I9](../09-network-engineering/09-firewall-waf.md).
+
+</details>
+
+### NE-52 How do you segment a data-centre network?
+
+`Network · senior · segmentation`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Designing zones and flows.
+
+**Strong spoken answer.** Define zones by trust and function, such as edge, application, data and management, with
+default deny and explicit allowed flows. Enforce east-west close to workloads with security groups, host firewalls
+or Kubernetes network policy, increasingly on identity rather than addresses (I8). Keep stateful chokepoints at the
+edge and between environments where inspection pays off, and manage rules as code with owners, expiry dates and flow
+logs to prune unused ones.
+
+**Follow-up chain.**
+
+1. *Management network?* Separate, reachable only through bastions or access proxies, heavily logged.
+
+**Weak answer and red flags.** "One big internal network behind the perimeter firewall."
+
+**Chapter:** [I9](../09-network-engineering/09-firewall-waf.md).
+
+</details>

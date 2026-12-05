@@ -1,6 +1,6 @@
 # Part I cheat sheet: network engineering
 
-Sections are added as each Part I chapter is written. Written so far: I1 to I8. Figures marked measured come from the
+Sections are added as each Part I chapter is written. Written so far: I1 to I9. Figures marked measured come from the
 handbook's FRR fabric in Docker (`labs/25-network-fabric`), with links shaped to 100 Mbit/s; computed figures are
 arithmetic.
 
@@ -117,3 +117,16 @@ everything including TLS refusals.
 | Identity door | intruder, foreign CA: refused in handshake; batch /orders 403; frontend 200 (measured) |
 | Stolen key | worked; 90 s certificate expired on its own (measured) |
 | PDP / PEP | policy as code centrally; proxies, sidecars, gateways enforce |
+
+## I9 Firewall and WAF design
+
+**The 60-second version.** Stateful firewalls fail when their flow tables fill; keep high-volume public traffic
+stateless and monitor table use. WAFs fail by blocking customers; measure in detection mode, exclude narrowly, block at
+low paranoia and tighten slowly.
+
+| | |
+|---|---|
+| Table | 20,000 attempts → 20,000 entries × 120 s; NOTRACK → 0 (measured) |
+| CRS PL1 | 8/8 attacks, 0/10 legitimate blocked (measured) |
+| CRS PL2-3 | 8/8 attacks, 6/10 legitimate blocked (measured) |
+| DetectionOnly | 14 flagged, 0 blocked (measured) |

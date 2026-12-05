@@ -308,3 +308,29 @@ private CA and SPIFFE-style certificates (URI SAN `spiffe://lab.test/<name>`), a
 | Decision log lines | 6: the requests that reached the application; none for the 3 handshake refusals |
 
 Output in `out/i8-<timestamp>/`: `certs.txt`, `results.txt`, `decisions.jsonl`, `checks.txt` and the certificates.
+
+## Part I9: firewall state and WAF tuning (`run-i9.sh`)
+
+**Status: tested.** 7/7 checks on runs 1 and 2 of the final script on 2026-12-06, with identical results. Earlier
+versions found that closing each abandoned socket let source ports be reused (11,206 entries for 20,000 attempts; the
+generator now keeps sockets open), that a syntax error in the stand-in application made every request through the WAF
+return 502, that a failing `curl` stopped the script under `set -e`, and that a check compared unstripped lines.
+
+```bash
+bash labs/25-network-fabric/run-i9.sh     # Docker; about 2 minutes
+```
+
+Part A: client → firewall (iptables with conntrack, netshoot) → server that drops SYNs to port 80; `fw_syn.py` opens
+20,000 attempts and holds them. Part B: OWASP CRS 4.25.2 (ModSecurity, nginx) in front of `lb_tools.py ok`; the 18
+requests are in `out/i9-*/requests.tsv`.
+
+| Measurement (runs 1 and 2) | Result |
+|---|---|
+| `nf_conntrack_max`; SYN_SENT timeout | 262,144; 120 s |
+| 20,000 attempts, stateful: entries | 20,000, all SYN_SENT (sent in 1.3 to 1.7 s) |
+| Same, NOTRACK | 0 |
+| PL1: attacks / legitimate blocked | 8 of 8 / 0 of 10 |
+| PL2 and PL3 | 8 of 8 / 6 of 10 (prose with SQL words, a comparison, a URL parameter, HTML, JSON) |
+| PL3 DetectionOnly | 0 blocked; 14 "Inbound Anomaly Score Exceeded" log lines (two per blocked request in blocking mode: 16, 28, 28) |
+
+Output in `out/i9-<timestamp>/`: `firewall.txt`, `requests.tsv`, `waf.tsv`, `waf-log.txt`, `summary.txt`, `checks.txt`.
