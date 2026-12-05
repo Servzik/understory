@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H4. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H5. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -69,3 +69,17 @@ CDI. Core stable since v1.35; no preemption for DRA devices.
 | Limit | no preemption (measured) |
 | Migration | DeviceClass `extendedResourceName: nvidia.com/gpu`, pool by pool |
 | Pending | `cannot allocate all claims` · CEL `no such key` · `DRA driver ... is not registered` |
+
+## H5 Sharing GPUs: time-slicing, MIG, MPS, vGPU
+
+**The 60-second version.** Time-slicing gives turns on the whole GPU and isolates nothing; MPS runs clients
+concurrently with per-client limits but shared fault fate; MIG partitions data-centre GPUs in hardware; vGPU shares
+between VMs. Replicas are a density cap, not a share.
+
+| | |
+|---|---|
+| Time-slicing | `replicas: N`; `-SHARED` product label; `failRequestsGreaterThanOne`; no memory or fault isolation (docs) |
+| Lab | 2 procs 2.5x each, 80% throughput; neighbour 6 GiB → writes ~4x slower; 2 replicas = 1 replica's time |
+| MPS | thread % and memory limits; fatal fault hits all clients; Linux; experimental in device plugin |
+| MIG | Ampere+ data centre; H100 80GB 1g.10gb ×7 … 7g.80gb; strategy single/mixed; `nvidia.com/mig.config` |
+| Choose | bursty trusted → time-slice; underused one team → MPS; tenants/SLO → MIG; VMs → vGPU; full → don't share |

@@ -2,7 +2,7 @@
 
 Part H's Kubernetes labs (H3 to H7). H3 makes a real GPU schedulable on a kind cluster with the handbook's own device
 plugin, then uses KWOK fake nodes for fleet-scale scheduling questions. H4 measures Dynamic Resource Allocation (no GPU
-needed). The authoring machine's GPU is an RTX 4070
+needed). H5 shares the real GPU by time-slicing. The authoring machine's GPU is an RTX 4070
 Laptop GPU behind Docker Desktop's WSL 2 backend (`DECISIONS.md` D-017). NVIDIA's device plugin and GPU Operator are
 not installed here: they need a Linux node with NVIDIA's driver and container toolkit, and are covered from NVIDIA's
 documentation in the chapter.
@@ -137,3 +137,33 @@ the kubelet on the worker and the example driver are real. The devices on KWOK n
 kubelet prepares them. The example driver simulates GPUs and injects environment variables, not devices.
 
 Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h4`.
+
+## Part H5: sharing one GPU by time-slicing (`run-h5.sh`)
+
+**Status: tested.** 12/12 checks on runs 1 and 2 of the final script on 2026-12-05, each with a fresh cluster (one
+earlier run of the same script, with the cluster kept afterwards, also passed 12/12).
+
+```bash
+bash labs/16-simulated-gpu/run-h5.sh          # Docker Desktop with GPU support, kind; about 6 minutes
+KEEP=1 bash labs/16-simulated-gpu/run-h5.sh   # keep the kind cluster h5 afterwards
+```
+
+Files:
+
+| File | What it is |
+|---|---|
+| `h5_share.py` | Workloads through the CUDA driver API (ctypes, no toolkit): a full-GPU PTX kernel (`spin`), N processes started together (`multi`), memory allocation with a timed first write (`alloc`), and a kernel that writes to address 0 (`fault`) |
+
+What it does:
+
+1. Prints the device as one process sees it.
+2. Runs the kernel in 1, then 2, then 4 processes started at the same moment (Docker, `--gpus all`).
+3. Allocates 4 GiB alone, then next to a process holding 6 GiB, timing the first write.
+4. Faults one process while another runs 40 launches.
+5. Starts a kind cluster with the H3 device plugin at `--count=4` and runs four 1-replica pods together (a fifth
+   waits), then two 1-replica pods and one 2-replica pod together.
+
+Measured: see the chapter. The time-slicing here is done by Windows' GPU scheduler under WSL 2, and GPU memory can be
+oversubscribed there; on a Linux node both the overhead and the out-of-memory behaviour can differ.
+
+Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h5`.

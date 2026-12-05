@@ -647,3 +647,137 @@ the rule returns the device.
 **Chapter:** [H4](../08-ai-gpu-infra/04-dynamic-resource-allocation.md).
 
 </details>
+
+---
+
+### GPU-22 What isolation does GPU time-slicing lack?
+
+`Platform · fundamental · sharing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that time-slicing shares everything except the clock.
+
+**Strong spoken answer.** Almost all of it. Workloads take turns on the whole GPU, and nothing limits their memory: a
+neighbour can take the memory you need, or slow yours. In the lab, a neighbour holding 6 GiB made a process's first
+writes about 4 times slower, and nothing stopped either allocation. NVIDIA documents no memory or fault isolation between
+replicas. Compute has no guaranteed share either. Two saturating processes each took 2.5 times as long, and total
+throughput fell to about 80%.
+
+**Follow-up chain.**
+
+1. *Did a fault in one process kill the other in your lab?* No: an illegal-address fault stayed in its context. GPU
+   resets and fatal errors are another matter, and NVIDIA's README assumes a shared fault domain.
+2. *What gives memory limits?* MPS (per-client limit) or MIG (hardware slices).
+
+**Weak answer and red flags.** "Each pod gets a quarter of the GPU."
+
+**Chapter:** [H5](../08-ai-gpu-infra/05-sharing-gpus.md).
+
+</details>
+
+---
+
+### GPU-23 When do you choose MIG over MPS?
+
+`Platform · senior · sharing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Matching isolation needs to mechanisms.
+
+**Strong spoken answer.** MIG when isolation is the requirement: untrusted tenants, latency SLOs, guaranteed memory.
+It partitions a data-centre GPU into up to seven instances, each with its own SMs, memory, L2 cache and bandwidth. MPS
+when one team's processes each underuse the GPU: kernels from different clients run concurrently, with optional
+per-client thread and memory limits. But a fatal fault in one client is reported to every client, and MPS is
+Linux-only and experimental in NVIDIA's device plugin. If the GPU has no MIG, as on GeForce cards, MIG is not an
+option at all.
+
+**Follow-up chain.**
+
+1. *Can you combine them?* Time-slicing can share a MIG instance. The device plugin does not support MPS on
+   MIG-enabled GPUs.
+
+**Weak answer and red flags.** "MPS is MIG in software."
+
+**Chapter:** [H5](../08-ai-gpu-infra/05-sharing-gpus.md).
+
+</details>
+
+---
+
+### GPU-24 A pod asks for `nvidia.com/gpu: 2` on a time-sliced node. What does it get?
+
+`ML platform · senior · sharing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Replicas as access, not share.
+
+**Strong spoken answer.** Two replicas, which may be two handles to the same GPU, and no more GPU time than a
+1-replica pod. NVIDIA documents this, and I measured it: a 2-replica pod got two device IDs and the same launch time
+as the 1-replica pods next to it. Setting `failRequestsGreaterThanOne: true` rejects such requests at admission so
+nobody pays for a share they don't get.
+
+**Follow-up chain.**
+
+1. *So what are replicas for?* A density cap: at most N pods per GPU.
+
+**Weak answer and red flags.** "It gets twice the compute."
+
+**Chapter:** [H5](../08-ai-gpu-infra/05-sharing-gpus.md).
+
+</details>
+
+---
+
+### GPU-25 How are MIG profiles named and applied in Kubernetes?
+
+`Infra · senior · MIG`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Practical MIG operations.
+
+**Strong spoken answer.** Profiles are `<SM slices>g.<memory>gb`. An H100 80GB offers `1g.10gb` up to seven times,
+`2g.20gb` three, `3g.40gb` two, and `7g.80gb` whole. With the GPU Operator you pick a strategy at install. `single`
+exposes MIG devices as `nvidia.com/gpu` and needs one profile on every GPU of the node. `mixed` exposes per-profile
+resources like `nvidia.com/mig-1g.10gb`. Then you label the node `nvidia.com/mig.config=all-1g.10gb`, and MIG Manager
+terminates GPU pods there, applies the layout and reports `nvidia.com/mig.config.state`.
+
+**Follow-up chain.**
+
+1. *Operational impact?* Changing layouts evicts GPU pods, and some platforms reboot the node: treat it as
+   maintenance, and keep a few standard layouts per pool.
+
+**Weak answer and red flags.** Thinking the strategy setting enables MIG.
+
+**Chapter:** [H5](../08-ai-gpu-infra/05-sharing-gpus.md).
+
+</details>
+
+---
+
+### GPU-26 Should you time-slice a GPU that is already 90% utilised?
+
+`SRE · senior · capacity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing that sharing has a cost.
+
+**Strong spoken answer.** No. Sharing pays when workloads leave the GPU idle. When each would fill it, the workloads
+just take turns and lose time switching. In the lab, two saturating processes delivered 80% of one process's
+throughput, and four delivered 78%. That machine schedules through WSL 2, so the exact loss is platform-specific, but
+the direction holds. I'd look at utilisation per workload first, then share the idle ones, and give a busy GPU to one
+workload.
+
+**Follow-up chain.**
+
+1. *What about workloads with small kernels?* That is MPS's case: concurrent kernels can fill idle SMs.
+
+**Weak answer and red flags.** "More pods per GPU always means better utilisation."
+
+**Chapter:** [H5](../08-ai-gpu-infra/05-sharing-gpus.md).
+
+</details>
