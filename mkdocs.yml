@@ -196,6 +196,7 @@ nav:
       - "H3 GPUs in Kubernetes: device plugins and the GPU Operator": 08-ai-gpu-infra/03-gpus-in-kubernetes.md
       - H4 Dynamic Resource Allocation: 08-ai-gpu-infra/04-dynamic-resource-allocation.md
       - "H5 Sharing GPUs: time-slicing, MIG, MPS, vGPU": 08-ai-gpu-infra/05-sharing-gpus.md
+      - "H6 Scheduling GPUs: bin-packing, topology, gang scheduling": 08-ai-gpu-infra/06-scheduling-gpus.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:

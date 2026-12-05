@@ -781,3 +781,139 @@ workload.
 **Chapter:** [H5](../08-ai-gpu-infra/05-sharing-gpus.md).
 
 </details>
+
+---
+
+### GPU-27 Why does the default Kubernetes scheduler waste GPUs, and how do you fix it?
+
+`Platform · senior · bin-packing`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Scoring strategies and fragmentation.
+
+**Strong spoken answer.** Its NodeResourcesFit scoring defaults to least-allocated, so pods go to the emptiest nodes.
+For GPUs that scatters free capacity. I measured sixteen 1-GPU pods landing 4 per node on four 8-GPU nodes, and an
+8-GPU pod then stayed Pending with 16 GPUs free. I fixed it with a profile that scores `MostAllocated` with
+`nvidia.com/gpu` weighted, and with the spreading score plugins disabled. The same pods then filled two nodes and the
+big pod ran. It also leaves whole nodes empty for the autoscaler.
+
+**Follow-up chain.**
+
+1. *Downside?* A node failure takes out more pods; services that want spreading should not use that profile.
+
+**Weak answer and red flags.** "Add more GPUs."
+
+**Chapter:** [H6](../08-ai-gpu-infra/06-scheduling-gpus.md).
+
+</details>
+
+---
+
+### GPU-28 What is gang scheduling and why does distributed training need it?
+
+`ML platform · fundamental · gang scheduling`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The partial-placement deadlock.
+
+**Strong spoken answer.** Synchronous training needs all its workers at once. The default scheduler binds pods one by
+one, so two jobs arriving together can each get part of the cluster and wait for each other forever. I measured
+exactly that: two jobs that each needed all 32 GPUs ended up with 4 of 8 workers each. Gang scheduling binds a group
+all-or-nothing. With PodGroups and `minCount: 8`, one job got all eight and the other waited holding nothing, then ran
+two to three seconds after the first was gone.
+
+**Follow-up chain.**
+
+1. *Where does it come from?* Native PodGroups (Kubernetes v1.37 beta, off by default), Kueue admission, or Volcano
+   and YuniKorn schedulers.
+
+**Weak answer and red flags.** "Use a Job with parallelism."
+
+**Chapter:** [H6](../08-ai-gpu-infra/06-scheduling-gpus.md).
+
+</details>
+
+---
+
+### GPU-29 How does native gang scheduling work in Kubernetes v1.37?
+
+`Platform · senior · Workload API`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Current API knowledge, with its maturity.
+
+**Strong spoken answer.** It is the Workload API in `scheduling.k8s.io/v1beta1`, beta and disabled by default behind
+the `GenericWorkload` gate. A Workload holds PodGroupTemplates with a `basic` or `gang` policy; PodGroups are the
+runtime units, and pods join one through `spec.schedulingGroup.podGroupName`. The scheduler holds a gang's pods until
+the PodGroup exists and `minCount` pods have been created. Then it decides placement for the group at once, and binds
+at least `minCount` or nothing. In the lab, three of four pods sat with no scheduling condition, and the fourth
+released all four in about 0.55 seconds. The Job controller is the only built-in controller that creates PodGroups,
+and workload-aware preemption treats a PodGroup as one preemptor.
+
+**Follow-up chain.**
+
+1. *Would you run it in production today?* Only where the gate is supported by your provider. Otherwise Kueue or
+   Volcano, which are mature.
+
+**Weak answer and red flags.** Claiming it is GA, or that it does not exist.
+
+**Chapter:** [H6](../08-ai-gpu-infra/06-scheduling-gpus.md).
+
+</details>
+
+---
+
+### GPU-30 How do you keep a training job's workers in one rack or NVLink domain?
+
+`Infra · senior · topology`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Topology as labels, and the cost of constraints.
+
+**Strong spoken answer.** Label nodes with their domain, then constrain placement. Pod affinity on that key works pod
+by pod but cannot promise the whole job fits. Topology-aware workload scheduling (alpha) puts
+`schedulingConstraints.topology` on a gang PodGroup, and the scheduler simulates the whole group per domain. In the
+lab a gang of four 4-GPU pods filled one rack exactly. A gang of five could not fit in any rack and stayed unplaced
+even though 32 GPUs were free; without the constraint it ran across both racks. Inside a node, the kubelet's Topology
+Manager aligns GPUs with CPUs on a NUMA node.
+
+**Follow-up chain.**
+
+1. *When would you drop the constraint?* When waiting costs more than a slower, spread job; make it a policy per
+   workload.
+
+**Weak answer and red flags.** "The scheduler knows the network topology."
+
+**Chapter:** [H6](../08-ai-gpu-infra/06-scheduling-gpus.md).
+
+</details>
+
+---
+
+### GPU-31 A gang job's pods are Pending with no scheduling events. Why?
+
+`SRE · senior · troubleshooting`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** The quorum stage of gang scheduling.
+
+**Strong spoken answer.** The scheduler has not tried yet. Gang pods are held before the queue until the PodGroup
+exists and at least `minCount` pods have been created. In the lab three of four pods had no scheduling condition at
+all. So I check that the PodGroup exists, that the controller created every pod, and that `minCount` is not larger
+than the job. If the pods have been tried, the PodGroup's `PodGroupInitiallyScheduled=False` message says why, for
+example `minCount (8) cannot be satisfied`.
+
+**Follow-up chain.**
+
+1. *And if the feature gate is off?* The `schedulingGroup` field is not available at all.
+
+**Weak answer and red flags.** Restarting the scheduler.
+
+**Chapter:** [H6](../08-ai-gpu-infra/06-scheduling-gpus.md).
+
+</details>

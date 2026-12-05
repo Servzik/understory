@@ -2,7 +2,8 @@
 
 Part H's Kubernetes labs (H3 to H7). H3 makes a real GPU schedulable on a kind cluster with the handbook's own device
 plugin, then uses KWOK fake nodes for fleet-scale scheduling questions. H4 measures Dynamic Resource Allocation (no GPU
-needed). H5 shares the real GPU by time-slicing. The authoring machine's GPU is an RTX 4070
+needed). H5 shares the real GPU by time-slicing. H6 schedules GPU pods on KWOK nodes: bin-packing, gangs and
+topology. The authoring machine's GPU is an RTX 4070
 Laptop GPU behind Docker Desktop's WSL 2 backend (`DECISIONS.md` D-017). NVIDIA's device plugin and GPU Operator are
 not installed here: they need a Linux node with NVIDIA's driver and container toolkit, and are covered from NVIDIA's
 documentation in the chapter.
@@ -167,3 +168,35 @@ Measured: see the chapter. The time-slicing here is done by Windows' GPU schedul
 oversubscribed there; on a Linux node both the overhead and the out-of-memory behaviour can differ.
 
 Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h5`.
+
+## Part H6: bin-packing, gang scheduling and topology (`run-h6.sh`)
+
+**Status: tested.** 15/15 checks on runs 1 and 2 of the final script on 2026-12-05, each on a fresh cluster (an earlier
+run of the same script, with the cluster kept, also passed 15/15).
+
+```bash
+bash labs/16-simulated-gpu/run-h6.sh          # Docker, kind; about 5 minutes; no GPU needed
+KEEP=1 bash labs/16-simulated-gpu/run-h6.sh   # keep the kind cluster h6 afterwards
+```
+
+Files:
+
+| File | What it is |
+|---|---|
+| `h6-kind.yaml` | One control-plane node with the `GenericWorkload` and `TopologyAwareWorkloadScheduling` feature gates and the `scheduling.k8s.io/v1beta1` API group |
+| `h6-binpack-scheduler.yaml` | A second kube-scheduler (the cluster's own image) with a `bin-packing` profile: MostAllocated weighted on `nvidia.com/gpu`, spreading scorers off |
+
+The GPU nodes are four KWOK nodes with 8 `nvidia.com/gpu` each, labelled into two racks
+(`topology.example.com/rack`). What it does:
+
+1. Sixteen 1-GPU pods with the default scheduler and then with `bin-packing`, each followed by an 8-GPU pod.
+2. Two jobs of eight 4-GPU workers, each needing the whole cluster, created interleaved without gangs.
+3. The same as two PodGroups with `gang.minCount: 8`; then the first job is deleted.
+4. A PodGroup with `minCount: 4` and three pods, then the fourth.
+5. Four 4-GPU pods with the default scheduler; a gang of four constrained to one rack; a gang of five constrained to
+   one rack; the gang of five without the constraint.
+
+What is real and what is not: the scheduler, the API server and the Workload API are real; the nodes and their GPUs
+are KWOK fakes, so nothing runs and no NUMA or network topology exists below the labels.
+
+Cleanup: the script deletes the cluster unless `KEEP=1`; then `kind delete cluster --name h6`.

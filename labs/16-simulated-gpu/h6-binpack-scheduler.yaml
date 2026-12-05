@@ -1,0 +1,75 @@
+# H6: a second kube-scheduler, deployed as in the Kubernetes task "Configure Multiple Schedulers", with one profile
+# named bin-packing: NodeResourcesFit scores with MostAllocated, weighting nvidia.com/gpu, and the two plugins that
+# spread pods (PodTopologySpread and NodeResourcesBalancedAllocation) are disabled for scoring. Pods opt in with
+# spec.schedulerName: bin-packing. The image is the cluster's own kube-scheduler (IMAGE is filled in by run-h6.sh).
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: bin-packing-scheduler, namespace: kube-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: bin-packing-scheduler-as-kube-scheduler}
+subjects: [{kind: ServiceAccount, name: bin-packing-scheduler, namespace: kube-system}]
+roleRef: {kind: ClusterRole, name: "system:kube-scheduler", apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: bin-packing-scheduler-as-volume-scheduler}
+subjects: [{kind: ServiceAccount, name: bin-packing-scheduler, namespace: kube-system}]
+roleRef: {kind: ClusterRole, name: "system:volume-scheduler", apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: bin-packing-scheduler-auth-reader, namespace: kube-system}
+roleRef: {kind: Role, name: extension-apiserver-authentication-reader, apiGroup: rbac.authorization.k8s.io}
+subjects: [{kind: ServiceAccount, name: bin-packing-scheduler, namespace: kube-system}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: bin-packing-scheduler-config, namespace: kube-system}
+data:
+  config.yaml: |
+    apiVersion: kubescheduler.config.k8s.io/v1
+    kind: KubeSchedulerConfiguration
+    leaderElection:
+      leaderElect: false
+    profiles:
+      - schedulerName: bin-packing
+        plugins:
+          score:
+            disabled:
+              - name: PodTopologySpread
+              - name: NodeResourcesBalancedAllocation
+        pluginConfig:
+          - name: NodeResourcesFit
+            args:
+              scoringStrategy:
+                type: MostAllocated
+                resources:
+                  - {name: nvidia.com/gpu, weight: 5}
+                  - {name: cpu, weight: 1}
+                  - {name: memory, weight: 1}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bin-packing-scheduler, namespace: kube-system}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bin-packing-scheduler}
+  template:
+    metadata:
+      labels: {app: bin-packing-scheduler}
+    spec:
+      serviceAccountName: bin-packing-scheduler
+      nodeSelector: {node-role.kubernetes.io/control-plane: ""}
+      tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}]
+      containers:
+        - name: scheduler
+          image: IMAGE
+          imagePullPolicy: IfNotPresent
+          command: ["kube-scheduler", "--config=/etc/bin-packing/config.yaml", "--feature-gates=GenericWorkload=true"]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 10259, scheme: HTTPS}
+          volumeMounts: [{name: config, mountPath: /etc/bin-packing}]
+      volumes: [{name: config, configMap: {name: bin-packing-scheduler-config}}]

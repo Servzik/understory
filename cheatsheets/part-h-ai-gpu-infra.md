@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H5. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H6. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -83,3 +83,17 @@ between VMs. Replicas are a density cap, not a share.
 | MPS | thread % and memory limits; fatal fault hits all clients; Linux; experimental in device plugin |
 | MIG | Ampere+ data centre; H100 80GB 1g.10gb ×7 … 7g.80gb; strategy single/mixed; `nvidia.com/mig.config` |
 | Choose | bursty trusted → time-slice; underused one team → MPS; tenants/SLO → MIG; VMs → vGPU; full → don't share |
+
+## H6 Scheduling GPUs: bin-packing, topology, gang scheduling
+
+**The 60-second version.** The default scheduler spreads pods one at a time: GPUs fragment and jobs get half-placed.
+Bin-pack GPU pools with MostAllocated; gang-schedule training (native PodGroups in v1.37 beta, or Kueue/Volcano);
+constrain gangs to topology domains; align NUMA with the Topology Manager.
+
+| | |
+|---|---|
+| Spread vs pack | 4/4/4/4 → 8-GPU pod Pending; MostAllocated profile → 8/8, it runs (measured) |
+| Deadlock | two whole-cluster jobs, no gang → 4/8 each |
+| Gang | PodGroup `gang.minCount`; pod `schedulingGroup.podGroupName`; `GenericWorkload` gate |
+| Topology | PodGroup `schedulingConstraints.topology` (alpha); refuses gangs too big for a domain |
+| Node | Topology Manager: best-effort / restricted / single-numa-node |

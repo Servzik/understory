@@ -1,0 +1,12 @@
+# H6: one control-plane node with the Workload API gates on (Kubernetes v1.37): GenericWorkload (beta, off by default)
+# for PodGroups and gang scheduling, TopologyAwareWorkloadScheduling (alpha) for rack-constrained placement, and the
+# scheduling.k8s.io/v1beta1 API group that serves PodGroup and Workload. The GPU nodes are KWOK nodes added by run-h6.sh.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+featureGates:
+  GenericWorkload: true
+  TopologyAwareWorkloadScheduling: true
+runtimeConfig:
+  scheduling.k8s.io/v1beta1: "true"
+nodes:
+  - role: control-plane
