@@ -103,3 +103,23 @@ What the earlier runs taught:
   loads a data stream too, runs metric queries only with Loki's statistics, turns the request cache off, reads
   every pipeline line back by sequence number, adds scenario D with the synchronous emitter, and uses a separate
   Loki for the pipeline. **Run 6** passed with those changes; runs 7 and 8 are the final runs.
+
+## Part H16: cold start and scaling signals for an LLM server (`run-h16.sh`)
+
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-05 (and on one earlier run of the same
+script). A first attempt failed before measuring anything: the path to `h15_bench.py` was given as an absolute Git
+Bash path, which the script's `MSYS_NO_PATHCONV=1` left unconverted; it is now relative.
+
+```bash
+bash labs/24-gpu/run-h14.sh                 # once: the vLLM image (~10 GB) and the model weights
+bash labs/18-llm-telemetry/run-h16.sh       # NVIDIA GPU with 8 GB, Docker; about 10 minutes
+```
+
+Uses the H14 image, model and weight cache, and `labs/24-gpu/h15_bench.py` as the load generator. What it does:
+
+1. Starts vLLM five ways and measures time to ready and the phases from vLLM's own timestamped log: default; with an
+   empty compile-cache volume (`h16-vllm-cache`, which it fills); with that cache reused; reused plus the
+   `--kv-cache-memory` value vLLM printed; and `--enforce-eager`. After each start it streams one 128-token request
+   to read the time per output token.
+2. Sends 1,175-token prompts at 8, 64, 128 and 256 requests per second for 15 seconds each, sampling GPU utilisation
+   (`nvidia-smi`) and vLLM's running, waiting and KV-cache gauges every second.

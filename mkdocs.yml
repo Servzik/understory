@@ -206,6 +206,7 @@ nav:
       - H13 Training vs inference platform design: 08-ai-gpu-infra/13-training-vs-inference.md
       - H14 Model serving stacks: 08-ai-gpu-infra/14-model-serving-stacks.md
       - "H15 Inference performance: batching, KV cache, quantisation, sizing": 08-ai-gpu-infra/15-inference-performance.md
+      - H16 Inference autoscaling and cold start: 08-ai-gpu-infra/16-inference-autoscaling.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
   - J. Platform Engineering:

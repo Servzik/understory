@@ -394,3 +394,107 @@ disaggregation) because they want different hardware balance.
 **Chapter:** [H15](../08-ai-gpu-infra/15-inference-performance.md).
 
 </details>
+
+---
+
+### LS-16 Why is GPU utilisation a bad autoscaling signal for LLM serving?
+
+`SRE, Platform · senior · autoscaling`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing what the metric measures.
+
+**Strong spoken answer.** `utilization.gpu` is the share of time any kernel was running. A serving engine runs a step
+whenever any request is active, so the metric sits near 100% under almost any load. In my lab vLLM read 96 to 98% at
+8 requests per second with two requests in flight and under 1% of the KV cache used, and 99% when the queue was
+hundreds deep. It can't tell healthy from overloaded. Waiting requests can: zero at 64 requests per second, hundreds
+at 128, with TTFT following. I scale on waiting requests, queue time or in-flight requests per replica.
+
+**Follow-up chain.**
+
+1. *What about DCGM's tensor-core activity?* Better for efficiency analysis (H18); still not a latency predictor.
+
+**Weak answer and red flags.** "Scale at 80% GPU utilisation."
+
+**Chapter:** [H16](../08-ai-gpu-infra/16-inference-autoscaling.md).
+
+</details>
+
+---
+
+### LS-17 What dominates the cold start of an LLM replica?
+
+`SRE · senior · cold start`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** A phase-by-phase account.
+
+**Strong spoken answer.** It depends on what's already local. For a big model, getting the weights and the image onto
+the node dominates: minutes. Once they're local, the server's own start dominates. For a small cached model my vLLM
+replica took 70 to 74 seconds: about 30 seconds of process and CUDA start-up before the engine began, 10 to 12 of
+torch.compile, 4 to 5 of CUDA graphs, and only about 3 to load weights. A persisted compile cache and a preset
+KV-cache size brought it to 40 to 43 seconds. Eager mode started sooner but decoded 2.4 times slower per token.
+
+**Follow-up chain.**
+
+1. *What else?* Node provisioning if no GPU node is free, often the longest of all.
+
+**Weak answer and red flags.** "Loading the model into memory."
+
+**Chapter:** [H16](../08-ai-gpu-infra/16-inference-autoscaling.md).
+
+</details>
+
+---
+
+### LS-18 How do you scale an LLM service from zero?
+
+`Platform · senior · scale to zero`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Mechanism and cost.
+
+**Strong spoken answer.** Something must notice the first request while no pod exists, and hold it. Knative's
+autoscaler and activator do that for KServe; KEDA's activation phase scales from zero on a metric such as queue
+length. The cost is that the first request waits the whole cold start: node, image, weights, process, compile, CUDA
+graphs. That was at least 40 seconds for a cached small model in my lab. So I use scale-to-zero for batch and internal
+endpoints and keep at least one warm replica for interactive ones.
+
+**Follow-up chain.**
+
+1. *How do you shorten it?* Warm nodes, pre-pulled images, node-local weights, persisted compile caches.
+
+**Weak answer and red flags.** Claiming scale-from-zero is instant.
+
+**Chapter:** [H16](../08-ai-gpu-infra/16-inference-autoscaling.md).
+
+</details>
+
+---
+
+### LS-19 Traffic doubles in a minute. Why does TTFT blow up even with autoscaling?
+
+`SRE · staff · capacity`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Reaction time against queue growth.
+
+**Strong spoken answer.** The queue grows at arrival rate minus capacity for the whole time it takes a replica to
+appear: detection, scheduling, maybe a new node, image pull, cold start. At 128 requests per second against about 70
+of capacity, 58 requests per second pile up. Over a 40 to 74 second cold start that's thousands of requests (computed).
+Fixes: headroom so peaks don't start from the knee, scheduled scaling ahead of known peaks, a short scale-out window on
+waiting requests, faster starts, and admission control to shed load rather than queue it for minutes.
+
+**Follow-up chain.**
+
+1. *Shed or queue?* For interactive chat, a fast "try again" beats a 60-second TTFT.
+
+**Weak answer and red flags.** "The HPA will handle it."
+
+**Chapter:** [H16](../08-ai-gpu-infra/16-inference-autoscaling.md).
+
+</details>

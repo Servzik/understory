@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H15. Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H16. Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -216,3 +216,16 @@ preemption. Quantise where weights dominate, and measure.
 | TTFT knee | ~100 ms up to 64 req/s; ~8 s queueing at 128 (measured) |
 | KV full | preempt + recompute; 20 preemptions (measured) |
 | FP8 (0.5B) | -37% weights, +10% KV, but slower (measured) |
+
+## H16 Inference autoscaling and cold start
+
+**The 60-second version.** Scale on waiting requests or concurrency, never GPU utilisation (near 100% at any load).
+Cold start is process start, compile and graphs once weights are local; persist caches, keep warm replicas, and
+reserve scale-to-zero for non-interactive work.
+
+| | |
+|---|---|
+| GPU util | 96-98% at 8 req/s, 99% overloaded (measured) |
+| Waiting | 0 at 64 req/s, hundreds at 128 (measured) |
+| Cold start | default 70-74 s; compile cache 48-51 s; + KV preset 40-43 s; eager 2.4x slower per token |
+| Wiring | KEDA Prometheus scaler; Knative/KServe KPA |

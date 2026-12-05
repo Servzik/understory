@@ -1,9 +1,9 @@
 # Progress
 
-**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Still planned: the P2 parts H (AI and GPU infrastructure, H16 to H18; H1 to H15 written) and I (network engineering, I1 to I11). Pilot feedback: "proceed" (2026-11-17), no
+**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). Still planned: the P2 parts H (AI and GPU infrastructure, H17 and H18; H1 to H16 written) and I (network engineering, I1 to I11). Pilot feedback: "proceed" (2026-11-17), no
 corrections requested.
 
-**Next exact step:** the P2 parts, in plan order: H16 to H18 (H1 to H15 done), then I1 to I11. For each, read its
+**Next exact step:** the P2 parts, in plan order: H17 and H18 (H1 to H16 done), then I1 to I11. For each, read its
 `CONTENT_PLAN.md` entry and the part's index, measure on kind or locally what can be measured, label the rest, and
 wire it like the Part J chapters (nav, part index, bank, flashcards, cheat sheet, LABS.md, PROGRESS.md). The E4
 tfpolicy follow-up stays deferred by the user. The user asked (2026-12-02) not to stop between chapters.
@@ -149,15 +149,16 @@ chose not to add for now (2026-11-23).
 | 3 | H13 Training vs inference platform design (P2) | `labs/24-gpu/run-h13.sh` (runs 1 and 2, 5/5): RTX 4070, PyTorch 2.15: a training-like loop (FP16 8192^3 products, 11.9 to 12.0 steps/s, ~39.5 TFLOPS) and an inference-like service (16 FP16 2048x2048 layers at 100 requests/s) alone and sharing the GPU: light inference (batch 1) p99 3.1 to 3.5 ms alone, 2.7 to 2.9 ms shared, training at 91 to 92%; heavy inference (batch 512) p50 3.8 to 3.9 ms alone, 6.0 ms shared, training at 62 to 63%. New bank `llm-serving.md`: LS-01 to LS-05 + 3 in chapter, 8 flashcards, cheat sheet section |
 | 3 | H14 Model serving stacks (P2) | `labs/24-gpu/run-h14.sh` (runs 1 and 2, 7/7): vLLM v0.34.0 (image by digest) serving Qwen2.5-0.5B-Instruct (pinned revision) on the RTX 4070 with --gpu-memory-utilization 0.6: ready in 53 to 54 s with cached weights (190 s with the 128 s download); weights 0.93 GiB, KV cache 3.14 GiB = 237,568 tokens (58x concurrency at 4,096 tokens); CUDA graphs 3 s; TTFT 14 to 36 ms, 5.01 ms per output token; 1, 8 and 32 concurrent 128-token requests: 189 to 197, 1,530 and 5,332 to 5,342 tokens/s at median latency 0.65 to 0.75 s; 57 vllm: metric names on /metrics. Triton, TensorRT-LLM, KServe, Gateway API Inference Extension and llm-d from documentation. Bank LS-06 to LS-10 + 3 in chapter, 9 flashcards, cheat sheet section |
 | 3 | H15 Inference performance: batching, KV cache, quantisation, sizing (P2) | `labs/24-gpu/run-h15.sh` (runs 1 and 2, 9/9): vLLM v0.34.0 with Qwen2.5-0.5B-Instruct on the RTX 4070: KV cache per token from the config (12,288 B) x vLLM's 237,568 tokens = 2.72 GiB against 2.75 GiB left after CUDA graphs; 1,175-token prompts at 8, 64, 128, 256 req/s: median TTFT 32 ms, ~100 ms, 8.1 s, 17 s with mean queue time 0, 0, 7.9 s, 15 s and generated tokens/s plateauing near 3,600 to 4,600; a 49,152-token KV cache given 64 requests needing ~117,000 tokens: 20 preemptions, 9.3 s median per request; FP8 weights 0.59 vs 0.93 GiB, KV tokens 262,144 vs 237,568, but 9 to 19% fewer tokens/s at 32 concurrent. Sizing for Qwen2.5-7B and 72B computed from published configs. Bank LS-11 to LS-15 + 4 in chapter, 10 flashcards, cheat sheet section |
+| 3 | H16 Inference autoscaling and cold start (P2) | `labs/18-llm-telemetry/run-h16.sh` (runs 1 and 2, 9/9): vLLM v0.34.0 with Qwen2.5-0.5B-Instruct on the RTX 4070. Cold start five ways (runs 1 and 2): default ready in 70 and 74 s (31 to 34 s before engine start, weights ~3 s, torch.compile ~12 s, CUDA graphs 4 to 5 s); a reused compile cache 48 to 51 s; plus --kv-cache-memory 40 to 43 s; --enforce-eager 51 to 54 s but 16.5 to 17 ms per token against 6.6 to 7.1. Signals at 8/64/128/256 req/s of 1,175-token prompts: GPU utilisation 96 to 99% at every rate (2 requests running at 8 req/s); waiting requests 0, 0, 198 to 403, 463 to 533; TTFT p50 ~35 ms, ~100 to 130 ms, 5.5 to 6 s, 10 to 17 s. KEDA, Knative KPA and KServe from documentation. Bank LS-16 to LS-19 + 4 in chapter, 8 flashcards, cheat sheet section |
 
 ## Counts so far
 
 | | Done | Target |
 |---|---|---|
-| Chapters written | 161 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
-| Interview entries (full format) | 954 (plus 30 design and 40 behavioural prompts) | 600+ |
+| Chapters written | 162 pages (Part A complete: A1 to A18; Part B ×10, C1, C2, C4 to C14, C18 to C20, C23, C26, C27, E1 to E4, E6 to E8, E10, E11, F8, G1 to G4, G6 to G8, G10 to G12, G14 to G16, D1 to D10, K0 to K10, M1 to M6, N1 to N6, L1 to L8, L10, L11, F1 to F7, F9, F10, J1 to J8, C3, C15 to C17, C21, C22, C24, C25) | about 165 |
+| Interview entries (full format) | 958 (plus 30 design and 40 behavioural prompts) | 600+ |
 | Troubleshooting scenarios | 13 | 40 |
-| Flashcards | 2161 | about 1,500 |
+| Flashcards | 2169 | about 1,500 |
 | Labs tested | 17 lab folders (coding L, system design K0 to K10, cloud without an account D1 to D10, disaster recovery G15 and database reliability G16, load, capacity and reliability patterns G12 and G14, telemetry stack G7 and G8, SLOs, burn-rate alerts, Prometheus internals, PromQL, Grafana, alerting and incident drills G1 to G4, G6, G10 and G11, GitOps E8, release safety E10 and migrations E11, Terraform E1 to E4, troubleshooting C27, Kubernetes networking C11 to C14, Linux internals A1 to A9, networking A10 to A18, containers C1 and C2, Kubernetes internals C4 to C7, C9, C18 to C20, C23 and C26, graceful shutdown C8 and C10, life of a request, supply chain static + cluster + CI/CD E6 and E7, GitOps E8) | 18 |
 
 ## Build order from here
