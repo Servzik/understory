@@ -26,7 +26,7 @@ above. Infrastructure is the understory of software: rarely seen by its users, a
 
 ## What you get
 
-| | |
+| Section | What it is |
 |---|---|
 | **[Chapters](https://servzik.github.io/understory/)** | Fourteen parts. Each topic: why it exists, how it works inside, how it breaks, and when not to use it |
 | **[Labs](https://servzik.github.io/understory/labs/)** | Exercises in containers on your own computer, with faults to inject and diagnose |
