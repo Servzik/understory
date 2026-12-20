@@ -36,6 +36,7 @@ This page gives a rating scale and the areas to rate. The chapters' own lists ar
 | Linux I/O, performance, tuning | A6 to A9 | | |
 | IP, TCP, UDP and DNS, TLS, HTTP | A10 to A14 | | |
 | Load balancing, VPN and firewalls, packet capture, numbers | A15 to A18 | | |
+| Distributed systems: failure detection, leases, fencing, backpressure | A19 | | |
 | The life of a request | Part B | | |
 | Containers and images | C1, C2 | | |
 | Kubernetes control plane and scheduling | C4 to C9 | | |
@@ -53,6 +54,7 @@ This page gives a rating scale and the areas to rate. The chapters' own lists ar
 | EKS, load balancers, DNS and edge | D5 to D7 | | |
 | Storage, databases, resilience | D8 to D10 | | |
 | System design method and designs | K0 to K10 | | |
+| Distributed training: hangs, recovery, SLOs, the two AI-infrastructure designs | H19 to H21, K11, K12 | | |
 | Coding and scripting | Part L | | |
 | Behavioural story bank | M1 to M6 | | |
 

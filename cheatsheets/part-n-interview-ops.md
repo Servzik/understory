@@ -1,6 +1,6 @@
 # Part N cheat sheet: interview operations
 
-Written: N1 to N6.
+Written: N1 to N7.
 
 | | |
 |---|---|
@@ -10,3 +10,4 @@ Written: N1 to N6.
 | Plan (N4) | daily flashcards; weekly chapters + labs + 60-second answers; mocks from week 3; last 2 weeks review |
 | Gaps (N5) | rate 0-3 from evidence (self-checks), not from reading |
 | Mocks (N6) | MOCK_INTERVIEW.md scripts, chapter as answer key, record, grade, rehearse the weakest answer |
+| AI-infrastructure roles (N7) | 4 weeks: host and cluster, SRE, GPUs and training, design and project; README says what is simulated |

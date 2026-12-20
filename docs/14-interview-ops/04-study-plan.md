@@ -34,7 +34,7 @@ flashcards in `flashcards/` import into Anki as CSV.
 | Week | Focus | Chapters | Practice |
 |---|---|---|---|
 | 1 | Foundations: Linux | A1 to A9 | flashcards from now on; A labs |
-| 2 | Foundations: networking and numbers | A10 to A18 | say each 60-second answer aloud |
+| 2 | Foundations: networking, numbers, distributed systems | A10 to A19 | say each 60-second answer aloud |
 | 3 | The life of a request | Part B | mock: deep technical (Part B) |
 | 4 | Kubernetes internals | C1, C2, C4 to C10 | C labs |
 | 5 | Kubernetes networking, storage, security, operations | C11 to C14, C18 to C20, C23, C26, C27 | mock: troubleshooting |
@@ -50,7 +50,7 @@ flashcards in `flashcards/` import into Anki as CSV.
 
 | Week | Focus |
 |---|---|
-| 1 | A10 to A18 and Part B (networking and the request path), A1 to A5 |
+| 1 | A10 to A19 and Part B (networking and the request path), A1 to A5 |
 | 2 | Kubernetes: C4 to C14, C27 |
 | 3 | Observability and SRE: G1, G2, G10, G11, G14, G15; F8 |
 | 4 | Your role's core: Platform (C, E), SRE (G), Cloud (D), DevOps (E, F) |
@@ -58,6 +58,8 @@ flashcards in `flashcards/` import into Anki as CSV.
 | 6 | System design: K6 to K10; Part L |
 | 7 | Part M story bank; behavioural bank; weakest topics from N5 |
 | 8 | Mock loops, cheat sheets, flashcards only |
+
+For roles next to large training platforms, use the four-week plan in [N7](07-ai-infrastructure-plan.md).
 
 ### Adjusting for role (practice)
 

@@ -43,7 +43,7 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Database reliability](database-reliability.md) | 11, plus 5 in chapter G16 | in progress |
 | [Cloud (AWS, with GCP and Azure equivalents)](cloud-aws.md) | 48, plus 54 in chapters D1 to D10 and D12 | complete for Part D |
 | [FinOps and cloud cost](finops.md) | 8, plus 4 in chapter D11 | complete for D11 |
-| [GPU infrastructure](gpu-infrastructure.md) | 46, plus 45 in chapters H1 to H10 | in progress |
+| [GPU infrastructure](gpu-infrastructure.md) | 52, plus 61 in chapters H1 to H10 and H19 to H21 | in progress |
 | [Batch scheduling](batch-scheduling.md) | 11, plus 7 in chapters H11 and H12 | in progress |
 | [LLM serving and AI platforms](llm-serving.md) | 19, plus 14 in chapters H13 to H16 | in progress |
 | [LLM and GPU observability](llm-observability.md) | 24, plus 8 in chapters H17 and H18 | complete |
@@ -55,13 +55,13 @@ Answers are in collapsed blocks. Answer aloud first, then open them.
 | [Observability](observability.md) | 12, plus 19 in chapters G6 to G9 | in progress |
 | [Incident management](incident-management.md) | 9, plus 10 in chapters G10 and G11 | in progress |
 | [Capacity and performance](capacity-performance.md) | 6, plus 5 in chapter G12 | in progress |
-| [Reliability patterns](reliability-patterns.md) | 16, plus 14 in chapters G13 to G15 | in progress |
-| [Troubleshooting scenarios](troubleshooting-scenarios.md) | 18, plus 5 in chapter C27 | in progress |
-| [System design prompts](system-design.md) | 30 prompts, plus 55 questions in chapters K0 to K10 | complete for Part K |
+| [Reliability patterns](reliability-patterns.md) | 19, plus 19 in chapters G13 to G15 and A19 | in progress |
+| [Troubleshooting scenarios](troubleshooting-scenarios.md) | 20, plus 5 in chapter C27 | in progress |
+| [System design prompts](system-design.md) | 32 prompts, plus 63 questions in chapters K0 to K12 | complete for Part K |
 | [Behavioural prompts](behavioural.md) | 40 prompts (structures, not answers) | complete for Part M |
-| [Coding and scripting](coding.md) | 33 problems with tested solutions, 7 concept questions; L9 has 12 tests in its chapter | complete for L1 to L11 |
+| [Coding and scripting](coding.md) | 38 problems with tested solutions, 7 concept questions; L9 has 12 tests in its chapter | complete for L1 to L12 |
 
-Total so far: 1038 full-format entries, 18 scenarios, 30 design prompts, 40 behavioural prompts and 40 coding entries. The target for the finished handbook is in
+Total so far: 1047 full-format entries, 20 scenarios, 32 design prompts, 40 behavioural prompts and 45 coding entries. The target for the finished handbook is in
 `CONTENT_PLAN.md`.
 
 The remaining topic files and their target sizes are listed in `CONTENT_PLAN.md`. They are written

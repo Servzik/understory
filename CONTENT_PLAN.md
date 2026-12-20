@@ -110,6 +110,11 @@ Status of each chapter is tracked in `PROGRESS.md`, not here.
 - **Must answer:** Why does latency explode above about 80% utilisation? Why can you not average percentiles? What is the p99 of a request that fans out to 100 backends? How many nines does a serial dependency chain give?
 - **Lab:** none (worked exercises). **Bank:** `numbers.md` (20).
 
+#### A19 Distributed systems for SREs · P1 (added 2026-12-20)
+- **Learn:** explain failure detection, quorum, leases, fencing tokens, idempotent retries and backpressure as one subject.
+- **Must answer:** How can two workers hold one lock? How long should a queue be? What may have happened when a write timed out?
+- **Lab:** `labs/26-distributed-systems`. **Bank:** `reliability-patterns.md`.
+
 ---
 
 ## Part B: The Life of a Request (`docs/02-life-of-a-request/`) · P0 · flagship · pilot
@@ -653,6 +658,21 @@ how to observe it, and the exact command.
 - **Must answer:** GPU utilisation is 100% but throughput is poor: why?
 - **Lab:** `labs/18-llm-telemetry`. **Bank:** `llm-observability.md`.
 
+#### H19 Distributed training: DDP, process groups and torchrun (added 2026-12-20)
+- **Learn:** explain one training step, process groups, what `torchrun` does and does not do.
+- **Must answer:** How can a job hang with every machine healthy?
+- **Lab:** `labs/24-gpu`. **Bank:** `gpu-infrastructure.md`.
+
+#### H20 One worker stops: hangs, diagnosis and checkpoint recovery (added 2026-12-20)
+- **Learn:** tell crashed, frozen and stuck workers apart; write and restore checkpoints safely.
+- **Must answer:** One of eight workers stopped responding and seven hang: walk through it.
+- **Lab:** `labs/24-gpu`. **Bank:** `gpu-infrastructure.md`, `troubleshooting-scenarios.md`.
+
+#### H21 Training platform SLOs, observability and LoRA fine-tuning jobs (added 2026-12-20)
+- **Learn:** choose SLIs, classify failures by cause, explain what LoRA changes for the platform.
+- **Must answer:** Job success fell from 97% to 88%: is it us or the users?
+- **Lab:** `labs/24-gpu`. **Bank:** `gpu-infrastructure.md`, `troubleshooting-scenarios.md`.
+
 ---
 
 ## Part I: Network Engineering depth (`docs/09-network-engineering/`) · P2
@@ -738,6 +758,8 @@ Each design below has requirements, constraints, diagrams, capacity maths, failu
 - **K8** Global load balancing
 - **K9** Rate limiter and API gateway
 - **K10** Incident-response and on-call system
+- **K11** Distributed training that survives failures (added 2026-12-20)
+- **K12** Fine-tuning API platform (added 2026-12-20)
 
 ---
 
@@ -754,6 +776,7 @@ Each design below has requirements, constraints, diagrams, capacity maths, failu
 - **L9** A small Kubernetes controller with controller-runtime. **Lab:** `labs/12-controller`.
 - **L10** Working with APIs: pagination, retries, idempotency, rate limits.
 - **L11** The data-structure and algorithm patterns that really appear: hash maps, heaps, intervals, graphs (dependency order), sliding windows.
+- **L12** Reliability exercises: latency anomalies, host and worker monitors, failed ranks, checkpoint recovery (added 2026-12-20).
 
 Every problem: statement, clarifying questions, solution in Python and Go, complexity, edge cases, tests.
 
@@ -780,6 +803,7 @@ Every problem: statement, clarifying questions, solution in Python and Go, compl
 - **N4** Study plan: 8 and 12 week versions with spaced repetition.
 - **N5** Self-assessment gap checklist.
 - **N6** Mock interview scripts. Paired with `MOCK_INTERVIEW.md` at the repo root.
+- **N7** Four-week plan for AI-infrastructure SRE roles, with a portfolio project (added 2026-12-20).
 
 ---
 

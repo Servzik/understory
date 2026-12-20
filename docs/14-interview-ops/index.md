@@ -12,3 +12,4 @@ are in `PROGRESS.md`.
 | N4 | [Study plan](04-study-plan.md) | P0 | written |
 | N5 | [Self-assessment gap checklist](05-gap-checklist.md) | P0 | written |
 | N6 | [Mock interview scripts](06-mock-interviews.md) | P0 | written |
+| N7 | [Four-week plan for AI-infrastructure SRE roles, and a portfolio project](07-ai-infrastructure-plan.md) | P1 | written |

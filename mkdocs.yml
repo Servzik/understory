@@ -109,6 +109,7 @@ nav:
       - A16 VPNs and firewalls: 01-foundations/16-vpn-firewalls.md
       - A17 Packet capture: 01-foundations/17-packet-capture.md
       - A18 Numbers, queueing, percentiles: 01-foundations/18-numbers.md
+      - A19 Distributed systems: 01-foundations/19-distributed-systems.md
   - B. Life of a Request:
       - 02-life-of-a-request/index.md
       - B1 Client and DNS: 02-life-of-a-request/01-client-and-dns.md
@@ -226,6 +227,9 @@ nav:
       - H16 Inference autoscaling and cold start: 08-ai-gpu-infra/16-inference-autoscaling.md
       - H17 LLM inference telemetry: 08-ai-gpu-infra/17-llm-inference-telemetry.md
       - "H18 GPU and node signals: DCGM": 08-ai-gpu-infra/18-gpu-node-signals-dcgm.md
+      - "H19 Distributed training: DDP and torchrun": 08-ai-gpu-infra/19-distributed-training.md
+      - "H20 One worker stops: hangs and recovery": 08-ai-gpu-infra/20-worker-failure-recovery.md
+      - "H21 Training SLOs and LoRA fine-tuning": 08-ai-gpu-infra/21-training-slos-fine-tuning.md
   - I. Network Engineering:
       - 09-network-engineering/index.md
       - "I1 Data-centre topologies: Clos and leaf-spine": 09-network-engineering/01-clos-leaf-spine.md
@@ -262,6 +266,8 @@ nav:
       - K8 Global load balancing: 11-system-design/08-global-load-balancing.md
       - K9 Rate limiter and API gateway: 11-system-design/09-rate-limiter-api-gateway.md
       - K10 Incident-response system: 11-system-design/10-incident-response-system.md
+      - K11 Reliable distributed training: 11-system-design/11-reliable-distributed-training.md
+      - K12 Fine-tuning API platform: 11-system-design/12-fine-tuning-platform.md
   - L. Coding Rounds:
       - 12-coding-rounds/index.md
       - L1 How coding rounds work: 12-coding-rounds/01-how-coding-rounds-work.md
@@ -275,6 +281,7 @@ nav:
       - L9 Kubernetes controller: 12-coding-rounds/09-kubernetes-controller.md
       - L10 Working with APIs: 12-coding-rounds/10-working-with-apis.md
       - L11 Algorithm patterns: 12-coding-rounds/11-patterns.md
+      - L12 Reliability exercises: 12-coding-rounds/12-reliability-exercises.md
   - M. Behavioural:
       - 13-behavioural/index.md
       - M1 Answer structure: 13-behavioural/01-answer-structure.md
@@ -291,6 +298,7 @@ nav:
       - N4 Study plan: 14-interview-ops/04-study-plan.md
       - N5 Gap checklist: 14-interview-ops/05-gap-checklist.md
       - N6 Mock interviews: 14-interview-ops/06-mock-interviews.md
+      - N7 AI-infrastructure plan and project: 14-interview-ops/07-ai-infrastructure-plan.md
   - Interview bank:
       - interview-bank/index.md
       - Linux: interview-bank/linux.md
@@ -356,4 +364,5 @@ nav:
       - GPUs in Kubernetes: labs/simulated-gpu.md
       - Kueue: labs/kueue.md
       - Network fabric: labs/network-fabric.md
+      - Distributed systems: labs/distributed-systems.md
   - Glossary: glossary.md
