@@ -1,5 +1,10 @@
 site_name: Understory
 site_description: "Understory: a field guide to infrastructure interviews. Senior and staff DevOps, SRE, platform, network and AI-infrastructure roles, from first principles to staff-level depth, with labs and an interview bank."
+# The deploy workflow sets these from the repository it runs in, so a fork publishes with its own addresses.
+site_url: !ENV [SITE_URL, "http://127.0.0.1:8000/"]
+repo_url: !ENV [REPO_URL, ""]
+repo_name: !ENV [REPO_NAME, ""]
+edit_uri: ""
 docs_dir: docs
 site_dir: site
 use_directory_urls: true
@@ -45,6 +50,12 @@ extra_javascript:
 
 plugins:
   - search
+  # In CI, copy web fonts and Mermaid into the site, so readers' browsers contact no third party.
+  - privacy:
+      enabled: !ENV [CI, false]
+
+hooks:
+  - tools/site_hooks.py
 
 markdown_extensions:
   - admonition
@@ -88,6 +99,7 @@ nav:
   - Start here:
       - 00-start-here/index.md
       - How to study with this handbook: 00-start-here/how-to-use.md
+      - Set up your computer for the labs: 00-start-here/setup.md
       - Chapter template: 00-start-here/chapter-template.md
   - A. Foundations:
       - 01-foundations/index.md
@@ -350,6 +362,8 @@ nav:
       - Graceful shutdown: labs/graceful-shutdown.md
       - Kubernetes networking: labs/kubernetes-networking.md
       - Troubleshooting: labs/troubleshooting.md
+      - Autoscaling: labs/autoscaling.md
+      - A Kubernetes controller: labs/controller.md
       - Terraform: labs/terraform.md
       - GitOps, release safety and migrations: labs/gitops.md
       - SLOs, Prometheus and Grafana: labs/slo-burn-rate.md
@@ -366,3 +380,26 @@ nav:
       - Network fabric: labs/network-fabric.md
       - Distributed systems: labs/distributed-systems.md
   - Glossary: glossary.md
+  - Flashcards: flashcards.md
+  - Cheat sheets:
+      - cheatsheets/index.md
+      - "Cheat sheet A: Foundations": cheatsheets/part-a-foundations.md
+      - "Cheat sheet B: The Life of a Request": cheatsheets/part-b-life-of-a-request.md
+      - "Cheat sheet C: Containers and Kubernetes": cheatsheets/part-c-kubernetes.md
+      - "Cheat sheet D: Cloud": cheatsheets/part-d-cloud.md
+      - "Cheat sheet E: IaC, CI/CD, GitOps and releases": cheatsheets/part-e-iac-cicd.md
+      - "Cheat sheet F: Software supply chain": cheatsheets/part-f-supply-chain.md
+      - "Cheat sheet G: Observability and SRE": cheatsheets/part-g-observability-sre.md
+      - "Cheat sheet H: AI and GPU infrastructure": cheatsheets/part-h-ai-gpu-infra.md
+      - "Cheat sheet I: Network engineering": cheatsheets/part-i-network-engineering.md
+      - "Cheat sheet J: Platform engineering": cheatsheets/part-j-platform.md
+      - "Cheat sheet K: System design": cheatsheets/part-k-system-design.md
+      - "Cheat sheet L: Coding rounds": cheatsheets/part-l-coding.md
+      - "Cheat sheet M: Behavioural and leadership": cheatsheets/part-m-behavioural.md
+      - "Cheat sheet N: Interview operations": cheatsheets/part-n-interview-ops.md
+  - Mock interviews: mock-interview-prompts.md
+  - About:
+      - Lab status: about/lab-status.md
+      - Versions: about/versions.md
+      - Open questions: about/open-questions.md
+      - Decisions: about/decisions.md

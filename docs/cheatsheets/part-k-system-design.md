@@ -1,0 +1,1 @@
+--8<-- "cheatsheets/part-k-system-design.md"

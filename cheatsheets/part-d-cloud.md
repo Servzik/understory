@@ -1,6 +1,6 @@
 # Part D cheat sheet: cloud (AWS)
 
-Sections are added as each Part D chapter is written. Written so far: D1 to D12 (Part D complete).
+One section per chapter.
 
 ## D1 VPC design
 

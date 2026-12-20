@@ -1,7 +1,7 @@
 # Lab: autoscaling (C22)
 
 **Status: tested** (see `LABS.md` at the repository root for dates, runs and versions).
-**Teaches:** [C22](../../docs/03-kubernetes/22-autoscaling.md).
+**Teaches:** chapter C22 (`docs/03-kubernetes/22-autoscaling.md`).
 
 ## Part C22: HPA, in-place resize, KEDA and VPA on one kind node (`run-c22.sh`)
 

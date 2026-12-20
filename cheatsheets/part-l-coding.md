@@ -1,6 +1,6 @@
 # Part L cheat sheet: coding and scripting rounds
 
-Written: L1 to L12. Every solution is tested in `labs/22-coding`.
+Every solution is tested in `labs/22-coding`.
 
 | | |
 |---|---|

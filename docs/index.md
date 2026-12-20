@@ -2,7 +2,7 @@
 
 # Understory
 
-**A field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and
+**A free field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and
 AI-infrastructure roles.
 
 In a forest, the understory is the layer of growth between the canopy and the forest floor, mostly out of sight from
@@ -13,40 +13,36 @@ you have never seen, not to recite answers.
 
 <div id="grove-resume"></div>
 
-## What is here
-
-| Area | Where | What you get |
-|---|---|---|
-| Chapters | Parts A to N in the left navigation | Each concept explained as: why it exists, how it works inside, how it breaks, when not to use it |
-| Labs | [Labs](labs/index.md) and the `labs/` folder | Reproducible exercises on a laptop, each with "break it" faults to diagnose |
-| Interview bank | [Interview bank](interview-bank/index.md) | Questions with what is being tested, a spoken answer, a deep answer, follow-ups, weak vs strong answers |
-| Flashcards | `flashcards/` | One Anki-importable CSV per part |
-| Cheat sheets | `cheatsheets/` | One printable night-before sheet per part |
-| Mock interviews | `MOCK_INTERVIEW.md` | Prompts to have Claude interview you using the handbook as the answer key |
-
 ## Where to start
 
 1. Read [How to study with this handbook](00-start-here/how-to-use.md). It takes five minutes.
-2. Read the flagship chapter, [The Life of a Request](02-life-of-a-request/index.md). Most senior
-   infrastructure interviews are some slice of that path.
-3. Follow the order in `CONTENT_PLAN.md`: P0 chapters first, then P1, then P2.
+2. Read the flagship part, [The Life of a Request](02-life-of-a-request/index.md). Most senior infrastructure
+   interviews are some slice of that path.
+3. Pick your own path with the [study plan](14-interview-ops/04-study-plan.md) and the
+   [gap checklist](14-interview-ops/05-gap-checklist.md). Interviewing for an AI-infrastructure role? Use the
+   [four-week plan](14-interview-ops/07-ai-infrastructure-plan.md).
+4. When you want to get your hands dirty, [set up your computer for the labs](00-start-here/setup.md).
 
-## What is finished
+## What is here
 
-The handbook is being built in phases. Finished so far:
-
-- [Part B: The Life of a Request](02-life-of-a-request/index.md) (pilot chapter)
-- [F8: Signed-image admission end to end](06-devsecops-supply-chain/08-signed-image-admission.md) (pilot chapter)
-
-Also finished for those two topics: their [interview-bank](interview-bank/index.md) entries,
-[labs](labs/index.md), flashcards and cheat sheets. Everything else is outlined in `CONTENT_PLAN.md`
-and tracked in `PROGRESS.md`.
+| Area | What you get |
+|---|---|
+| Chapters, Parts A to N in the navigation | Each concept explained as: why it exists, how it works inside, how it breaks, when not to use it |
+| [Labs](labs/index.md) | Exercises that run on your own computer, each with "break it" faults to diagnose |
+| [Interview bank](interview-bank/index.md) | Over 1,000 questions with what is being tested, a spoken answer, a deep answer, follow-ups, and weak against strong answers |
+| [Flashcards](flashcards.md) | 2,324 cards for Anki, one file per part |
+| [Cheat sheets](cheatsheets/index.md) | One sheet per part for the night before |
+| [Mock interviews](mock-interview-prompts.md) | Prompts that make an AI assistant interview you, with the handbook as the answer key |
+| [Your grove](progress.md) | Your progress, streak and reviews, kept only in this browser |
 
 ## How far to trust it
 
-- Version-sensitive facts were checked against primary sources on the date shown at the top of each
-  chapter, and the versions are listed in `VERSIONS.md`.
-- Commands and output are real where the page says they were run. Output taken from documentation is
-  labelled "(illustrative)".
-- `LABS.md` says which labs were actually executed and which are untested.
-- `VERIFY.md` lists claims that could not be confirmed. Read those sceptically.
+- It was written with an AI assistant, Claude, and checked against primary sources and by running the labs. It can still
+  be wrong. Every chapter lists its sources, so follow them when something matters.
+- Version-sensitive facts carry the date they were checked, at the top of each chapter. The versions are on the
+  [versions](about/versions.md) page. These tools move quickly, so check again before an interview.
+- Commands and output are real where the page says they were run. Output taken from documentation is labelled
+  "(illustrative)".
+- [Lab status](about/lab-status.md) says which labs were run, when and on what.
+- [Open questions](about/open-questions.md) lists claims that could not be confirmed. Read those sceptically.
+- The behavioural part has templates only. No experience is invented for you.

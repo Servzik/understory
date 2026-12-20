@@ -1,7 +1,7 @@
 # Lab: a controller-runtime operator, CRDs and webhooks (C21, L9)
 
 **Status: tested** (see the part below and `LABS.md` at the repository root for dates, runs and versions).
-**Teaches:** [C21](../../docs/03-kubernetes/21-extensibility.md); the controller is also the worked example for L9.
+**Teaches:** chapter C21 (`docs/03-kubernetes/21-extensibility.md`); the controller is also the worked example for L9.
 
 ## Part C21: CRD schema, an operator, conversion and admission webhooks (`run-c21.sh`)
 

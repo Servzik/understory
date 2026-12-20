@@ -1,6 +1,6 @@
 # Night before: Foundations (Part A)
 
-Sections are added as each Part A chapter is written. Written so far: all of Part A, A1 to A19.
+One section per chapter.
 
 ## A10 IP, CIDR, ARP, routing and NAT
 

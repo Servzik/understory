@@ -1,5 +1,5 @@
 # Handbook tasks. Works with GNU make on Linux, macOS, WSL and Windows (Git Bash or cmd).
-# Windows without make: use tools/tasks.ps1 (same target names).
+# Windows without make: the PowerShell commands are in docs/00-start-here/setup.md.
 
 ifeq ($(OS),Windows_NT)
   PY := .venv/Scripts/python.exe
@@ -11,22 +11,30 @@ endif
 
 LABS := labs
 
-.PHONY: help venv serve build linkcheck flashcards check \
+.PHONY: help venv venv-labs doctor serve build linkcheck flashcards check \
         lab-request-up lab-request-down \
         lab-supply-chain-static lab-supply-chain-up lab-supply-chain-down
 
 help:
 	@echo "Site:   make venv | serve | build | linkcheck | check"
 	@echo "Cards:  make flashcards        (validate flashcards/*.csv)"
-	@echo "Labs:   make lab-request-up | lab-request-down"
+	@echo "Labs:   make doctor            (is this computer ready for the labs?)"
+	@echo "        make venv-labs         (adds Checkov, for the policy-as-code labs)"
+	@echo "        make lab-request-up | lab-request-down"
 	@echo "        make lab-supply-chain-static   (no Docker needed)"
 	@echo "        make lab-supply-chain-up | lab-supply-chain-down"
-	@echo "See LABS.md for what has actually been run, and on which versions."
+	@echo "Setup guide: docs/00-start-here/setup.md. What was run, and on what: LABS.md."
 
 venv:
 	$(SYS_PY) -m venv .venv
 	$(PY) -m pip install --upgrade pip
 	$(PY) -m pip install -r requirements.txt
+
+venv-labs: venv
+	$(PY) -m pip install -r requirements-labs.txt
+
+doctor:
+	bash tools/doctor.sh
 
 serve:
 	$(PY) -m mkdocs serve

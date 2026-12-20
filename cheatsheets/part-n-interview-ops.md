@@ -1,6 +1,6 @@
 # Part N cheat sheet: interview operations
 
-Written: N1 to N7.
+One section per topic.
 
 | | |
 |---|---|

@@ -1,0 +1,24 @@
+name: Something is wrong or out of date
+description: A mistake, a broken link, or a fact that has changed
+labels: [correction]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which page or chapter?
+      placeholder: "C6, or a link"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong, and what should it say?
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: How do you know?
+      description: A link to documentation or source code, or the output of a command you ran.
+    validations:
+      required: true

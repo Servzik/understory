@@ -23,7 +23,7 @@ so the method below matters more than the reading order.
    have only read will come out twice as long and half as clear.
 6. **Do the self-check without looking.** Tick the progress boxes at the top of the page only when
    you can answer from memory.
-7. **Import the part's flashcards into Anki** and review daily. Ten minutes a day beats two hours on
+7. **[Import the part's flashcards into Anki](../flashcards.md)** and review daily. Ten minutes a day beats two hours on
    Sunday.
 
 ## Practising answers
@@ -38,12 +38,12 @@ For each interview-bank entry:
 5. Read "Weak answer and red flags". If your answer matched the weak one, mark the entry and repeat
    it in three days.
 
-When you can answer most of a topic, use `MOCK_INTERVIEW.md` to have Claude interview you on it,
+When you can answer most of a topic, use the [mock interview prompts](../mock-interview-prompts.md) to have Claude interview you on it,
 grade you and push back.
 
 ## The night before
 
-Read the part's cheat sheet in `cheatsheets/`, the "Say it out loud" scripts for the topics the role
+Read the part's [cheat sheet](../cheatsheets/index.md), the "Say it out loud" scripts for the topics the role
 emphasises, and your own story bank. Do not learn anything new.
 
 ## When you do not know

@@ -14,7 +14,7 @@ The complete table of contents. Every chapter follows the template in
 Build order: all P0 chapters part by part (B, A, C, E, G, D, K, M, N, L), then P1 (F, J and the P1
 chapters in C, D, E, G), then P2 (H, I). The two pilot chapters (Part B and F8) are written first.
 
-Status of each chapter is tracked in `PROGRESS.md`, not here.
+Every chapter below is written. This is the original plan, kept for maintainers.
 
 ---
 

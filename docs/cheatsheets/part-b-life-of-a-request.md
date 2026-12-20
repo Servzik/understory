@@ -1,0 +1,1 @@
+--8<-- "cheatsheets/part-b-life-of-a-request.md"

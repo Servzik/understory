@@ -1,59 +1,72 @@
 # Understory
 
-**A field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and
+**A free field guide to infrastructure interviews**, for senior and staff DevOps, SRE, platform, network and
 AI-infrastructure roles.
 
 In a forest, the understory is the layer of growth between the canopy and the forest floor, mostly out of sight from
 above. Infrastructure is the understory of software: rarely seen by its users, and relied on by everything they do.
 
-A study system for senior and staff-level infrastructure interviews: chapters that go from first
-principles to production failure modes, runnable labs, an interview bank, flashcards and cheat sheets.
+Chapters go from first principles to production failure modes. Around them are labs that run on your own computer, an
+interview bank of over 1,000 questions, 2,324 flashcards and a cheat sheet for every part.
 
-## Quick start
+## Read it
+
+Read it on the website; the link is at the top of this repository's page. No account, no advertising and no tracking. Your
+progress stays in your browser.
+
+To read it offline, clone this repository, go into its folder and run:
 
 ```bash
-make venv     # once: create .venv and install MkDocs
-make serve    # browse at http://127.0.0.1:8000
-make build    # strict build: any broken link fails
-make check    # build + link check + flashcard validation
+make venv     # once: creates .venv and installs MkDocs
+make serve    # then open http://127.0.0.1:8000
 ```
 
-No `make` on Windows? Use the PowerShell equivalents:
+On Windows without `make`:
 
 ```powershell
-powershell -File tools\tasks.ps1 venv
-powershell -File tools\tasks.ps1 serve
+py -3 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m mkdocs serve
 ```
 
-Everything is plain Markdown under `docs/`, so you can also read it in any editor.
+## Run the labs
 
-## Layout
+The labs run in containers on your own computer. None needs a cloud account.
+
+```bash
+bash tools/doctor.sh                        # what is installed, and which labs you are ready for
+bash labs/01-linux-internals/run-a1.sh      # a first lab; needs only Docker
+```
+
+[The setup guide](docs/00-start-here/setup.md) covers Windows, Linux and macOS, and what to do when something fails.
+
+Some labs start privileged containers or run deliberately insecure configurations to show what goes wrong. Use a computer
+you are free to experiment on, never a production host.
+
+## What is in this repository
 
 | Path | What it is |
 |---|---|
-| `docs/` | The handbook. One folder per part, plus `interview-bank/`, `labs/` pages and `glossary.md` |
+| `docs/` | The handbook: one folder per part, plus the interview bank |
 | `labs/` | One folder per lab: scripts, manifests and a README with the steps |
-| `flashcards/` | Anki CSVs, one per part (import with comma separator, three fields: front, back, tags) |
-| `cheatsheets/` | One printable night-before sheet per part |
-| `tools/` | Link checker, flashcard validator, index generator, Windows task runner |
-| `CONTENT_PLAN.md` | Full table of contents, objectives and priorities |
-| `PROGRESS.md` | What is done, what is in progress, and the exact next step |
-| `DECISIONS.md` | Choices made while building, with reasons |
-| `VERSIONS.md` | Tool versions documented and the status of fast-moving features |
+| `flashcards/` | CSV files for Anki, one per part |
+| `cheatsheets/` | One sheet per part for the night before |
+| `MOCK_INTERVIEW.md` | Prompts that make an AI assistant interview you |
+| `LABS.md` | Which labs were run, when, and with which versions |
+| `VERSIONS.md` | Tool versions, and the status of fast-moving features |
 | `VERIFY.md` | Claims that could not be confirmed |
-| `LABS.md` | Which labs were actually run, when, and with which versions |
-| `MOCK_INTERVIEW.md` | Prompts for having Claude interview you from the handbook |
+| `DECISIONS.md` | Choices made while building this, with reasons |
+| `tools/` | The computer check, link checker, flashcard checker and site hook |
+| `maintainers/` | The original content plan and build log |
 
-## How to study
+## How far to trust it
 
-Read `docs/00-start-here/how-to-use.md`. In short: draw the mental model from memory, do the lab
-including the "break it" exercises, say the 60-second answer aloud, then pass the self-check without
-looking.
+It was written with an AI assistant, Claude, and checked against primary sources and by running the labs. It can still be
+wrong.
 
-## Honesty rules this repo follows
-
-- Output shown as real was produced by a real run on the stated date. Output from documentation is
-  labelled "(illustrative)".
-- A lab is only marked as working in `LABS.md` if it was run.
+- Output shown as real came from a real run on the stated date. Output from documentation is labelled "(illustrative)".
+- A lab is only marked as tested in `LABS.md` if it was run.
 - Version-sensitive facts carry a "Last verified" date and a source.
-- Story templates in the behavioural part are templates. No experience is invented for you.
+- The behavioural part has templates only. No experience is invented for you.
+
+Found a mistake? [CONTRIBUTING.md](CONTRIBUTING.md) says how to report or fix it.

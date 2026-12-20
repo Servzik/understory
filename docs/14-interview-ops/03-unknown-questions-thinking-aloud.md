@@ -34,7 +34,7 @@ metrics or output; label what you have not verified.
 > "I haven't used [X] directly. What I know is [related fact]. From that, I'd expect [reasoning]. To check, I'd [read
 > the documentation for / run / test]. So my best answer is [answer], and I'd verify it before relying on it."
 
-The mock interview prompts in `MOCK_INTERVIEW.md` at the repository root tell the mock interviewer to ask how you
+The [mock interview prompts](../mock-interview-prompts.md) tell the mock interviewer to ask how you
 would verify any flag or number you state ([N6](06-mock-interviews.md)). Practise exactly that.
 
 ### Thinking aloud in coding and design (documentation, practice)
@@ -81,4 +81,4 @@ silence.
 
 - Tech Interview Handbook: coding interview cheatsheet (clarify, approaches and trade-offs, complexity, code while
   talking). <https://www.techinterviewhandbook.org/coding-interview-cheatsheet/>
-- Handbook: `MOCK_INTERVIEW.md` at the repository root; [K0](../11-system-design/00-method-and-rubric.md).
+- Handbook: [the mock interview prompts](../mock-interview-prompts.md); [K0](../11-system-design/00-method-and-rubric.md).

@@ -1,0 +1,1 @@
+--8<-- "cheatsheets/part-n-interview-ops.md"

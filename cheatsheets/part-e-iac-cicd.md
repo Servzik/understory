@@ -1,6 +1,6 @@
 # Part E cheat sheet: IaC, CI/CD, GitOps, release engineering
 
-Sections are added as each Part E chapter is written. Written so far: E1 to E11 (Part E complete).
+One section per chapter.
 
 ## E1 Terraform core
 

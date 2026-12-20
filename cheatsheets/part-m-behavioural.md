@@ -1,6 +1,6 @@
 # Part M cheat sheet: behavioural and leadership
 
-Templates only: fill every line with your own, checkable experience. Written: M1 to M6.
+Templates only: fill every line with your own, checkable experience.
 
 | | |
 |---|---|

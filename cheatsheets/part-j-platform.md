@@ -1,6 +1,6 @@
 # Part J cheat sheet: platform engineering
 
-Sections are added as each Part J chapter is written. Written so far: J1 to J8 (Part J complete).
+One section per chapter.
 
 ## J1 Platform as a product
 

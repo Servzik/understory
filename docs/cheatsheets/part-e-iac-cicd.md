@@ -1,0 +1,1 @@
+--8<-- "cheatsheets/part-e-iac-cicd.md"

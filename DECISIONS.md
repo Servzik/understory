@@ -2,10 +2,6 @@
 
 Choices made while building the handbook, with the reason, so they can be challenged or reversed.
 
-## D-001 Repository location
-The handbook lives at `D:\devops-handbook`. The session was started in `D:\`, which is not an empty folder,
-so a dedicated directory was created rather than writing into the drive root.
-
 ## D-002 Site generator: MkDocs + Material, pinned
 MkDocs 1.6.1 with mkdocs-material 9.8.1, pinned in `requirements.txt`. It is what the brief asked for,
 needs no custom JavaScript, and the content stays plain Markdown. If Material stops receiving updates,
@@ -30,10 +26,9 @@ Self-check answers and interview answers sit in `<details markdown="1"><summary>
 The `markdown="1"` attribute makes Python-Markdown render the Markdown inside; GitHub and editors ignore
 the attribute and render the block normally. This keeps one source readable in both places.
 
-## D-004 The authoring machine cannot run containers
+## D-004 The authoring machine could not run containers at first
 Phase 0 found: Windows 11 Home, no administrator rights in the session, WSL not installed, Docker not installed.
-Enabling WSL2 and installing Docker Desktop needs elevation, a Windows feature change and a reboot, which is
-a system change this session should not make on its own.
+Docker Desktop was installed on 2026-11-17, so this entry now only explains the early lab entries.
 
 Consequences:
 
@@ -44,9 +39,6 @@ Consequences:
   against public keyless-signed images.
 - CLI binaries were installed with `winget` (user scope) or staged in `.bin/` (git-ignored), and their
   `--help` output is the reference for every flag shown.
-
-To unlock the cluster labs: install WSL2 and Docker Desktop (needs admin and a reboot), then ask for the
-labs to be run; `LABS.md` will be updated with real results.
 
 Update 2026-11-17: Git Bash (installed with Git for Windows) runs the bash lab scripts that need no
 containers, so the static supply-chain lab was run end to end as a real script, not just command by
@@ -68,7 +60,8 @@ and add an entry to `VERIFY.md`. They do not speculate about whether the behavio
 ## D-005 Lab scripts are bash
 Lab scripts target bash on Linux, macOS or WSL2, because the tools they drive (`tcpdump`, `nsenter`,
 `iptables-save`, `nft`, `conntrack`) are Linux tools that run inside the kind node container.
-The Makefile calls them with `bash`. `tools/tasks.ps1` mirrors the site targets for Windows without make.
+The Makefile calls them with `bash`. `.gitattributes` keeps every text file on LF line endings, because a script checked
+out with Windows line endings fails inside a Linux container.
 
 ## D-006 Lab instructions have one source
 Each lab's instructions live in `labs/<lab>/README.md`, next to its scripts. The site page under
@@ -129,3 +122,9 @@ compute, PCIe, batching, and later the driver and container stack. One consumer 
 NVSwitch, MIG, data-centre clocks or a GPU node in Kubernetes. Those stay documentation, labelled, and Kubernetes GPU
 scheduling is simulated (`labs/16-simulated-gpu`). Numbers from the card are reported as ratios, never as benchmarks
 of other GPUs.
+
+## D-018 Free and static, published with GitHub Pages
+The handbook is a static site built by GitHub Actions and served by GitHub Pages. There is no account, no server, no
+advertising and no analytics. Study progress stays in the reader's browser. Labs run on the reader's own computer.
+In the deploy build, Material's privacy plugin copies the web fonts and Mermaid into the site, so reading a page sends no
+request to a third party; a local build loads them from their usual addresses.

@@ -44,7 +44,7 @@ Topics where a spoken answer matters also get a **Say it out loud** script of ab
 - "Why it exists", "how it works inside", "how it fails" and "trade-offs" are all substantive.
 - At least three levels of "why" are answered on the core mechanisms.
 - Every command, field and metric name was verified, or is labelled illustrative.
-- Labs were run, or are marked untested in `LABS.md`.
+- Labs were run, or are marked untested in [lab status](../about/lab-status.md).
 - The interview section has fundamental, senior and staff questions with follow-ups and weak-vs-strong answers.
 - No filler, no marketing language, no unexplained jargon.
 - Sources are cited and "Last verified" is set.

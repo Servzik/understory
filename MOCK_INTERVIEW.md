@@ -4,9 +4,8 @@ Paste one of these prompts into a new Claude conversation, then paste (or attach
 interview-bank file so Claude has the answer key. Answer by voice if you can, using dictation; spoken
 answers are what you are training.
 
-Answer keys exist for every written chapter: Parts A, B, C (P0 chapters), D (D1 to D10), E (P0 chapters), F8,
-G (P0 chapters), K (K0 to K10) and M (M1 to M6). How to fit mocks into a study plan is in Part N
-(`docs/14-interview-ops/`).
+Every chapter can be an answer key. How to fit mocks into a study plan is in Part N (`docs/14-interview-ops/`). The
+prompts are written for Claude; any capable AI assistant, or a patient friend, can run them.
 
 ## 1. Deep technical round on one topic
 

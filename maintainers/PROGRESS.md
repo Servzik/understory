@@ -1,19 +1,17 @@
 # Progress
 
-**Current phase:** Phase 3 (build). Every P0 and P1 chapter in the plan is written and lab-tested where a lab was possible: Parts A, B, C, D, E, F, G, J, K, L, M and N are complete (K6 at P2 depth; M is templates only). The P2 parts H (AI and GPU infrastructure) and I (network engineering) are complete, so every chapter in the plan is written. Pilot feedback: "proceed" (2026-11-17), no
-corrections requested.
+This is the build log: one row per piece of work, newest decisions in `DECISIONS.md`. It is kept for maintainers; readers
+do not need it. Paths in older rows are as they were at the time.
 
-**Next exact step:** none in the plan: every part, A to N, is written, including the AI-infrastructure additions of
-2026-12-20 (A19, H19 to H21, K11, K12, L12, N7). Open items: the web-app plan (free tier with ads, paid hosted labs) waits
-for the user's answer on whether the paid lab hour is "fix broken systems" or an open sandbox; nothing is to be built before
-the user approves a design. The E4 tfpolicy follow-up is deferred by the user (2026-11-23: an enforced Terraform Policy run
-needs the `tfpolicy` plugin). Docker Desktop must be running for the labs. act 0.2.97 is installed in `~/go/bin`.
+**State:** every chapter, A to N, is written. The handbook is free, published with GitHub Pages, and has no paid tier.
+
+**Open:** an enforced Terraform Policy run in E4, which needs the `tfpolicy` plugin (deferred 2026-11-23).
 
 ## Done
 
 | Phase | Item | Notes |
 |---|---|---|
-| 0 | Environment check | Docker Desktop 29.9.3 + WSL2 installed by the user on 2026-11-17; Git, kubectl, helm, kind, Go, Terraform, make, Syft, Grype, Cosign, Kyverno CLI, crane, Python venv with MkDocs and Checkov |
+| 0 | Environment check | Docker Desktop 29.9.3 + WSL2 installed on 2026-11-17; Git, kubectl, helm, kind, Go, Terraform, make, Syft, Grype, Cosign, Kyverno CLI, crane, Python venv with MkDocs and Checkov |
 | 1 | Scaffold, `CONTENT_PLAN.md`, tracking files | |
 | 2 | Pilot (a): Part B, The Life of a Request | 10 pages; lab **tested** on kind; measured shutdown race and real nftables rules folded into B4 and B6 |
 | 2 | Pilot (b): F8 Signed-image admission | Chapter; static and cluster labs **tested**; findings on Kyverno failure modes folded in |
@@ -161,7 +159,7 @@ needs the `tfpolicy` plugin). Docker Desktop must be running for the labs. act 0
 | 3 | I9 Firewall and WAF design (P2) | `labs/25-network-fabric/run-i9.sh` with `fw_syn.py`: **Tested**: 7/7 on runs 1 and 2 of the final script, identical results (earlier versions fixed source-port reuse in the SYN generator, a broken stand-in app, set -e on curl failures and an unstripped comparison). Stateful iptables firewall: 20,000 abandoned connection attempts left 20,000 SYN_SENT conntrack entries (120 s timeout, table max 262,144), NOTRACK left 0. OWASP CRS 4.25.2: PL1 blocked 8/8 attacks and 0/10 legitimate requests, PL2 and PL3 8/8 and 6/10, PL3 DetectionOnly blocked nothing and logged 14. Bank NE-49 to NE-52 + 4 in chapter, 7 flashcards, cheat sheet section |
 | 3 | I10 Fabrics for AI clusters (P2) | `labs/25-network-fabric/run-i10.sh` with `i10_collide.py`: **Tested**: 6/6 on runs 1 and 2 of the final script. 4-spine FRR fabric with 100 Mbit/s leaf-spine links: a ring step with 4 TCP flows per host left hosts at 188 to 191 Mbit/s (two of four uplinks) in 2 and 3 of 4 cases, 16 flows used all four (365 to 380 Mbit/s) but the slowest flow was 5 to 6 Mbit/s; incast of 12 flows into a 100 Mbit/s port: drop-tail mice RTT 53.6 to 53.8 ms, fq_codel 0.73 to 0.75 ms with 5,835 to 5,869 retransmits, fq_codel with ECN 0.73 to 0.74 ms with 1 to 2 retransmits and 1,750 to 1,774 ECN marks. Bank NE-53 to NE-56 + 4 in chapter, 8 flashcards, cheat sheet section |
 | 3 | I11 Network troubleshooting methodology (P2) | `labs/25-network-fabric/run-i11.sh` with `i11_diag.py`: **Tested**: 10/10 on runs 1 and 2 of the final script (earlier runs fixed traceroute '*' parsing and replaced a traceroute-stop check with leaf 1's own route lookup; the diagnoses were identical throughout). Five faults injected into the FRR fabric and diagnosed from host 1 by i11_diag.py: a wrong /etc/hosts entry (name), host 4's LAN filtered out of BGP on the spines (network path; leaf 1 'Network unreachable'), TCP 8080 dropped on host 4 (filter: ping fine, TCP timeout), leaf 1's LAN at MTU 1300 with ICMP frag-needed blocked (MTU: 3 B response fine, 100 kB returned header and no body), service stopped (refused); baseline and post-repair both clean. TS-15 to TS-18 in troubleshooting-scenarios.md + 4 in chapter, 5 flashcards, cheat sheet section. Part I complete. |
-| 3 | AI-infrastructure additions (2026-12-20): A19, H19 to H21, K11, K12, L12, N7 | Eight chapters added at the user's request after comparing the handbook with a 4-week AI-infrastructure SRE plan. Labs, all tested twice: `run-h19.sh` (12/12), `run-h20.sh` (17/17), `run-h21.sh` (9/9) in `labs/24-gpu`, `run-k11.sh` (10/10) in `labs/21-system-design`, `run-a19.sh` (9/9) in the new `labs/26-distributed-systems`, and `reliability.py` with 25 new tests in `labs/22-coding`. Found by measuring: with PyTorch 2.15.0, gloo and one node, `torchrun --max-restarts` never recovered with the default shared store (0 of 10, twice) and always did with a separate store per attempt; `--shutdown-timeout` is ignored on the restart path, so a frozen worker costs 30 s more; a fully restored run differs by 3e-8 because DDP rebuilds its buckets after the first step. Not tested: NCCL, several nodes, real GPUs. Also removed stale "Part H is not written" notes from K6, the design bank and this file |
+| 3 | AI-infrastructure additions (2026-12-20): A19, H19 to H21, K11, K12, L12, N7 | Eight chapters added after comparing the handbook with a 4-week AI-infrastructure SRE plan. Labs, all tested twice: `run-h19.sh` (12/12), `run-h20.sh` (17/17), `run-h21.sh` (9/9) in `labs/24-gpu`, `run-k11.sh` (10/10) in `labs/21-system-design`, `run-a19.sh` (9/9) in the new `labs/26-distributed-systems`, and `reliability.py` with 25 new tests in `labs/22-coding`. Found by measuring: with PyTorch 2.15.0, gloo and one node, `torchrun --max-restarts` never recovered with the default shared store (0 of 10, twice) and always did with a separate store per attempt; `--shutdown-timeout` is ignored on the restart path, so a frozen worker costs 30 s more; a fully restored run differs by 3e-8 because DDP rebuilds its buckets after the first step. Not tested: NCCL, several nodes, real GPUs. Also removed stale "Part H is not written" notes from K6, the design bank and this file |
 
 ## Counts so far
 

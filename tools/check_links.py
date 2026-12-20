@@ -105,6 +105,8 @@ def main() -> int:
                 path_part, _, frag = target.partition("#")
                 dest = f if not path_part else (f.parent / path_part).resolve()
                 rel = f.relative_to(ROOT).as_posix()
+                if path_part.startswith("flashcards/") and f.parent == ROOT / "docs":
+                    dest = ROOT / path_part  # published from the repository root by tools/site_hooks.py
                 if not dest.exists():
                     errors.append(f"{rel}:{lineno}: broken link -> {target}")
                     continue

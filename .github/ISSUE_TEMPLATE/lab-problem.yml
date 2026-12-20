@@ -1,0 +1,33 @@
+name: A lab did not work
+description: A script failed, or its result did not match the page
+labels: [lab]
+body:
+  - type: input
+    id: lab
+    attributes:
+      label: Which script?
+      placeholder: labs/01-linux-internals/run-a1.sh
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `bash tools/doctor.sh`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The last part of the script's output
+      description: Remove anything private before you paste it.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it fail again when you run it on its own?
+      options: ["Yes", "No", "Not tried"]
+    validations:
+      required: true

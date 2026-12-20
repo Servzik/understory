@@ -1,0 +1,1 @@
+--8<-- "cheatsheets/part-g-observability-sre.md"

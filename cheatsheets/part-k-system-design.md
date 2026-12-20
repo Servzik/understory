@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K12 (Part K complete).
+One section per chapter.
 
 ## K0 Method and scoring rubric
 

@@ -1,6 +1,6 @@
 # Night before: Containers and Kubernetes (Part C)
 
-Sections are added as each Part C chapter is written. Written so far: C1 to C17, C21, C22, C24, C25, C18 to C20, C23, C26, C27.
+One section per chapter.
 
 ## C1 Container images
 

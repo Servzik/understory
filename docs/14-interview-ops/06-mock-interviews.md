@@ -12,7 +12,7 @@
 ## Why this exists
 
 Interviews test recall and communication under time pressure, which reading does not train. Mock interviews do. The
-scripts live in `MOCK_INTERVIEW.md` at the repository root, written to paste into a conversation with an AI assistant
+scripts live in [the mock interview prompts](../mock-interview-prompts.md), written to paste into a conversation with an AI assistant
 or to hand to a human mock interviewer, with the chapter and its bank attached as the answer key.
 
 ## Mental model
@@ -28,7 +28,7 @@ or to hand to a human mock interviewer, with the chapter and its bank attached a
 
 ## How it actually works
 
-### The scripts in `MOCK_INTERVIEW.md`
+### The scripts
 
 | Script | Round | Answer key to attach |
 |---|---|---|
@@ -60,5 +60,5 @@ or to hand to a human mock interviewer, with the chapter and its bank attached a
 
 ## Sources
 
-- Handbook: `MOCK_INTERVIEW.md` at the repository root; [K0](../11-system-design/00-method-and-rubric.md),
+- Handbook: [the mock interview prompts](../mock-interview-prompts.md); [K0](../11-system-design/00-method-and-rubric.md),
   [M2](../13-behavioural/02-story-bank-template.md).

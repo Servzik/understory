@@ -426,4 +426,4 @@ available backend to send to. 504: the next hop did not respond within the proxy
 ## Sources
 
 Each page in this part lists its own primary sources. The versions and feature states relied on are
-recorded in `VERSIONS.md`, and open doubts in `VERIFY.md`, both in the repository root.
+recorded in [versions](../about/versions.md), and open doubts in [open questions](../about/open-questions.md).

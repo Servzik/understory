@@ -1,6 +1,7 @@
 # Python / MkDocs
 .venv/
 site/
+.cache/
 __pycache__/
 *.pyc
 
@@ -20,3 +21,7 @@ labs/**/kubeconfig
 .idea/
 .DS_Store
 Thumbs.db
+
+# Personal tool settings
+.claude/settings.local.json
+.env

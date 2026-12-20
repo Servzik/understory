@@ -1,0 +1,1 @@
+--8<-- "MOCK_INTERVIEW.md"

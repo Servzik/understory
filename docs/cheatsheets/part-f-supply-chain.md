@@ -1,0 +1,1 @@
+--8<-- "cheatsheets/part-f-supply-chain.md"

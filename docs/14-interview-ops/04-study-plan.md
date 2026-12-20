@@ -15,7 +15,7 @@ The handbook is large, and reading it front to back is the least effective way t
 interview value, mixes reading with recall and practice, and uses spaced repetition so material is still there on the
 day. Anki's documentation explains the two ideas: active recall (try to remember, rather than reread) and spaced
 repetition (review a card just before you would forget it, with intervals growing as it gets easier). The handbook's
-flashcards in `flashcards/` import into Anki as CSV.
+[flashcards](../flashcards.md) import into Anki as CSV.
 
 ## Mental model
 
