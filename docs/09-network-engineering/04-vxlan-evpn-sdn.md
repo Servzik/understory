@@ -18,7 +18,8 @@ machines that keep their IP when they move, tenants with overlapping addresses, 
 them that on top of the routed underlay. Interviewers ask "Why EVPN over flood-and-learn?" and "What does the overlay
 cost in MTU and visibility?" This chapter answers with EVPN running on the I1 fabric: a tenant subnet stretched over
 three leaves, a capture on the spines, an MTU test and a host moving between racks. Lab:
-`labs/25-network-fabric/run-i4.sh`, runs 1 and 2 on 2026-12-06, 9/9 checks each.
+`labs/25-network-fabric/run-i4.sh`, runs 1 and 2 on 2026-12-20, 9/9 checks each. The host move is
+measured from those runs; the other figures are from 2026-12-06.
 
 ## Mental model
 
@@ -228,5 +229,5 @@ small segments, and tooling that maps VNIs to tenants.
 - RFC 7432, BGP MPLS-Based Ethernet VPN. <https://www.rfc-editor.org/rfc/rfc7432>
 - RFC 8365, A Network Virtualization Overlay Solution Using EVPN. <https://www.rfc-editor.org/rfc/rfc8365>
 - FRRouting documentation: EVPN (`advertise-all-vni`). <https://docs.frrouting.org/en/latest/evpn.html>
-- Handbook lab: `labs/25-network-fabric/run-i4.sh` with `evpn.sh` and `vx_mtu.py`, runs 1 and 2 on 2026-12-06 (FRR
+- Handbook lab: `labs/25-network-fabric/run-i4.sh` with `evpn.sh` and `vx_mtu.py`, runs on 2026-12-06 and 2026-12-20 (FRR
   10.6.2 by digest).

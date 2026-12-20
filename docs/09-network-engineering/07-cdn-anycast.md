@@ -17,7 +17,7 @@ A content delivery network puts copies of content in points of presence (PoPs) n
 to a good one. Interviewers ask "Anycast or DNS-based steering?" and "How do you drain a PoP?" This chapter answers
 with two PoPs on the I1 fabric announcing the same address in BGP: how clients split between them, what withdrawing
 one does to open TCP connections, and what happens when a PoP's service dies but its route stays. Lab:
-`labs/25-network-fabric/run-i7.sh`, runs 1 and 2 on 2026-12-06, 6/6 checks each.
+`labs/25-network-fabric/run-i7.sh`, runs 1 and 2 on 2026-12-20, 6/6 checks each.
 
 ## Mental model
 
@@ -210,4 +210,4 @@ drains and purges in runbooks.
 - RFC 4786, Operation of Anycast Services. <https://www.rfc-editor.org/rfc/rfc4786>
 - RFC 7094, Architectural Considerations of IP Anycast. <https://www.rfc-editor.org/rfc/rfc7094>
 - RFC 7871, Client Subnet in DNS Queries. <https://www.rfc-editor.org/rfc/rfc7871>
-- Handbook lab: `labs/25-network-fabric/run-i7.sh`, runs 1 and 2 on 2026-12-06 (FRR 10.6.2 by digest).
+- Handbook lab: `labs/25-network-fabric/run-i7.sh`, runs 1 and 2 on 2026-12-20 (FRR 10.6.2 by digest).
