@@ -618,3 +618,83 @@ Working code, edge cases, clarity, tests, and production judgement: timeouts, re
 **Chapter:** [L1](../12-coding-rounds/01-how-coding-rounds-work.md).
 
 </details>
+
+### CODE-41 Detect unusual latency in a stream of samples.
+
+`Python · problem`
+
+<details markdown="1"><summary>Approach</summary>
+
+**Clarify.** One stream or many? How fast must it fire?
+
+**Approach and complexity.** Median and MAD of recent normal samples; several unusual samples in a row; O(window) per sample.
+
+**Edge cases.** An incident must not become the baseline; a lasting change must; a flat baseline.
+
+**Tested solution:** `labs/22-coding` (`reliability.LatencyAnomaly`). **Chapter:** [L12](../12-coding-rounds/12-reliability-exercises.md).
+
+</details>
+
+### CODE-42 Monitor a host's CPU and memory without libraries.
+
+`Python · problem`
+
+<details markdown="1"><summary>Approach</summary>
+
+**Clarify.** Host or container? How often?
+
+**Approach and complexity.** CPU from the difference between two `/proc/stat` reads; memory from `MemAvailable`; alert after several ticks.
+
+**Edge cases.** First read, no time between reads, guest time counted twice.
+
+**Tested solution:** `labs/22-coding` (`reliability.HostMonitor`). **Chapter:** [L12](../12-coding-rounds/12-reliability-exercises.md).
+
+</details>
+
+### CODE-43 Monitor the health of 500 workers and report changes.
+
+`Python · problem`
+
+<details markdown="1"><summary>Approach</summary>
+
+**Clarify.** What does healthy mean? How many probes at once?
+
+**Approach and complexity.** A fixed thread pool, a timeout per probe, rise and fall thresholds; O(n) probes per round.
+
+**Edge cases.** A probe that raises; all workers failing together.
+
+**Tested solution:** `labs/22-coding` (`reliability.WorkerMonitor`). **Chapter:** [L12](../12-coding-rounds/12-reliability-exercises.md).
+
+</details>
+
+### CODE-44 Find the failed worker of a hung distributed job from its heartbeats.
+
+`Python · problem`
+
+<details markdown="1"><summary>Approach</summary>
+
+**Clarify.** What do heartbeats carry?
+
+**Approach and complexity.** Missing, then silent, then not in the collective where the others wait, then nobody; O(n).
+
+**Edge cases.** A stuck worker with a fresh heartbeat; everybody waiting.
+
+**Tested solution:** `labs/22-coding` (`reliability.find_failed_workers`). **Chapter:** [L12](../12-coding-rounds/12-reliability-exercises.md).
+
+</details>
+
+### CODE-45 Write a checkpoint recovery controller.
+
+`Python · problem`
+
+<details markdown="1"><summary>Approach</summary>
+
+**Clarify.** Who classifies failures? How many restarts?
+
+**Approach and complexity.** Newest valid checkpoint, exclude bad nodes, back off, reset on progress, stop on the same error at the same step.
+
+**Edge cases.** No valid checkpoint; infrastructure failures must not use up the owner's budget.
+
+**Tested solution:** `labs/22-coding` (`reliability.RecoveryController`). **Chapter:** [L12](../12-coding-rounds/12-reliability-exercises.md).
+
+</details>

@@ -9,7 +9,7 @@ import time
 import unittest
 import urllib.error
 
-import apiclient, conc, infra, limits, logs, patterns, reconcile, retry
+import apiclient, conc, infra, limits, logs, patterns, reconcile, reliability, retry
 
 
 class FakeClock:
@@ -338,6 +338,165 @@ class TestReconcile(unittest.TestCase):
         self.assertEqual(s['conditions'][0]['status'], 'False')
         s = reconcile.status(w, {'readyReplicas': 2, 'observedGeneration': 5, 'generation': 5})
         self.assertEqual((s['conditions'][0]['status'], s['observedGeneration']), ('True', 3))
+
+
+# ---------------- L12 ----------------
+def stat(user, idle, iowait=0):
+    return f"cpu  {user} 0 0 {idle} {iowait} 0 0 0 500 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n"
+
+
+def mem(total, free, available):
+    return f"MemTotal: {total} kB\nMemFree: {free} kB\nMemAvailable: {available} kB\n"
+
+
+class TestLatencyAnomaly(unittest.TestCase):
+    def steady(self, d, n=60):
+        return [d.observe(100 + (i % 5)) for i in range(n)]
+
+    def test_steady_traffic_is_quiet(self):
+        self.assertFalse(any(self.steady(reliability.LatencyAnomaly())))
+
+    def test_one_spike_is_not_an_alert_three_are(self):
+        d = reliability.LatencyAnomaly()
+        self.steady(d)
+        self.assertEqual([d.observe(x) for x in (900, 101, 900, 900, 900)], [False, False, False, False, True])
+
+    def test_incident_does_not_become_the_baseline(self):
+        d = reliability.LatencyAnomaly()
+        self.steady(d)
+        self.assertTrue(all([d.observe(900) for _ in range(100)][2:]))
+        self.assertLess(d.limit(), 200)
+
+    def test_a_lasting_change_is_learned(self):
+        d = reliability.LatencyAnomaly(relearn=50)
+        self.steady(d)
+        out = [d.observe(300) for _ in range(60)]
+        self.assertTrue(out[40])
+        self.assertFalse(out[-1])
+
+    def test_mean_and_stddev_would_miss_it(self):
+        # Ten slow samples among the last sixty move mean + 3 sd above the slow value itself.
+        import statistics as st
+        window = [100 + (i % 5) for i in range(50)] + [400] * 10
+        self.assertGreater(st.mean(window) + 3 * st.pstdev(window), 400)
+        d = reliability.LatencyAnomaly()
+        self.assertTrue([d.observe(x) for x in window][-1])
+
+    def test_flat_baseline_uses_the_floor(self):
+        d = reliability.LatencyAnomaly(floor=5)
+        for _ in range(30):
+            d.observe(100)
+        self.assertFalse(any(d.observe(104) for _ in range(10)))
+
+
+class TestHostMonitor(unittest.TestCase):
+    def test_cpu_times(self):
+        self.assertEqual(reliability.cpu_times(stat(300, 600, 100)), (300, 1000))
+
+    def test_memory_uses_available_not_free(self):
+        self.assertEqual(reliability.memory_used_percent(mem(1000, 50, 600)), 40.0)
+
+    def test_cpu_needs_two_reads_and_alert_is_sustained(self):
+        reads = iter([stat(0, 0), stat(95, 5), stat(190, 10), stat(285, 15), stat(300, 100)])
+        m = reliability.HostMonitor(lambda p: next(reads) if p == "/proc/stat" else mem(1000, 10, 800))
+        first, alerts = m.tick()
+        self.assertNotIn("cpu", first)
+        seen = [m.tick() for _ in range(4)]
+        self.assertEqual([round(v["cpu"]) for v, _ in seen], [95, 95, 95, 15])
+        self.assertEqual([a for _, a in seen], [[], [], ["cpu"], []])
+
+    def test_idle_counters_that_do_not_move(self):
+        m = reliability.HostMonitor(lambda p: stat(5, 5) if p == "/proc/stat" else mem(1000, 10, 800))
+        m.tick()
+        self.assertNotIn("cpu", m.tick()[0])
+
+
+class TestWorkerMonitor(unittest.TestCase):
+    def test_changes_only_after_fall_and_rise(self):
+        down = set()
+        m = reliability.WorkerMonitor(["a", "b"], lambda w, t: w not in down, rise=2, fall=3)
+        down.add("b")
+        self.assertEqual([m.round() for _ in range(4)], [[], [], [("b", "down")], []])
+        down.clear()
+        self.assertEqual([m.round() for _ in range(2)], [[], [("b", "up")]])
+
+    def test_a_probe_that_raises_is_a_failure(self):
+        def probe(w, t):
+            raise TimeoutError
+        m = reliability.WorkerMonitor(["a"], probe, fall=1)
+        self.assertEqual(m.round(), [("a", "down")])
+
+    def test_probes_run_at_the_same_time(self):
+        gate = threading.Barrier(8, timeout=10)     # opens only if all 8 probes are running at once
+        m = reliability.WorkerMonitor(range(8), lambda w, t: gate.wait() >= 0)
+        self.assertEqual(m.round(), [])
+
+
+class TestFindFailedWorkers(unittest.TestCase):
+    def beats(self, **over):
+        b = {r: {"beat": 99.0, "since": 50.0, "step": 70, "waiting": True} for r in range(8)}
+        for r, v in over.items():
+            b[int(r[1:])].update(v)
+        return b
+
+    def ask(self, b, now=100.0):
+        return reliability.find_failed_workers(b, 8, now)
+
+    def test_frozen_process_is_silent(self):
+        self.assertEqual(self.ask(self.beats(r3={"beat": 50.0, "waiting": False})), ("silent", [3]))
+
+    def test_stuck_worker_with_a_fresh_heartbeat(self):
+        self.assertEqual(self.ask(self.beats(r3={"waiting": False})), ("not in the collective", [3]))
+
+    def test_a_worker_one_step_behind(self):
+        self.assertEqual(self.ask(self.beats(r5={"step": 69})), ("not in the collective", [5]))
+
+    def test_everyone_waiting_is_not_a_worker(self):
+        self.assertEqual(self.ask(self.beats()), ("all waiting", []))
+
+    def test_recent_movement_means_progress(self):
+        self.assertEqual(self.ask(self.beats(r3={"waiting": False, "since": 95.0})), ("progressing", []))
+
+    def test_missing_worker(self):
+        b = self.beats()
+        del b[6]
+        self.assertEqual(self.ask(b), ("never reported", [6]))
+
+
+class TestRecoveryController(unittest.TestCase):
+    CK = [(20, "c20"), (40, "c40"), (60, "c60")]
+
+    def test_restart_from_the_newest_valid_checkpoint(self):
+        c = reliability.RecoveryController(lambda n: n != "c60")
+        r = c.on_exit("app", 70, self.CK, "oom")
+        self.assertEqual((r["action"], r["from_step"], r["rejected"], r["lost_steps"]), ("restart", 40, ["c60"], 30))
+
+    def test_no_checkpoint_starts_again(self):
+        r = reliability.RecoveryController(lambda n: True).on_exit("infra", 70, [], node="n1")
+        self.assertEqual((r["from_step"], r["checkpoint"], r["lost_steps"], r["exclude"]), (0, None, 70, ["n1"]))
+
+    def test_the_same_error_at_the_same_step_is_a_bug(self):
+        c = reliability.RecoveryController(lambda n: True)
+        self.assertEqual(c.on_exit("app", 70, self.CK, "ValueError")["action"], "restart")
+        r = c.on_exit("app", 70, self.CK, "ValueError")
+        self.assertEqual(r["action"], "stop")
+        self.assertIn("step 70", r["why"])
+
+    def test_infrastructure_failures_do_not_use_the_budget(self):
+        c = reliability.RecoveryController(lambda n: True, max_restarts=1)
+        for i in range(5):
+            self.assertEqual(c.on_exit("infra", 70, self.CK, node=f"n{i}")["action"], "restart")
+        self.assertEqual(c.on_exit("app", 70, self.CK, "x")["action"], "restart")
+        self.assertEqual(c.on_exit("app", 65, self.CK, "y")["action"], "stop")
+
+    def test_backoff_grows_and_progress_resets_it(self):
+        c = reliability.RecoveryController(lambda n: True, base=10, cap=30)
+        self.assertEqual([c.on_exit("infra", 70, self.CK)["delay"] for _ in range(4)], [10, 20, 30, 30])
+        self.assertEqual(c.on_exit("infra", 90, self.CK)["delay"], 10)
+
+    def test_done_and_cancelled_stop(self):
+        c = reliability.RecoveryController(lambda n: True)
+        self.assertEqual([c.on_exit(k, 120, self.CK)["action"] for k in ("done", "cancelled")], ["stop", "stop"])
 
 
 if __name__ == "__main__":

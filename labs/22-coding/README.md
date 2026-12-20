@@ -1,6 +1,6 @@
 # Lab 22: coding and scripting rounds
 
-**Status: tested.** `run-l.sh` passed 6/6 on 2026-12-02: 32 Python tests (unittest, Python 3.14.3), the Go module
+**Status: tested.** `run-l.sh` passed 7/7 twice on 2026-12-20: 64 Python tests (unittest, Python 3.14.3), the Go module
 (Go 1.27.4: gofmt clean, `go vet` clean, 7 packages pass `go test`, and the race detector on all 7 in
 `golang:1.27.4-alpine` with gcc added, one package at a time), and 9 Bash tests (GNU bash 5.3). **Time:** about 2
 minutes (most of it the race detector's container). Needs bash, Python 3 and Go; Docker for the race detector only.
@@ -15,7 +15,7 @@ bash labs/22-coding/bash/test_bash.sh
 | Folder | Chapter | Contents |
 |---|---|---|
 | `bash/` | L2 | `safe.sh`, `topips.sh`, `retry.sh`, `oldfiles.sh`, `test_bash.sh` |
-| `py/` | L3, L5 to L8, L10, L11 | `infra.py`, `logs.py`, `conc.py`, `limits.py`, `retry.py`, `apiclient.py`, `patterns.py`, `test_all.py` |
+| `py/` | L3, L5 to L8, L10 to L12 | `infra.py`, `logs.py`, `conc.py`, `limits.py`, `retry.py`, `apiclient.py`, `patterns.py`, `reliability.py` (L12), `test_all.py` |
 | `go/` | L4 to L8, L10, L11 | packages `infra`, `logs`, `conc`, `limits`, `retry`, `api`, `patterns`, each with tests |
 
 Standard libraries only: no third-party packages, so nothing is downloaded. L9 (a Kubernetes controller with

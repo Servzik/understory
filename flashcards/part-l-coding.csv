@@ -13,3 +13,7 @@
 "Full jitter?","Sleep uniform random in [0, min(cap, base x 2^n)); spreads retries (AWS Architecture Blog).","part-l l8 fundamental"
 "Idempotent POST on retry?","Generate one idempotency key per operation and reuse it on every retry.","part-l l10 fundamental"
 "Kahn's algorithm?","Repeatedly take nodes with in-degree 0; leftovers are in or behind a cycle; O(V+E).","part-l l11 fundamental"
+"Why MAD and not standard deviation for outliers?","Outliers inflate the standard deviation until they hide themselves.","part-l l12 senior"
+"CPU use from /proc/stat?","Difference between two reads: busy / total. The first read gives no value.","part-l l12 fundamental"
+"MemFree or MemAvailable?","MemAvailable: page cache can be given back.","part-l l12 fundamental"
+"Order of checks for a hung distributed job?","Missing, silent, not in the collective, then nobody: suspect the network.","part-l l12 senior"

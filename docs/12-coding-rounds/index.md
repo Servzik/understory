@@ -1,6 +1,6 @@
 # Part L: Coding and scripting rounds
 
-Chapters L1 to L11 are written, with every solution tested in `labs/22-coding` (L9's Go controller lives in `labs/12-controller` and is tested by the same runner).
+Chapters L1 to L12 are written, with every solution tested in `labs/22-coding` (L9's Go controller lives in `labs/12-controller` and is tested by the same runner).
 The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
@@ -18,3 +18,4 @@ are in `PROGRESS.md`.
 | L9 | [A small Kubernetes controller with controller-runtime](09-kubernetes-controller.md) | P0 | written |
 | L10 | [Working with APIs](10-working-with-apis.md) | P0 | written |
 | L11 | [The data-structure and algorithm patterns that really appear](11-patterns.md) | P0 | written |
+| L12 | [Reliability exercises: latency, host and worker health, failed ranks, recovery](12-reliability-exercises.md) | P1 | written |
