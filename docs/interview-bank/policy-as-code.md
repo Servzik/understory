@@ -18,8 +18,8 @@ each block. Tags use the format `track · level · topic`.
 
 **Strong spoken answer.** It means no rule fired on what Checkov could evaluate. A source scan never
 runs Terraform, so it only sees literals, defaults, tfvars it loads and what its evaluator resolves. In
-a handbook lab it missed SSH open to the world when the value came from an unnamed var file, an
-environment variable, a `dynamic` block or a public module; a plan scan caught all four. I would check
+a handbook lab it missed SSH open to the world when the value came from an unnamed var file, a
+`dynamic` block or a public module; a plan scan caught all three. I would check
 that the job passes the same var files as the plan, check it scans a non-zero number of resources
 (a failed module download only logged a warning), and add a plan-JSON scan in the apply job.
 

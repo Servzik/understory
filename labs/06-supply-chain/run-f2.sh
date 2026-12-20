@@ -34,7 +34,10 @@ probe caught "03 terraform.tfvars"             $C/03-tfvars
 probe missed "04 prod.tfvars, no flag"         $C/04-var-file
 probe caught "04 prod.tfvars, --var-file"      $C/04-var-file --var-file $C/04-var-file/prod.tfvars
 probe missed "05 only in TF_VAR, unset"        $C/05-env-only
-TF_VAR_ssh_cidr=0.0.0.0/0 probe missed "05 TF_VAR_ssh_cidr set" $C/05-env-only
+# Checkov strips TF_VAR_ and looks the rest up by exact name. Python on Windows upper-cases every environment variable
+# name, so there the lookup fails and the value is missed; on Linux and macOS, and so in most CI, it is caught.
+case "$(uname -s)" in MINGW*|MSYS*) env05=missed ;; *) env05=caught ;; esac
+TF_VAR_ssh_cidr=0.0.0.0/0 probe $env05 "05 TF_VAR_ssh_cidr set" $C/05-env-only
 probe caught "06 local module"                 $C/06-local-module
 probe caught "07 conditional local"            $C/07-conditional
 probe missed "08 dynamic block"                $C/08-dynamic

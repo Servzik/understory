@@ -478,7 +478,11 @@ ct() { docker run --rm -v "$(winpath "$OUT"):/work" -w /work $CONFTEST test --no
 CU=$(ct good.json unknown)
 CG=$(ct good.json); CP=$(ct priv.json); CD=$(ct destroy.json); CR=$(ct replace.json); NP=$(ct priv.json naive); NR=$(ct replace.json naive)
 RA=$("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); print([r['change']['actions'] for r in d['resource_changes'] if r['address']=='docker_container.app'][0])" "$(winpath "$OUT/replace.json")")
-( cd "$OUT" && TF_VAR_privileged=true "${CKV[@]}" -d app --framework terraform --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-static.txt 2>&1; echo $? > ckv-static.rc
+# TF_VAR_: Checkov looks the name up exactly; Python on Windows upper-cases environment names, so only there it is missed.
+case "$(uname -s)" in MINGW*|MSYS*) ENVRC=0 ;; *) ENVRC=1 ;; esac
+( cd "$OUT"
+  "${CKV[@]}" -d app --framework terraform --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-none.txt 2>&1; echo $? > ckv-none.rc
+  TF_VAR_privileged=true "${CKV[@]}" -d app --framework terraform --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-static.txt 2>&1; echo $? > ckv-static.rc
   printf 'privileged = true\n' > priv.tfvars
   "${CKV[@]}" -d app --framework terraform --var-file priv.tfvars --external-checks-dir policy/checkov -c CKV2_E4_1 --compact --quiet --skip-download > ckv-varfile.txt 2>&1; echo $? > ckv-varfile.rc
   mkdir -p deftrue; sed '/variable "privileged"/,/^}/ s/default = false/default = true/' app/main.tf > deftrue/main.tf
@@ -490,7 +494,8 @@ echo "  conftest, ordinary plan: exit $CG, $(grep -m1 -E 'tests?, ' "$OUT/confte
 echo "  conftest, privileged plan in a new root (privileged set by TF_VAR_privileged): exit $CP, $(grep -m1 '^FAIL' "$OUT/conftest-rego-priv.json.txt")"
 echo "  conftest, destroy plan in prod: exit $CD, $(grep '^FAIL' "$OUT/conftest-rego-destroy.json.txt" | sed 's/^FAIL - destroy.json - main - //' | tr '\n' ';')"
 echo "  the same privileged change to an existing container, actions $RA: policy exit $CR; a naive policy that skips deletes: new root exit $NP, replacement exit $NR ($(grep -m1 -E 'tests?, ' "$OUT/conftest-naive-replace.json.txt"))"
-echo "  Checkov static scan of the directory, same TF_VAR_privileged in its environment: exit $(cat "$OUT/ckv-static.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-static.txt")"
+echo "  Checkov static scan of the directory, not told the value (as when only terraform gets -var): exit $(cat "$OUT/ckv-none.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-none.txt")"
+echo "    the same static scan with TF_VAR_privileged in its environment ($(uname -s)): exit $(cat "$OUT/ckv-static.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-static.txt")"
 echo "    the same static scan with --var-file (privileged = true): exit $(cat "$OUT/ckv-varfile.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-varfile.txt"); with the default changed to true: exit $(cat "$OUT/ckv-deftrue.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-deftrue.txt")"
 echo "  Checkov on the privileged plan JSON: exit $(cat "$OUT/ckv-plan.rc"), $(grep -m1 -oE 'Passed checks: [0-9]+, Failed checks: [0-9]+' "$OUT/ckv-plan.txt")"
 echo "  Checkov built-in checks on the plan (no custom check): $("$PY" -c "import json,sys
@@ -503,10 +508,10 @@ echo "  two rules on hostname, unknown at plan (conftest exit $CU): $(grep '^FAI
 echo "  in the plan JSON, docker_container.app: $("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); c=[r for r in d['resource_changes'] if r['address']=='docker_container.app'][0]['change']; u=[k for k,v in c['after_unknown'].items() if v is True]; print(len(u), 'attributes unknown at plan time, id among them:', 'id' in u, '| id in after:', 'id' in c['after'])" "$(winpath "$OUT/good.json")")"
 } | tee "$OUT/s5.txt"
 [ "$CG" = 0 ] && [ "$CP" = 1 ] && grep -q 'privileged containers are not allowed' "$OUT/s5.txt" && [ "$CD" = 1 ] && [ "$CR" = 1 ] && [ "$NP" = 1 ] && [ "$NR" = 0 ] && grep -q "\['delete', 'create'\]" "$OUT/s5.txt" && grep -q 'docker_volume.data: the plan deletes a resource in prod' "$OUT/s5.txt" \
-  && [ "$(cat "$OUT/ckv-static.rc")" = 0 ] && grep -q 'Passed checks: 1, Failed checks: 0' "$OUT/ckv-static.txt" && [ "$(cat "$OUT/ckv-plan.rc")" = 1 ] && grep -q 'Passed checks: 0, Failed checks: 1' "$OUT/ckv-plan.txt" \
+  && [ "$(cat "$OUT/ckv-none.rc")" = 0 ] && grep -q 'Passed checks: 1, Failed checks: 0' "$OUT/ckv-none.txt" && [ "$(cat "$OUT/ckv-static.rc")" = $ENVRC ] && [ "$(cat "$OUT/ckv-plan.rc")" = 1 ] && grep -q 'Passed checks: 0, Failed checks: 1' "$OUT/ckv-plan.txt" \
   && grep -q 'id among them: True | id in after: False' "$OUT/s5.txt" && [ "$CU" = 1 ] && grep -q 'rule B (value missing) fired' "$OUT/s5.txt" && ! grep -q 'rule A' "$OUT/s5.txt" \
   && [ "$(cat "$OUT/ckv-varfile.rc")" = 1 ] && [ "$(cat "$OUT/ckv-deftrue.rc")" = 1 ] && grep -q 'built-in checks on the plan (no custom check): passed 0 failed 0' "$OUT/s5.txt" \
-  && ok "conftest denied the privileged plan, the replacement and the prod destroy, while a policy that skipped deletes passed the replacement; Checkov's static scan, which read defaults and var files but not the environment, passed what the plan scan caught; on an unknown value a present-and-bad rule stayed silent and a missing-value rule fired" || bad "policy"
+  && ok "conftest denied the privileged plan, the replacement and the prod destroy, while a policy that skipped deletes passed the replacement; Checkov's static scan, when nobody gave it the value, passed what the plan scan caught; on an unknown value a present-and-bad rule stayed silent and a missing-value rule fired" || bad "policy"
 [ $TP = 0 ] && grep -q 'Error: Failed to connect to policy engine' "$OUT/s5.txt" && grep -q '"tfpolicy-plugin": executable file not found' "$OUT/s5.txt" && grep -q 'Plan: 2 to add' "$OUT/plan-tfpolicy.txt" && [ $TPB = 1 ] \
   && ok "terraform plan -policies printed an error when the policy plugin was missing, yet planned the privileged container and exited 0 (a bad path did exit 1)" || bad "native policy without its plugin"
 

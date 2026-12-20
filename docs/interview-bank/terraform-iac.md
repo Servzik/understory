@@ -340,8 +340,8 @@ carry the run ID, everything is tagged, and a sweeper cleans up.
 **What is really being tested.** The failure modes of plan-time policy.
 
 **Strong spoken answer.** Four ways, each seen in a lab. A static scan of the `.tf` files read the
-default and `--var-file` values, while CI passed the real value in the environment: Checkov passed the
-directory and failed the plan JSON. A Rego rule that skipped resources being deleted also skipped a replacement, whose
+default, while only the `terraform` command was given the real value: Checkov passed the directory and failed the
+plan JSON. A Rego rule that skipped resources being deleted also skipped a replacement, whose
 actions are `["delete","create"]`, so a privileged container got through. Unknown values are absent from
 `change.after` (18 attributes of one container were unknown): a "present and bad" rule on an unknown
 value stayed silent, while a "missing" rule denied every new container.

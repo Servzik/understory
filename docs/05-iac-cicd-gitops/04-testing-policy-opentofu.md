@@ -239,7 +239,8 @@ deny contains msg if {
 | destroy plan in prod | exit 1, both resources denied |
 | the privileged change to an existing container, actions `['delete', 'create']` | exit 1 |
 | the same replacement, with a rule that skips anything containing `delete` | **exit 0**, `1 test, 1 passed` |
-| Checkov static scan of the directory, `TF_VAR_privileged=true` in its environment, custom check | exit 0, `Passed checks: 1, Failed checks: 0` |
+| Checkov static scan of the directory, not given the value, custom check | **exit 0**, `Passed checks: 1, Failed checks: 0` |
+| the same static scan with `TF_VAR_privileged=true` in its environment | Linux: exit 1; Windows: **exit 0** (see below) |
 | the same static scan with `--var-file` (`privileged = true`) | exit 1, `Passed checks: 0, Failed checks: 1` |
 | the same static scan of a copy whose default is `true` | exit 1, `Passed checks: 0, Failed checks: 1` |
 | Checkov on the privileged plan JSON, same check | exit 1, `Passed checks: 0, Failed checks: 1` |
@@ -250,9 +251,11 @@ deny contains msg if {
 
 Four lessons, each measured:
 
-1. **Scan the plan, not only the files.** The static scan evaluated the default and a `--var-file`
-   (both controls failed it), but a value supplied at run time through the environment or `-var` existed
-   only in the plan. Static scanning is still useful in the editor and for modules, before there is a plan.
+1. **Scan the plan, not only the files.** The static scan evaluated the default, a `--var-file` and, on
+   Linux, `TF_VAR_privileged` in its own environment. A value given only to the `terraform` command, through
+   `-var` or another job's environment, existed only in the plan. On Windows the scan also missed the variable in
+   its own environment, because Python there upper-cases environment variable names and Checkov looks them up
+   exactly ([F2](../06-devsecops-supply-chain/02-policy-as-code-iac.md) has the details). Static scanning is still useful in the editor and for modules, before there is a plan.
 2. **Replacements are deletes and creates.** A rule written to "ignore resources being deleted" also
    ignored a replacement and let a privileged container through. Test policies against create, update,
    replace (both orders) and delete plans; `conftest verify` runs unit tests for Rego policies.
@@ -481,7 +484,7 @@ Break-it exercises (predict first):
 - **"validate checks my values."** It accepted `-var`, then passed a value that broke a validation rule, and an unreachable provider.
 - **"A green test run means nothing leaked."** Exit 1 with `2 passed, 0 failed`: the volume was left behind.
 - **"Check blocks are harmless."** One turned every drift plan into exit 2.
-- **"Scanning the .tf files is enough."** The static scan saw defaults and var files, not a value set in the environment; the plan scan caught it.
+- **"Scanning the .tf files is enough."** The static scan passed because nobody gave it the value that `terraform` got; the plan scan caught it.
 - **"Skipping deletes in a policy is safe."** A replacement is a delete plus a create; it got through.
 - **"The policy gate ran."** Without its plugin, `-policies` printed an error and exited 0.
 - **"OpenTofu is a drop-in, so tests port unchanged."** Both Terraform test files that passed under Terraform failed under OpenTofu 1.13.9.
@@ -497,7 +500,7 @@ Break-it exercises (predict first):
 > validation rules and preconditions with expect_failures, which took hundredths of a second per run in a
 > lab; and real-provider runs for modules before release, which are slower, cost money and can leak: a
 > failed teardown exited 1 with every assertion passing and left a state file to clean up. Policy runs on
-> the plan JSON, not only the files: a static scan missed a value CI set in the environment. Rules must
+> the plan JSON, not only the files: a static scan missed a value that only the terraform command was given. Rules must
 > handle replacements and unknown values, and the gate must fail when the engine fails. On OpenTofu: same
 > language and providers, and it read Terraform's state with no changes; but tests, the lock file and the
 > registry differ, and it adds state encryption. I would choose on features and governance, one tool per
@@ -628,7 +631,7 @@ the key (its encryption block has a `remote_state_data_sources` section for that
 | Mocks (measured) | Terraform: random 8-character strings, different every run, empty lists, 8-character IDs; OpenTofu: `fT4rd6Tri` every run, values at plan time |
 | Teardown failure (measured) | exit 1 with `2 passed, 0 failed`; state left in `.terraform/test/*.tfstate`; `destroy -state=` it |
 | Conditions (measured) | precondition: exit 1; check: warning; check with data source: `-detailed-exitcode` 2 with no changes |
-| Policy (measured) | static scan missed an environment value (saw defaults and `--var-file`); a skip-deletes rule passed a replacement; 18 unknowns absent from `after`: "present and bad" silent, "missing" fired; `-policies` without plugin: error, exit 0 |
+| Policy (measured) | static scan missed a value only `terraform` was given (it saw defaults, `--var-file` and its own environment); a skip-deletes rule passed a replacement; 18 unknowns absent from `after`: "present and bad" silent, "missing" fired; `-policies` without plugin: error, exit 0 |
 | Licence (documentation) | BSL 1.1 announced 10 August 2023 (BSL from v1.6.0); Linux Foundation announced OpenTofu 20 September 2023; 1.6.0 GA 10 January 2024; IBM bought HashiCorp February 2025; CNCF Sandbox April 2025 |
 | OpenTofu (measured) | own registry, 12 h1 hashes; same state read with no changes, addresses and version rewritten; lock file flips; both passing Terraform test files failed; `required_version` not enforced |
 | Encryption (measured) | `encrypted_data` + plaintext serial and lineage; PBKDF2 600,000 iterations SHA-512; migrate with an `unencrypted` fallback; Terraform cannot read it |
@@ -658,7 +661,7 @@ A `check` block with a nested data source is read during apply, so the plan has 
 
 <details markdown="1"><summary>4. Name three ways a plan-time policy let a forbidden change through in the lab.</summary>
 
-A static scan of the files (the value came from the environment, which only the plan had); a rule that
+A static scan of the files (only the `terraform` command was given the value); a rule that
 skipped deletes (it skipped a replacement); `-policies` without its plugin (error, exit 0). A "present and
 bad" rule on an unknown value is a fourth risk: it stayed silent.
 

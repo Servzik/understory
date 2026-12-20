@@ -126,5 +126,6 @@ of other GPUs.
 ## D-018 Free and static, published with GitHub Pages
 The handbook is a static site built by GitHub Actions and served by GitHub Pages. There is no account, no server, no
 advertising and no analytics. Study progress stays in the reader's browser. Labs run on the reader's own computer.
-In the deploy build, Material's privacy plugin copies the web fonts and Mermaid into the site, so reading a page sends no
-request to a third party; a local build loads them from their usual addresses.
+In the deploy build, Material's privacy plugin copies the web fonts and Mermaid into the site, so reading a page
+contacts only GitHub: Pages serves the site, and the theme asks GitHub's API for the star count in the header. A local
+build loads the fonts and Mermaid from their usual addresses.

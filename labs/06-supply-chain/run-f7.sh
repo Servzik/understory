@@ -88,14 +88,17 @@ print(f"manifest {m[:16]}  layer {man['layers'][0]['digest'][7:23]}  created {cf
 EOF
 }
 EPOCH=1767225600   # 2026-01-01T00:00:00Z
+# Layer timestamps have one-second resolution, so two builds inside the same second can match by luck. Wait between them.
+gap() { sleep 2; }
 row() { printf '  %-38s %s\n' "$1" "$2"; }
 c1=$(ob c1 ''); c2=$(ob c2 '')
 row "cached build, twice" "$c1"; row "" "$c2"
-n1=$(ob n1 '' --no-cache); n2=$(ob n2 '' --no-cache)
+n1=$(ob n1 '' --no-cache); gap; n2=$(ob n2 '' --no-cache)
 row "--no-cache, twice" "$n1"; row "" "$n2"
-s1=$(ob s1 '' --no-cache --build-arg SOURCE_DATE_EPOCH=$EPOCH); s2=$(ob s2 '' --no-cache --build-arg SOURCE_DATE_EPOCH=$EPOCH)
+s1=$(ob s1 '' --no-cache --build-arg SOURCE_DATE_EPOCH=$EPOCH); gap; s2=$(ob s2 '' --no-cache --build-arg SOURCE_DATE_EPOCH=$EPOCH)
 row "--no-cache, SOURCE_DATE_EPOCH" "$s1"; row "" "$s2"
 r1=$(ob r1 ',rewrite-timestamp=true' --no-cache --build-arg SOURCE_DATE_EPOCH=$EPOCH)
+gap
 r2=$(ob r2 ',rewrite-timestamp=true' --no-cache --build-arg SOURCE_DATE_EPOCH=$EPOCH)
 row "--no-cache, SOURCE_DATE_EPOCH + rewrite" "$r1"; row "" "$r2"
 [ "$n1" != "$n2" ] || fail "plain no-cache builds were identical"

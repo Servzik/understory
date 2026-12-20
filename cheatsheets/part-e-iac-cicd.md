@@ -83,7 +83,7 @@ test details and state encryption. One tool per state.
 | Mocks (measured) | random 8-character strings, empty lists; pin with `mock_data`, `override_resource` |
 | Leaks (measured) | teardown failure: exit 1, `2 passed, 0 failed`, state in `.terraform/test/*.tfstate` |
 | Conditions (measured) | precondition: error; `check`: warning; a check's data source makes `-detailed-exitcode` 2 with no changes |
-| Policy (measured) | static scan missed a TF_VAR value (it read defaults and `--var-file`); a skip-deletes rule missed a replacement; unknowns absent from `after` (a "present and bad" rule silent, a "missing" rule fired); `-policies` without plugin: exit 0 |
+| Policy (measured) | static scan missed a value only `terraform` was given (it read defaults, `--var-file` and its own `TF_VAR_`); a skip-deletes rule missed a replacement; unknowns absent from `after` (a "present and bad" rule silent, a "missing" rule fired); `-policies` without plugin: exit 0 |
 | Licence (documentation) | BSL 1.1 announced August 2023 (MPL at v1.5.7, BSL at v1.6.0); Linux Foundation OpenTofu 20 September 2023; 1.6.0 January 2024, CNCF Sandbox April 2025 |
 | OpenTofu (measured) | `registry.opentofu.org`; state read with no changes, addresses rewritten; lock file flips; `x.tofu` replaces `x.tf` of the same name; `-exclude`; encryption unreadable to Terraform; `required_version` not enforced by tofu |
 

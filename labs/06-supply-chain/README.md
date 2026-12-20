@@ -108,7 +108,9 @@ The image is built **without Docker**: `go build` for linux/amd64, a one-file la
 non-root user. It is pushed to a local registry served by `crane registry serve` on `localhost:5000`.
 
 Syft lists 7 packages (Debian base packages, the Go standard library and the module itself) and
-writes CycloneDX 1.7 and SPDX 2.3 SBOMs. Grype finds nothing in this image, so the script also scans
+writes CycloneDX 1.7 and SPDX 2.3 SBOMs. Grype found nothing in this image on 2026-11-17, and six
+Go standard-library findings on 2026-12-20, when Go 1.27.5 had fixed problems that the pinned 1.27.4 build still has:
+the image did not change, the database did. The script prints the gate's verdict and goes on. It also scans
 an end-of-life `alpine:3.14.0` to show real triage: 136 matches (12 critical, 70 high), only 48 with
 a fix available, and `--fail-on high` exiting with code 2.
 

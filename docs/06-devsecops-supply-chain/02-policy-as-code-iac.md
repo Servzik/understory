@@ -56,7 +56,7 @@ and 5 gave identical results.
 | 03 Variable set in `terraform.tfvars` | caught | **missed** | |
 | 04 Variable set in `prod.tfvars`, no flag | missed | missed | |
 | 04 ... with `--var-file` / `--tf-vars` | caught | caught | caught (`-var-file`) |
-| 05 Only in `TF_VAR_ssh_cidr`, set in the scanner's environment | **missed** | caught | caught |
+| 05 Only in `TF_VAR_ssh_cidr`, set in the scanner's environment | caught on Linux, **missed on Windows** | caught | caught |
 | 06 Local module (`./sg`) with the CIDR as an input | caught | caught | |
 | 07 Conditional local (`var.env == "prod" ? ... : "0.0.0.0/0"`, default `dev`) | caught | caught | |
 | 08 `dynamic "ingress"` block over a list variable | **missed** | caught | caught |
@@ -67,9 +67,8 @@ and 5 gave identical results.
 
 What the table teaches:
 
-1. **Each tool has its own blind spots, and they differ.** Checkov missed the `dynamic` block, the
-   environment variable and the registry module; Trivy missed `terraform.tfvars`, which Checkov
-   loaded. Neither result is guessable from the documentation; you find it by testing your own
+1. **Each tool has its own blind spots, and they differ.** Checkov missed the `dynamic` block and
+   the registry module; Trivy missed `terraform.tfvars`, which Checkov loaded. Neither result is guessable from the documentation; you find it by testing your own
    patterns.
 2. **Var files not named on the command line are invisible to both.** CI usually passes
    `-var-file=prod.tfvars` to `terraform plan`. The scanner needs the same flag, or it scans
@@ -84,7 +83,12 @@ What the table teaches:
    "module not scanned". A gate must check that it scanned what it was meant to scan, for example
    that the resource count is not zero.
 5. **The plan resolved every case the source scan missed.** That is the argument for plan scans,
-   and E4 measured the same for a value set only in CI's environment.
+   and E4 measured the same for a value that only the `terraform` command was given.
+6. **The same scanner can answer differently on another system.** Checkov reads `TF_VAR_ssh_cidr` from its
+   environment and looks up `ssh_cidr` by its exact name. Python on Windows upper-cases environment variable
+   names, so Checkov looked for `SSH_CIDR` there and passed the open rule; on Ubuntu, the same version caught it
+   (both measured, Checkov 3.4.5, 2026-12-20). An earlier version of this page, measured only on Windows, called
+   this a blind spot of Checkov. Test a gate on the system where it will run.
 
 ### Source scan or plan scan (measured and documentation)
 
@@ -156,7 +160,7 @@ Deployment with `Deployment/cart mounts hostPath "/" (volume "host")`.
 
 | Tool | Rules in | Input | Strength | Watch out for |
 |---|---|---|---|---|
-| Checkov | Python, YAML | HCL, plan JSON, Kubernetes, Helm, Dockerfiles, CI configs | Large library, graph checks, baselines | Measured blind spots (cases 04, 05, 08, 10); no severities without the platform |
+| Checkov | Python, YAML | HCL, plan JSON, Kubernetes, Helm, Dockerfiles, CI configs | Large library, graph checks, baselines | Measured blind spots (cases 04, 08, 10); no severities without the platform |
 | Trivy `config` | Rego (built-in and custom) | HCL, plan, Kubernetes, Dockerfiles, Helm | Same tool as image scanning; downloaded the public module by default | Missed `terraform.tfvars` here; downloads a checks bundle from the internet; its own 2026 compromise (VERSIONS.md) |
 | Conftest / OPA | Rego | Any structured file | Fully general, unit-testable (`conftest verify`), same language as Gatekeeper | You write and maintain every rule |
 | HCP Terraform policies | Terraform policy, Sentinel or OPA | The real plan, inside HCP Terraform runs | Runs on every run in the platform; enforcement levels; overrides need permission | Tied to HCP Terraform |
@@ -191,7 +195,7 @@ Exercises:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Scan is green, plan opens SSH to the world | Value from a var file, environment or `dynamic` block the source scan cannot resolve | Gate on the plan JSON with the same var files as `plan` |
+| Scan is green, plan opens SSH to the world | Value from a var file, a variable the scan job does not have, or a `dynamic` block the source scan cannot resolve | Gate on the plan JSON with the same var files as `plan` |
 | A module's resources never appear in the report | Module not downloaded, or download failed with only a warning | `--download-external-modules true`; fail the job if the resource count is zero or lower than expected |
 | "Fail on HIGH" never fails | Built-in checks have no severity without the platform | `--hard-fail-on` with explicit check IDs |
 | Skips pile up without explanations | Reason is optional | Lint for skips without reasons; owners and a review date in the reason |
@@ -238,7 +242,7 @@ Exercises:
 
 > A static scan reads code without running Terraform, so it only knows what its own evaluator can
 > resolve. In a lab with eleven ways to open SSH to the world, Checkov missed a dynamic block, an
-> environment variable, an unnamed var file and a public module; Trivy missed terraform.tfvars; a
+> unnamed var file and a public module; Trivy missed terraform.tfvars; a
 > plan scan caught everything the source scan missed. So I scan the source for fast feedback in the
 > pull request and gate on the plan JSON in the protected apply job, with the same var files. I gate
 > on a curated list of check IDs, because without the vendor platform the built-in checks had no
@@ -248,7 +252,7 @@ Exercises:
 ### Fundamental
 
 **Q1. What can a static IaC scan not know?** Values supplied at plan time (var files it was not
-given, environment variables), anything its evaluator cannot resolve (in the lab: `dynamic` blocks
+given, `-var` flags, variables set only in the job that runs Terraform), anything its evaluator cannot resolve (in the lab: `dynamic` blocks
 and a public module's lookups for Checkov), values only known after apply, changes made outside
 code, and runtime behaviour.
 
@@ -275,7 +279,7 @@ keep admission control and cloud guardrails behind it.
 
 | | |
 |---|---|
-| Source scan | fast, no credentials; blind to unnamed var files, env, and what the evaluator cannot resolve |
+| Source scan | fast, no credentials; blind to unnamed var files, values only the Terraform job has, and what the evaluator cannot resolve |
 | Plan scan | `terraform show -json plan > plan.json`; `checkov -f plan.json --framework terraform_plan`; secret-bearing |
 | Var files | `checkov -d . --var-file prod.tfvars`; `trivy config --tf-vars prod.tfvars .` |
 | Modules | `--download-external-modules true`; check the resource count, a failed download only warns |

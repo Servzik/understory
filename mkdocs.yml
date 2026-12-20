@@ -50,7 +50,7 @@ extra_javascript:
 
 plugins:
   - search
-  # In CI, copy web fonts and Mermaid into the site, so readers' browsers contact no third party.
+  # In CI, copy web fonts and Mermaid into the site, so readers' browsers contact only GitHub.
   - privacy:
       enabled: !ENV [CI, false]
 
