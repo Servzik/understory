@@ -106,7 +106,7 @@ Re-check this file before an interview loop: several of these change every few m
 | Pulumi | 3.277.0 (2026-11-18), pulumi-kubernetes 4.35.0 | Run in a container (E5 lab) | <https://github.com/pulumi/pulumi/releases> |
 | ansible-core | 2.22.1, kubernetes.core 6.6.0 | Run in a container (E5 lab) | <https://pypi.org/project/ansible-core/> |
 | Python | 3.14.3 | Installed | `py --version` |
-| MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.1 (Material end of life announced for 2027-05-05; successor Zensical) | Installed | `pip list`; notice printed by `mkdocs serve` |
+| MkDocs / Material | mkdocs 1.6.1 / mkdocs-material 9.8.2, pymdown-extensions 14.0 (Material end of life announced for 2027-05-05; successor Zensical) | Installed | `pip list`; notice printed by `mkdocs serve` |
 | Docker Desktop | 29.10.1 (WSL2 backend; updated itself from 29.9.3 on 2026-12-05, labs before then ran on 29.9.3) | Installed | `docker version` |
 | NVIDIA GPU driver (Windows host) | 621.47 (GeForce RTX 4070 Laptop GPU, PCIe Gen 4 x8) | `nvidia-smi --query-gpu` inside a `--gpus all` container (H1 lab) | `nvidia-smi` |
 | PyTorch (container image) | 2.15.0+cu134, CUDA runtime 13.4 (`pytorch/pytorch:2.15.0-cuda13.4-cudnn9-runtime`, 2026-10-28) | Ran (H1 lab) | <https://hub.docker.com/r/pytorch/pytorch/tags> |
