@@ -8,3 +8,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # The policy-as-code labs compare exact tool behaviour, so Checkov changes only when they are rerun.
+      - dependency-name: checkov

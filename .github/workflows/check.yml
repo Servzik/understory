@@ -3,7 +3,8 @@ name: Check
 on:
   pull_request:
   push:
-    branches-ignore: [main]
+    # Dependabot branches are checked through their pull requests.
+    branches-ignore: [main, "dependabot/**"]
 
 permissions:
   contents: read

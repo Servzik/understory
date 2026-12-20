@@ -8,6 +8,26 @@ Authoring machine: Windows 11 Home with Docker Desktop 29.9.3 (WSL2 backend, 16 
 labs driven from Git Bash. Docker was installed on 2026-11-17; before that, only the static lab
 could run (see `DECISIONS.md` D-004).
 
+## Runs on Linux, 2026-12-20
+
+Before the first public release, a selection of the labs was run from a fresh clone on Ubuntu 24.04 with Docker Engine
+29.10.2, kind v0.33.0, kubectl v1.37.4 and Helm v4.3.3. The Ubuntu system was a container with its own Docker daemon on
+the authoring machine, so its kernel was still Docker Desktop's WSL2 kernel. Nothing has been run on a separate Linux
+computer, on macOS or on ARM. Each lab counts as passed on the result of its current script.
+
+| Run as | Labs that passed |
+|---|---|
+| root | A4, A5, C1, C3, C4, C11, C14, C21, D1, D3, D4, D5, D11, E1, E3, E4, E8, F2, F3, F7, F8 (static part), H6, H11, J2, J3, K0, K3, K6, K11 and K12 (one script), Part L |
+| an ordinary user in the `docker` group | A1, A3, A10, A12, A14, A16, A19, C2, G1, G3, G4, G6, G7, G8, G10 |
+
+These runs found faults that Windows had hidden, now fixed: a bare `wait` that never returned under bash 5.2 (K11, and by
+the same pattern I3, I4 and I7), files a container's own user could not read or write (C2, G1, G4, G12, G14), builds
+finishing within the same second (F7), a pipe closed early and a newly published vulnerability stopping the script (F8
+static), and a check that depended on timing (G6). They also corrected F2 and E4: Checkov misses a `TF_VAR_` value only on
+Windows. G12 and G14 have not passed on Linux yet. A lab that is not listed was not run there.
+
+## Every lab
+
 | Lab | Status | Date | Environment and versions | Notes |
 |---|---|---|---|---|
 | `labs/01-linux-internals` (A1 `run-a1.sh`, A2 `run-a2.sh`, A3 `run-a3.sh`, A4 `run-a4.sh`, A5 `run-a5.sh`, A6 `run-a6.sh`, A7 `run-a7.sh`, A8 `run-a8.sh`, A9 `run-a9.sh`) | **Tested**: A1 8/8, A2 5/5, A3 7/7, A4 7/7, A5 4/4, A6 6/6, A7 7/7, A8 8/8 and A9 7/7 checks pass (A9 writes only namespaced sysctls inside its container) (A8 runs bpftrace 0.23.2 and perf 6.12 privileged; hardware counters unavailable in the VM) (A7 uses loop devices on Docker Desktop's host-cached virtual disk) (A6 runs systemd 257 as PID 1 in a privileged container) (A5: no AppArmor or SELinux on this kernel, so LSMs are not measured) (A4 runs one privileged container and pulls `busybox:1.37.0`) (6 inside one container, 2 measuring `docker stop -t 10` and zombie reaping with different PID 1 programs). Plain `docker stop` without `-t` killed after about 3.5 s on Docker 29.9.3 (V-026) | 2026-11-18 | Docker Desktop 29.9.3, local Debian 13 image (procps-ng 4.0.4, strace 6.13, tini 0.19.0) | Runs unprivileged containers (`SYS_PTRACE` for strace); touches nothing on the host. |
