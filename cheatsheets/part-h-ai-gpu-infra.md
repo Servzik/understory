@@ -1,6 +1,6 @@
 # Part H cheat sheet: AI and GPU infrastructure
 
-Sections are added as each Part H chapter is written. Written so far: H1 to H18 (Part H complete). Figures marked measured come from one
+Sections are added as each Part H chapter is written. Written so far: H1 to H21 (Part H complete). Figures marked measured come from one
 GeForce RTX 4070 Laptop GPU (`labs/24-gpu`); data-centre figures are from NVIDIA's documentation.
 
 ## H1 GPU fundamentals
@@ -257,3 +257,39 @@ tensor active.
 | Capping | power_cap event 100% in matmul; SM ~15% lower |
 | Health | POWER WARN at the cap is MONITOR, not a fault |
 | Exporter | 30 s default interval; profiling fields need data-centre GPUs; names changed in 4.x |
+
+## H19 Distributed training: DDP and torchrun
+
+**The 60-second version.** Forward and backward are local; gradients are all-reduced in buckets; everyone applies the same update. The all-reduce
+is a meeting: one missing rank stops all. `torchrun` starts ranks and restarts the group on an exit, nothing more.
+
+| | |
+|---|---|
+| Timeouts | NCCL 10 min, others 30 min |
+| Healthy-machine hangs | unequal batches · different collectives · a rank elsewhere |
+| Tools | `TORCH_DISTRIBUTED_DEBUG=DETAIL`; `join()`; `set_epoch` |
+
+## H20 Worker failure and recovery
+
+**The 60-second version.** The suspect is the rank that is not in the collective; the victims log the errors. Save evidence, then restart from
+the newest valid checkpoint. Stop if the same step fails twice.
+
+| | |
+|---|---|
+| Noticed (measured) | crash: at once · frozen or stuck: at the timeout · watchdog: 5 s |
+| SIGTERM | a frozen process ignores it: 30 s more before SIGKILL |
+| Heartbeat | rank, step, phase, time |
+| Checkpoint | weights, optimiser, step, data position; temporary name, rename, checksum |
+| Restart test | gloo defaults 0/10; separate store per attempt 10/10 (2.15.0) |
+
+## H21 Training SLOs and LoRA
+
+**The 60-second version.** Count only jobs whose result was in your hands, split by size, and let unknown count against you. LoRA shrinks
+checkpoints and gradients, not the pass through the base model.
+
+| | |
+|---|---|
+| Same records (simulated) | naive 77.4% · platform 99.98% |
+| SLIs | API, scheduling latency, completion, recovery time, checkpoint age, goodput |
+| User or platform? | same step on another node · neighbours hit at the same time |
+| LoRA (measured) | 4% of parameters, checkpoint 24x smaller |

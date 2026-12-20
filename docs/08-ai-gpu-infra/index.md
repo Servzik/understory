@@ -1,6 +1,6 @@
 # Part H: AI and GPU Infrastructure
 
-All chapters, H1 to H18, are written. The outline, learning objectives and the questions each
+All chapters, H1 to H21, are written. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -24,3 +24,6 @@ are in `PROGRESS.md`.
 | H16 | [Inference autoscaling and cold start](16-inference-autoscaling.md) | P2 | written |
 | H17 | [LLM inference telemetry](17-llm-inference-telemetry.md) | P2 | written |
 | H18 | [GPU and node signals: DCGM](18-gpu-node-signals-dcgm.md) | P2 | written |
+| H19 | [Distributed training: DDP, process groups and torchrun](19-distributed-training.md) | P2 | written |
+| H20 | [One worker stops: hangs, diagnosis and checkpoint recovery](20-worker-failure-recovery.md) | P2 | written |
+| H21 | [Training platform SLOs, observability and LoRA fine-tuning jobs](21-training-slos-fine-tuning.md) | P2 | written |

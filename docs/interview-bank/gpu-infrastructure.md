@@ -1,6 +1,6 @@
 # Interview bank: GPU infrastructure
 
-Entries for Part H (H1 to H10). Answer aloud before opening each block. Tags use the format `track · level · topic`.
+Entries for Part H (H1 to H10 and H19 to H21). Answer aloud before opening each block. Tags use the format `track · level · topic`.
 Entries are added with each chapter. Questions worked inside a chapter's interview section are not repeated here.
 
 Numbers marked measured come from one GeForce RTX 4070 Laptop GPU in the handbook's lab (`labs/24-gpu`). Use them as
@@ -1313,5 +1313,154 @@ needs another. `nvidia-smi` shows it as `remapped_rows.failure`.
 **Weak answer and red flags.** "ECC means the GPU is broken."
 
 **Chapter:** [H10](../08-ai-gpu-infra/10-gpu-failures-remediation.md).
+
+</details>
+
+---
+
+### GPU-47 What happens in one step of data-parallel training?
+
+`ML platform, SRE · fundamental · distributed training`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Whether you know where workers wait for each other.
+
+**Strong spoken answer.** Each worker has a full copy of the model and its own slice of the batch. The forward pass is local. During the
+backward pass, DDP all-reduces gradients in buckets as they become ready, so every worker ends with the average. Then each
+applies the same update, and the copies stay equal. The all-reduce is the meeting point: nobody finishes it until everybody
+has joined. That is why one slow or missing worker stops the job.
+
+**Follow-up chain.**
+
+1. *Is the averaged gradient the same as with one big batch?* Yes, to rounding: the H19 lab measured a difference of 2.2e-8.
+
+**Weak answer and red flags.** "The workers train separately and the results are merged at the end."
+
+**Chapter:** [H19](../08-ai-gpu-infra/19-distributed-training.md).
+
+</details>
+
+---
+
+### GPU-48 What does `torchrun` do when a worker fails, and what does it not do?
+
+`ML platform, SRE · senior · torchrun`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Knowing the limits of the launcher you rely on.
+
+**Strong spoken answer.** An agent on each node starts the workers, gives them rank and world size, and watches the processes. If one exits, it stops
+all of them and starts the group again, up to `--max-restarts`. It does not save or load checkpoints; the script does.
+It does not notice a worker that is alive and stuck. And a lost node is the scheduler's job to replace. I would also test the
+restart: in the H20 lab, with gloo on one node and default settings, 0 of 10 restarts worked until each attempt had its own store.
+
+**Follow-up chain.**
+
+1. *How do you make it react to a hang?* Turn the hang into an exit: a collective timeout, or a watchdog that kills the worker it names.
+
+**Weak answer and red flags.** "It handles fault tolerance."
+
+**Chapter:** [H19](../08-ai-gpu-infra/19-distributed-training.md), [H20](../08-ai-gpu-infra/20-worker-failure-recovery.md).
+
+</details>
+
+---
+
+### GPU-49 Seven ranks log a collective timeout and one logs nothing. Which node do you look at?
+
+`SRE · senior · hangs`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Not being misled by the loudest evidence.
+
+**Strong spoken answer.** The silent one. The seven are inside the all-reduce, waiting, so they are the ones whose timeout fires. I confirm it with the
+step and phase of each rank, or stack dumps: seven in the collective and one somewhere else. Then I look at that worker's
+process state, its stack, its node's kernel log for Xids, and disk and memory. If all eight are in the collective, no worker
+is the suspect, and I turn to the network.
+
+**Follow-up chain.**
+
+1. *The silent rank's heartbeat is fresh. Is it healthy?* Not necessarily. The heartbeat thread can run while the training thread is blocked, so a heartbeat should carry the step and phase.
+
+**Weak answer and red flags.** "I would replace the nodes that report errors."
+
+**Chapter:** [H20](../08-ai-gpu-infra/20-worker-failure-recovery.md).
+
+</details>
+
+---
+
+### GPU-50 How should a training job write and choose its checkpoints?
+
+`ML platform, SRE · senior · checkpoints`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Recovery that works when the failure happens during the save.
+
+**Strong spoken answer.** Write to a temporary name, flush, rename, and record a checksum, so the final name only appears when the content is complete.
+Keep several. On restore, take the newest one that passes its check, and let one rank choose for all. Save the optimiser state, the step
+and the data position as well as the weights. In the H20 lab, a save cut off under its final name made every restart fail. A
+restore without optimiser state ran cleanly and produced a different model.
+
+**Follow-up chain.**
+
+1. *How often?* Young's formula: the square root of twice the save time multiplied by the time between failures.
+
+**Weak answer and red flags.** "We save every epoch and load the latest."
+
+**Chapter:** [H20](../08-ai-gpu-infra/20-worker-failure-recovery.md).
+
+</details>
+
+---
+
+### GPU-51 Job success rate on your training platform is 77%. Is the platform bad?
+
+`SRE · senior · SLOs`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Choosing a denominator that measures the service.
+
+**Strong spoken answer.** I can't tell yet. That number includes typos, crashes in users' code and cancelled jobs. I'd classify each failure as invalid
+configuration, user code, cancelled, preempted or infrastructure, and count unknown against us. Platform reliability is successes divided by
+successes plus our failures. In the H21 simulation the naive rate was 77% while the platform was above 99.9%. I'd split it by job
+size, because large jobs take most of the interruptions. I'd still watch user failures: a sudden rise often follows our own release.
+
+**Follow-up chain.**
+
+1. *How do you tell user code from infrastructure?* Does it fail at the same step on another node? Did neighbours fail at the same time?
+
+**Weak answer and red flags.** "We need to get success rate to 99%."
+
+**Chapter:** [H21](../08-ai-gpu-infra/21-training-slos-fine-tuning.md).
+
+</details>
+
+---
+
+### GPU-52 What does LoRA change for the team that runs the platform?
+
+`ML platform · senior · fine-tuning`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Linking a training method to operations.
+
+**Strong spoken answer.** The base model is frozen and only small matrices are trained. So checkpoints and gradients shrink a lot: 24 times in the H21 lab. Saving
+stops being a bottleneck, jobs are shorter, and many customers can share one loaded base model. What does not shrink is the pass
+through the base model, or the memory for its weights. An adapter is also useless without the exact base, so I store its digest with it.
+
+**Follow-up chain.**
+
+1. *Merge or keep the adapter separate when serving?* Merge for one busy variant; keep it separate to serve many variants from one base.
+
+**Weak answer and red flags.** "LoRA makes everything 24 times cheaper."
+
+**Chapter:** [H21](../08-ai-gpu-infra/21-training-slos-fine-tuning.md).
 
 </details>

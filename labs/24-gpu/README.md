@@ -235,3 +235,56 @@ What it does:
 3. **C.** FP8 weights (`--quantization fp8`): weight memory, KV-cache tokens, the 32-request burst, and one chat
    question.
 4. **D.** Sizing for Qwen2.5-7B and 72B from their published configurations (computed).
+
+## Part H19: distributed training basics (`run-h19.sh`)
+
+**Status: tested.** 12/12 checks on runs 1 and 2 of the final script on 2026-12-20.
+
+```bash
+bash labs/24-gpu/run-h19.sh   # Docker and the PyTorch image; no GPU; about 1 minute
+```
+
+CPU processes with the gloo backend, started by `torchrun --standalone`. The programming model is that of a GPU job;
+the speeds are not.
+
+1. `h19_ddp.py`, pass or fail: what `torchrun` puts in each worker's environment; DDP's averaged gradient against one
+   process with the whole batch; two sub-groups; `DistributedSampler` with and without `set_epoch`; a rank with fewer
+   batches (the others time out, then `join()` fixes it); two ranks calling different collectives, with and without
+   `TORCH_DISTRIBUTED_DEBUG=DETAIL`.
+2. Step time with and without gradient synchronisation at 1, 2, 4 and 8 workers, run alone because it is timed.
+
+## Part H20: one worker stops (`run-h20.sh`)
+
+**Status: tested.** 17/17 checks on runs 1 and 2 of the final script on 2026-12-20. An earlier version passed 15/17 and
+then 17/17: two checks included the time Python needs to start, which was about 20 seconds longer while the laptop was
+busy. The script now measures "new workers exist" and "training again" separately.
+
+```bash
+bash labs/24-gpu/run-h20.sh   # Docker and the PyTorch image; no GPU; about 7 minutes
+```
+
+Eight workers train a small model and save a checkpoint every 20 steps. `h20_drill.py` runs one drill: it starts
+`h20_train.py` under `torchrun` with a fault, optionally watches the heartbeats and kills the worker it names, and prints
+the timeline. A step is 50 ms of mostly padding, and the process group timeout is 15 seconds.
+
+1. Timed drills, one at a time: no fault, SIGKILL, SIGSTOP, SIGSTOP with `--shutdown-timeout 5`, SIGSTOP with the
+   watchdog, a blocked training thread with the watchdog.
+2. Pass-or-fail drills, three at a time: restore with and without the optimiser state, with a warm-up pass, and without
+   a checkpoint; a worker killed while saving, with and without atomic writing; a damaged checkpoint; a bug that comes
+   back on every attempt; and `h20_store.py`, ten restarts with each of three store settings.
+
+The scripts set `TORCH_DISABLE_SHARE_RDZV_TCP_STORE=1` for the drills, because with PyTorch 2.15.0's defaults no restart
+formed its process group here (0 of 10 in both runs).
+
+## Part H21: training SLOs and LoRA (`run-h21.sh`)
+
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-20. The first version simulated 64 nodes,
+far too few for its jobs, so its queue times meant nothing; it now has 448.
+
+```bash
+bash labs/24-gpu/run-h21.sh   # Docker and the PyTorch image; no GPU; about 2 minutes
+```
+
+1. `h21_slo.py`: 30 simulated days of jobs (seeded), and the service levels computed from them.
+2. `h21_lora.py`: a small transformer learns one task and is adapted to a second, with full fine-tuning and with LoRA
+   written out in ten lines; trainable parameters, checkpoint sizes, step time, loss, and merging (measured on the CPU).

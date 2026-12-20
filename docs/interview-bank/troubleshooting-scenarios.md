@@ -476,3 +476,49 @@ route change moving long-lived connections.
 Chapters [I1](../09-network-engineering/01-clos-leaf-spine.md), [I2](../09-network-engineering/02-bgp.md).
 
 </details>
+
+---
+
+### TS-19 "One of our eight training workers stopped responding and the other seven are hanging."
+
+`SRE, ML platform · senior · distributed training`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **One job or many?** Many jobs on one rack stopping together points to the network or storage.
+2. **Which rank is not in the collective?** Step and phase per rank, or stack dumps. The seven that log timeouts are waiting.
+3. **What state is that process in?** Gone (exit code), stopped (`T`), waiting in the kernel (`D`), or running somewhere else in the code.
+4. **Its node.** Xids in the kernel log, `nvidia-smi`, memory, disk.
+5. **All eight in the collective?** Then links, NCCL and the fabric.
+6. **The checkpoint.** Was a save in progress, and is the newest one valid?
+7. **Save the evidence, then restart.** A restart destroys stacks and recorder buffers.
+
+**Root causes, most likely first.** A GPU or node fault, the process killed for memory, a blocked data loader or storage, ranks that issue
+different collectives, the network.
+
+**Fix.** Cordon the node if it is at fault, restart all workers from the newest valid checkpoint, and stop if the same step fails again. Then
+add a watchdog on step and phase: in the H20 lab it named the worker in about 5 seconds. Chapter
+[H20](../08-ai-gpu-infra/20-worker-failure-recovery.md).
+
+</details>
+
+---
+
+### TS-20 "Training job success fell from 97% to 88% this week."
+
+`SRE, ML platform · senior · SLOs`
+
+<details markdown="1"><summary>Reasoning path</summary>
+
+1. **Split by cause**: invalid configuration, user code, cancelled, infrastructure, unknown.
+2. **If invalid configurations rose**: what did we release? SDK, template, validation rule, documentation.
+3. **If user code rose**: one team, one base image, one library version?
+4. **If infrastructure rose**: split by node, rack, storage system and hour. Repeats on one node mean it returned to service too early.
+5. **If cancellations rose**: look at queue time. People cancel jobs that do not start.
+
+**Root causes, most likely first.** A change in who submits what, our own release, one bad node or storage system, a quota change.
+
+**Fix.** Depends on the branch. In any case, report platform reliability separately from the plain success rate. Chapter
+[H21](../08-ai-gpu-infra/21-training-slos-fine-tuning.md).
+
+</details>
