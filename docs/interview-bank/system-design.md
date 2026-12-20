@@ -460,7 +460,8 @@ a leaked secret (rotation in minutes), a rotation that breaks clients (overlap p
 
 **Numbers that decide.** GPUs in total, typical and largest job, utilisation today.
 
-**The crux.** Fair sharing with borrowing and preemption, and gang scheduling for multi-node jobs (Part H, planned).
+**The crux.** Fair sharing with borrowing and preemption, and gang scheduling for multi-node jobs
+([H6](../08-ai-gpu-infra/06-scheduling-gpus.md), [H11](../08-ai-gpu-infra/11-kueue.md)).
 
 **Strong outline.** A batch queueing layer with per-team quotas and borrowing, gang admission, priority and
 preemption with checkpointing, node pools by GPU type, utilisation dashboards per team.
@@ -484,7 +485,8 @@ quota.
 
 **Numbers that decide.** Requests a second, prompt and output lengths, GPU memory per model.
 
-**The crux.** Batching and memory: throughput against latency per request (Part H, planned).
+**The crux.** Batching and memory: throughput against latency per request
+([H15](../08-ai-gpu-infra/15-inference-performance.md)).
 
 **Strong outline.** A routing layer by model, replicas per model with autoscaling on queue depth or utilisation,
 continuous batching in the serving engine, admission control and rate limits per tenant, SLOs on time to first token.
@@ -494,7 +496,8 @@ continuous batching in the serving engine, admission control and rate limits per
 
 **Follow-ups.** *Scaling signal?* Queue depth or in-flight requests rather than CPU.
 
-**Chapter:** [K6](../11-system-design/06-gpu-cloud.md) (serving belongs in its own pool; Part H will cover serving in depth).
+**Chapter:** [K6](../11-system-design/06-gpu-cloud.md) (serving belongs in its own pool); serving in depth:
+[H14](../08-ai-gpu-infra/14-model-serving-stacks.md) to [H16](../08-ai-gpu-infra/16-inference-autoscaling.md).
 
 </details>
 
@@ -508,7 +511,8 @@ continuous batching in the serving engine, admission control and rate limits per
 
 **Numbers that decide.** Allocated against busy hours by team and job type.
 
-**The crux.** Separating scheduling waste from workload waste (Part H, planned).
+**The crux.** Separating scheduling waste from workload waste
+([H12](../08-ai-gpu-infra/12-batch-systems-chargeback.md), [H18](../08-ai-gpu-infra/18-gpu-node-signals-dcgm.md)).
 
 **Strong outline.** Measure both. Scheduling waste: fragmentation, quotas without borrowing, jobs waiting for whole
 nodes. Workload waste: data loading stalls, small batches, notebooks holding GPUs. Fix with borrowing, idle
@@ -835,5 +839,53 @@ automatic post during a false alarm.
 **Follow-ups.** *Automate fully?* Suggest automatically, publish with a person's approval.
 
 **Chapter:** [K10](../11-system-design/10-incident-response-system.md) (deep dive 3).
+
+</details>
+
+### SD-31 "Design training on thousands of GPUs that survives node failures."
+
+`AI-infra, SRE · staff · distributed training`
+
+<details markdown="1"><summary>How to run it</summary>
+
+**Clarify.** Job sizes, acceptable lost work, control over the training code, spare capacity, storage.
+
+**Numbers that decide.** Failures per node and the number of nodes; time to save a checkpoint; time to notice a hang.
+
+**The crux.** Failure is routine, so make each one cheap: notice, replace, restore, repeat as little as possible.
+
+**Strong outline.** Gang admission; `torchrun` or equivalent with heartbeats carrying step and phase; a watchdog that names the rank and saves
+evidence; spares; two-level asynchronous checkpoints written atomically; a controller that restarts from the newest valid one and stops on
+repeating errors.
+
+**Failure analysis.** Hangs nobody notices, broken checkpoints, a switch failure blamed on healthy nodes, automation that stops a healthy job.
+
+**Follow-ups.** *Which improvement first?* Compute the share of time lost to saving, repeating, noticing and waiting, and fix the largest.
+
+**Worked in full:** [K11](../11-system-design/11-reliable-distributed-training.md), with a simulation checked against the exact formula.
+
+</details>
+
+### SD-32 "Design an API platform where customers fine-tune models on our GPUs."
+
+`AI-infra, Platform · staff · multi-tenancy`
+
+<details markdown="1"><summary>How to run it</summary>
+
+**Clarify.** Who owns the training loop, LoRA or full fine-tuning, which base models, data rules, what the customer gets back.
+
+**Numbers that decide.** How busy one customer keeps a GPU, adapter and checkpoint sizes, customers per base model.
+
+**The crux.** Sharing expensive GPUs between customers without letting them affect each other.
+
+**Strong outline.** A control plane with idempotent submission, validation before queueing and a job state machine; GPU pools with one frozen
+base model and many adapters; fair order of service per tenant; frequent small checkpoints; per-tenant storage prefixes and keys; failures
+classified by cause; metering.
+
+**Failure analysis.** A greedy tenant, a batch that crashes a shared pool, double jobs from retries, a pool failure that hits all its tenants.
+
+**Follow-ups.** *A customer needs strict isolation?* A dedicated pool, at a higher price.
+
+**Worked in full:** [K12](../11-system-design/12-fine-tuning-platform.md), with a simulation of sharing and fairness.
 
 </details>

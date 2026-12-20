@@ -314,3 +314,18 @@ Alertmanagers in three setups (`k10/am-a.yml`, `am-b.yml`, `am-c.yml`). Notifica
 
 The clustered pairs sent 4 a minute where each unclustered instance sent 5-6 with the same timers; the lab does not
 explain the difference.
+
+## K11 and K12: training and fine-tuning designs (`run-k11.sh`)
+
+**Status: tested.** 10/10 checks on runs 1 and 2 of the final script on 2026-12-20, identical output. Earlier versions
+compared the simulation only with a first-order estimate, which is five points off at 4-hour checkpoint intervals; the
+exact formula was added.
+
+```bash
+bash labs/21-system-design/run-k11.sh   # Python 3 only; a few seconds
+```
+
+- `k11sim.py`: useful share of a training job's time against job size, checkpoint interval, hang detection, spare nodes
+  and save time. The failure rate comes from Meta's Llama 3 paper; the other inputs are assumptions at the top of the file.
+- `k12sim.py`: fine-tuning loops sharing one pool of GPUs, with and without early submission, and a greedy tenant under
+  two orders of service. All sizes are assumptions.

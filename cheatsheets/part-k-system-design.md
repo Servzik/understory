@@ -1,6 +1,6 @@
 # Part K cheat sheet: system design
 
-Sections are added as each Part K chapter is written. Written so far: K0 to K10 (Part K complete).
+Sections are added as each Part K chapter is written. Written so far: K0 to K12 (Part K complete).
 
 ## K0 Method and scoring rubric
 
@@ -152,3 +152,26 @@ switch watched from outside.
 | HA (measured, 60 s, 10-s repeat) | clustered + send to all: 4, then 4 from the survivor · unclustered: 10-12 · send to one: 4, then 0 |
 | Dead stack | external watcher on an always-firing alert (G10: ~4 min until Alertmanager notices) |
 | Health | pages per shift, out-of-hours, acknowledgement time, actionable share |
+
+## K11 Reliable distributed training
+
+**The 60-second version.** Failure is routine at scale, so make each one cheap: notice, replace, restore, repeat little.
+
+| | |
+|---|---|
+| Rate | one per node every 6,335 h (Llama 3 paper); 1,024 nodes: every 6.2 h |
+| Interval | sqrt(2 x save x time between failures) = 27 min |
+| Useful (simulated) | 99.1% / 97.1% / 90.3% at 128 / 1,024 / 8,192 GPUs |
+| Levers | 5 s save +4.9 points · no spares -12 · 4 h interval -21 |
+
+## K12 Fine-tuning API platform
+
+**The 60-second version.** One frozen base per pool, many small adapters, fair turns per tenant, idempotent submission, failures with a cause,
+customer code kept outside.
+
+| | |
+|---|---|
+| Sharing (simulated) | 1 tenant 4% busy · 8: 48% · 8 sending early: 90% |
+| Greedy tenant | first come: p95 87.9 s · turns: 7.9 s |
+| Retry safety | idempotency key in the job's transaction; numbered steps |
+| Scale on | waiting time, not use |

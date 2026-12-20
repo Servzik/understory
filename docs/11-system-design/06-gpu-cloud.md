@@ -3,8 +3,9 @@
 **Reading time:** 30 minutes · **Priority:** P0 (written at P2 depth) · **Last verified:** 2026-12-02
 **Prerequisites:** [K0](00-method-and-rubric.md) (the method); [K1](01-multi-tenant-kubernetes.md) (tenancy on
 Kubernetes); [K3](03-cicd-platform.md) (sizing a shared fleet by simulation); [C6](../03-kubernetes/06-scheduler.md)
-(the scheduler). Part H (GPU infrastructure) is not written yet; this chapter stays at the depth a system design
-interview needs and labels everything about GPUs as documentation or simulation.
+(the scheduler). This chapter stays at the depth a system design interview needs and labels everything about GPUs as
+documentation or simulation. [Part H](../08-ai-gpu-infra/index.md) has the measurements: [H6](../08-ai-gpu-infra/06-scheduling-gpus.md)
+(gang scheduling, topology), [H11](../08-ai-gpu-infra/11-kueue.md) (quotas, borrowing and preemption in Kueue).
 
 **Progress**
 
@@ -22,7 +23,8 @@ three questions that ordinary CPU scheduling rarely forces. How do teams share f
 quickly? How do distributed jobs that need many GPUs at once avoid holding half of what they need? How do you keep
 whole nodes free for large jobs? This chapter works prompt SD-16 of the [design bank](../interview-bank/system-design.md)
 through K0's structure. Its lab is a seeded scheduling simulation, checked against queueing theory, because there is
-no GPU here. Part H will add measurements with simulated GPU nodes.
+no GPU here. Part H measures the same questions on simulated GPU nodes ([H7](../08-ai-gpu-infra/07-simulated-gpu-nodes.md),
+[H11](../08-ai-gpu-infra/11-kueue.md)).
 
 ## Mental model
 
