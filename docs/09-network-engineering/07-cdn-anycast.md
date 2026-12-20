@@ -50,11 +50,16 @@ installed both as multipath next hops, so flows split between PoPs at the spines
 
 | 100 HTTP connections to 10.200.0.1 | Runs 1 and 2 |
 |---|---|
-| From host 1 (PoP 2 / PoP 3) | 57 / 43 and 49 / 51 |
-| From host 4 (PoP 2 / PoP 3) | 55 / 45 and 42 / 58 |
+| From host 1 (PoP 2 / PoP 3) | 45 / 55 and 51 / 49 |
+| From host 4 (PoP 2 / PoP 3) | 65 / 35 and 50 / 50 |
 
 In a real network a client's ISP usually prefers one PoP, but equal-cost paths inside providers produce exactly this
 split, which is why anycast services must treat any packet arriving at any PoP as possible.
+
+The split needs the leaves and the spines to hash differently. With the same hash on both, each spine sees only the flows
+that the leaf already hashed one way. When the two spines also listed the PoPs in opposite orders, all 100 connections
+from a client went to one PoP although BGP and the kernel listed both (measured). This is the hash polarisation of I3;
+the lab's spines hash on ports only, so the split no longer depends on that order.
 
 ### Draining a PoP (measured)
 
@@ -62,8 +67,8 @@ Nine long-lived TCP connections from host 1 were open when leaf 3 withdrew the a
 
 | Connections | Runs 1 and 2 |
 |---|---|
-| On PoP 2: carried on | 5 and 3 |
-| On PoP 3: reset | 4 and 6 |
+| On PoP 2: carried on | 3 and 3 |
+| On PoP 3: reset | 6 and 6 |
 
 Withdrawing the route moved PoP 3's connections to PoP 2, whose TCP stack had never seen them and answered with
 resets. Anycast plus a route change breaks stateful connections unless both sites share connection state or the
@@ -78,8 +83,8 @@ tied to service health. For 15 seconds, until a "health check" withdrew the rout
 
 | UDP probe flows to 10.200.0.1 (16 per client) | Flows lost | Loss started after the service died | Loss ended after the withdrawal |
 |---|---|---|---|
-| From host 1 | 11, both runs | 0.4 s (the first probe after it) | 0.5 and 0.4 s |
-| From host 4 | 8, both runs | 0.4 s | 0.5 and 0.4 s |
+| From host 1 | 7, both runs | 0.3 s | 0.5 s, both runs |
+| From host 4 | 7, both runs | 0.3 s | 0.5 s, both runs |
 
 Every flow hashed to PoP 3 was blackholed for as long as the route stayed, and recovered within about half a second of
 the withdrawal (BFD and BGP were not involved: the network was healthy, only the service was not). The fix is

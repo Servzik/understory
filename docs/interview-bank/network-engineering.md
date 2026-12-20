@@ -684,7 +684,7 @@ inner flow for entropy. You need VNI-to-tenant mapping, overlay-aware monitoring
 **Strong spoken answer.** The new leaf learns the MAC locally when the host sends a frame and advertises a type-2 route
 with a higher sequence number in the MAC mobility extended community; every VTEP prefers the higher sequence and
 repoints the MAC. In my lab a tenant host moved from leaf 4 to leaf 2 with the same MAC and IP; leaf 1 repointed it
-about 4 seconds later (including tooling delays), FRR showed the remote sequence as 3, and pings worked again. If a MAC
+about 3 seconds later (including tooling delays), FRR showed the remote sequence as 1, and pings worked again. If a MAC
 flips back and forth too often, EVPN declares a duplicate and freezes it.
 
 **Follow-up chain.**

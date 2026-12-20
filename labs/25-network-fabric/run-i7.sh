@@ -23,7 +23,7 @@ announce() { vty leaf$1 'conf t' "ip route $AC/32 172.16.$1.10" "router bgp $((6
 withdraw() { vty leaf$1 'conf t' "router bgp $((65000 + $1))" 'address-family ipv4 unicast' "no network $AC/32" >/dev/null; }
 
 echo "== build"
-fabric_up "$OUT/cfg" 2 4 bgp bfd
+SPINE_HASH=ports fabric_up "$OUT/cfg" 2 4 bgp bfd   # leaves and spines both split flows here; see fabric.sh
 for l in 1 2 3 4; do for p in 1 2 3 4; do [ $l = $p ] || wait_routes leaf$l 172.16.$p.0/24 2 120 || { echo "UNEXPECTED: no ECMP"; exit 1; }; done; done
 for h in host1 host2 host3 host4; do docker cp lb_tools.py f-$h:/lb_tools.py; docker cp udp_probe.py f-$h:/udp_probe.py; done
 for s in 2 3; do

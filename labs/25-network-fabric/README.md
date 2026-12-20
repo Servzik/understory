@@ -19,7 +19,8 @@ than on Linux.
 
 The shared helpers (`fabric.sh`, `udp_probe.py`, `fab_events.py`, `lb_tools.py`) gained options while later parts were
 written. The labs that had run before those changes (I1, I2, I5, I7, I9) were rerun twice each with the final helpers on
-2026-12-06 and passed every check; the reruns are recorded in `LABS.md`.
+2026-12-06 and passed every check; the reruns are recorded in `LABS.md`. On 2026-12-20 the networks were changed so that
+the labs also work on Docker Engine on Linux, where all of Part I was then run; see `LABS.md`.
 
 ## Part I1: capacity, ECMP and failure domains (`run-i1.sh`)
 
@@ -155,7 +156,9 @@ Output in `out/i3-<timestamp>/`: `polarisation.txt`, `ospf-*.txt`, `lsdb-counts.
 
 ## Part I4: VXLAN with BGP EVPN (`run-i4.sh`)
 
-**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-06. Before the script, a manual
+**Status: tested.** 9/9 checks on runs 1 and 2 of the final script on 2026-12-20. Versions before that date left the old
+tenant host running during the move, because a network namespace with a process inside outlives `ip netns del`. The MAC
+then bounced between the leaves, and one run failed. The other results are from 2026-12-06. Before the script, a manual
 prototype on the same fabric found that BusyBox `ping` has no don't-fragment option (hence `vx_mtu.py`) and showed the
 output of `show evpn mac`, which the MAC-move check reads.
 
@@ -174,7 +177,8 @@ does:
 3. Captures UDP 4789 on both spines (tcpdump from netshoot in each spine's network namespace) during 16 tenant UDP
    flows.
 4. Sends DF-marked datagrams of 1,450 and 1,451 bytes (twice) from leaf 1's tenant to leaf 4's.
-5. Moves leaf 4's tenant host to leaf 2 with the same MAC and IP, and watches leaf 1's forwarding table and EVPN.
+5. Moves leaf 4's tenant host to leaf 2 with the same MAC and IP, leaving the old switch port up as in a live migration,
+   and watches leaf 1's forwarding table and EVPN.
 
 | Measurement (runs 1 and 2) | Result |
 |---|---|
@@ -185,7 +189,7 @@ does:
 | Capture on the spines | `10.0.0.1.<port> > 10.0.0.4.4789: VXLAN ... vni 100`; 19 outer source ports for 16 flows |
 | Leaf 1 to leaf 4 tunnel packets per spine | 648 / 4 and 646 / 0 (spine 1 / spine 2) |
 | DF datagrams 1,450 / 1,451 / 1,451 again | delivered / lost / `EMSGSIZE`, route `mtu 1450` |
-| MAC move from leaf 4 to leaf 2 | leaf 1 repointed after 3.8 s (incl. `docker exec`); `Remote Seq: 3`; 3 of 3 pings |
+| MAC move from leaf 4 to leaf 2 | leaf 1 repointed after 2.8 and 2.7 s (incl. `docker exec`); `Remote Seq: 1`; 3 of 3 pings |
 
 Output in `out/i4-<timestamp>/`: `evpn-summary.txt`, `vni-leaf1.txt`, `type2.txt`, `type3.txt`, `floodlist.txt`,
 `spine-*.txt`, `ping.txt`, `fdb-leaf1.txt`, `cap-spine1.txt`, `cap-spine2.txt`, `probe-tenant.json`, `mtu.txt`,
@@ -259,12 +263,13 @@ Output in `out/i6-<timestamp>/`: `ttl.txt`, `change.txt`, `one-down.txt`, `regio
 
 ## Part I7: anycast PoPs, drains and a dead service behind a live route (`run-i7.sh`)
 
-**Status: tested.** 6/6 checks on runs 1 and 2 of the final script on 2026-12-06. Earlier: the first run failed one
+**Status: tested.** 6/6 checks on runs 1 and 2 of the final script on 2026-12-20. Earlier: the first run failed one
 check that expected leaf 1 to lose a next hop when a PoP withdrew (leaf 1's two next hops are the spines; the split
-between PoPs happens at the spines), so the check now reads spine 1's BGP paths. Of the next two runs, one passed 6/6
-and one sent all 100 connections from both clients, and every UDP flow, to PoP 3 although spine 1's BGP table listed
-both PoPs as multipath. The script did not record the spines' kernel routes then, so that run is unexplained; the
-final script records them (`fib-spines.txt`), and in both final runs both spines had installed both PoPs.
+between PoPs happens at the spines), so the check now reads spine 1's BGP paths. Two later runs sent all 100 connections
+from both clients to one PoP although both spines listed both. The second, on 2026-12-20, had recorded the spines' kernel
+routes (`fib-spines.txt`): the spines listed the PoPs in opposite orders. Forcing that order reproduced it, because leaves
+and spines used the same hash (polarisation, I3). The spines now hash on ports only (`SPINE_HASH=ports` in `fabric.sh`),
+and the connections split in either order.
 
 ```bash
 bash labs/25-network-fabric/run-i7.sh     # about 8 minutes on Docker Desktop for Windows
@@ -277,12 +282,12 @@ The I1 BGP fabric with BFD. host2 and host3 hold 10.200.0.1 on loopback and run 
 | Measurement (runs 1 and 2) | Result |
 |---|---|
 | Spine 1's BGP paths to 10.200.0.1/32; spines' FIB | 2 (AS 65002 and 65003), both installed on both spines |
-| 100 connections, PoP 2 / PoP 3: host 1 | 57 / 43 and 49 / 51 |
-| 100 connections, PoP 2 / PoP 3: host 4 | 55 / 45 and 42 / 58 |
-| 9 TCP connections when leaf 3 withdrew: kept / reset | 5 / 4 and 3 / 6 |
+| 100 connections, PoP 2 / PoP 3: host 1 | 45 / 55 and 51 / 49 |
+| 100 connections, PoP 2 / PoP 3: host 4 | 65 / 35 and 50 / 50 |
+| 9 TCP connections when leaf 3 withdrew: kept / reset | 3 / 6 and 3 / 6 |
 | Spine 1's paths after the withdrawal | 1 |
-| PoP 3's service killed, route kept 15 s: lossy flows host 1 / host 4 | 11 of 16 / 8 of 16 (both runs) |
-| Loss began after the kill / ended after the withdrawal | 0.4 s / 0.5 and 0.4 s |
+| PoP 3's service killed, route kept 15 s: lossy flows host 1 / host 4 | 7 of 16 / 7 of 16 (both runs) |
+| Loss began after the kill / ended after the withdrawal | 0.3 s / 0.5 s (both runs) |
 
 Output in `out/i7-<timestamp>/`: `route-leaf1.txt`, `bgp-spine1.txt`, `fib-spines.txt`, `spread.txt`, `hold-*.json`,
 `drain.txt`, `probe-*.json`, `blackhole.*`, `summary.txt`, `checks.txt`.

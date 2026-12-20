@@ -5,8 +5,14 @@
 #   ifname <container> <ip>                                 the interface that holds an IP address
 #   shape <container> <ip> <rate>                           limit egress of that interface (tc tbf)
 # Addressing is in gen_frr.py. Every container and network is named f-*. HASH=0 builds the routers with Linux's
-# layer-3 ECMP hash (source and destination address only); the default, 1, adds ports and protocol.
+# layer-3 ECMP hash (source and destination address only); the default, 1, adds ports and protocol. SPINE_HASH=ports makes
+# the spines hash the ports only. Use it when leaves and spines both choose between next hops: with one hash everywhere, a
+# spine sees only flows that already hashed one way, so all of them can take the same next hop (polarisation, I3).
 FRR=quay.io/frrouting/frr:10.6.2@sha256:89e5e1ec8b17c5dffaf57dbac58a29ebeb3731a84e5bc09dad1662adff2ba7f5
+# Traffic crosses several of these networks on its way. On Linux, Docker Engine 28 and later drops a packet for a
+# container's address that arrives through any bridge but its own, and rewrites the source address of packets leaving a
+# network; its bridges see this traffic when br_netfilter is on. These options turn both off. No port is published.
+NETOPTS=(-o com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected -o com.docker.network.bridge.enable_ip_masquerade=false)
 HOSTIMG=nicolaka/netshoot:v0.17@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a
 
 fx() { local c=$1; shift; docker exec "f-$c" "$@"; }
@@ -25,12 +31,16 @@ fabric_up() {
   local wcfg; wcfg=$(cygpath -w "$HERE/$cfg" 2>/dev/null || echo "$HERE/$cfg")
   local opts=(--cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add NET_RAW --sysctl net.ipv4.ip_forward=1
               --sysctl net.ipv4.fib_multipath_hash_policy=${HASH:-1} --sysctl net.ipv4.conf.all.rp_filter=0)
+  local sopts=("${opts[@]}")
+  if [ "${SPINE_HASH:-}" = ports ]; then   # fields 0x10 (source port) + 0x20 (destination port) = 48
+    sopts+=(--sysctl net.ipv4.fib_multipath_hash_policy=3 --sysctl net.ipv4.fib_multipath_hash_fields=48)
+  fi
   for l in $(seq 1 $L); do
-    docker network create --subnet 172.16.$l.0/24 "f-h$l" >/dev/null
-    for s in $(seq 1 $S); do docker network create --subnet 10.255.$l$s.0/29 "f-l${l}s$s" >/dev/null; done
+    docker network create "${NETOPTS[@]}" --subnet 172.16.$l.0/24 "f-h$l" >/dev/null
+    for s in $(seq 1 $S); do docker network create "${NETOPTS[@]}" --subnet 10.255.$l$s.0/29 "f-l${l}s$s" >/dev/null; done
   done
   for s in $(seq 1 $S); do
-    docker run -d --name "f-spine$s" --hostname "spine$s" "${opts[@]}" --network "f-l1s$s" --ip 10.255.1$s.3 \
+    docker run -d --name "f-spine$s" --hostname "spine$s" "${sopts[@]}" --network "f-l1s$s" --ip 10.255.1$s.3 \
       -v "$wcfg/spine$s:/etc/frr" "$FRR" >/dev/null
     for l in $(seq 2 $L); do docker network connect --ip 10.255.$l$s.3 "f-l${l}s$s" "f-spine$s"; done
   done

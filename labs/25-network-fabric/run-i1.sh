@@ -70,7 +70,7 @@ spine_fail() {
   else
     t0=$(fx leaf1 python3 /fab_events.py now); docker pause f-spine1 >/dev/null
   fi
-  wait
+  wait $(jobs -p)   # a bare "wait" can also wait for the tee above, which ends only when this script does
   t1=$(cat "$OUT/conv-$1.txt")
   echo "$1 failed_at_ms=$t0 reconverged_ms=$(( t1 - t0 ))" | tee -a "$OUT/failure.txt"
 }

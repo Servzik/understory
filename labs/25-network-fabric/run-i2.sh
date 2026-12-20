@@ -33,7 +33,7 @@ probe_event() {
   fx leaf1 python3 /fab_events.py waitpaths 172.16.4.0/24 1 40 > "$OUT/conv-$tag.txt" &
   sleep 1
   local t0; t0=$("$@")
-  wait
+  wait $(jobs -p)   # a bare "wait" can also wait for the tee above, which ends only when this script does
   echo "$tag event_ms=$t0 one_path_after_ms=$(( $(cat "$OUT/conv-$tag.txt") - t0 ))" | tee -a "$OUT/events.txt"
 }
 spine1_links() { # down|up

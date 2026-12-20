@@ -73,9 +73,15 @@ entries pointing at each VTEP's loopback (measured). Tenant pings crossed the ro
 ### MAC mobility (measured)
 
 When a MAC appears behind a new VTEP, that VTEP advertises it with a higher sequence number in the MAC mobility
-extended community, and everyone switches to it. The lab removed leaf 4's tenant host and created one on leaf 2 with
-the same MAC and IP. Leaf 1 pointed the MAC at leaf 2 3.8 s after the move began (including `docker exec` time),
-FRR showed `Remote VTEP: 10.0.0.2` with `Remote Seq: 3`, and the host answered again (3 of 3 pings).
+extended community, and everyone switches to it. The lab moved leaf 4's tenant host to leaf 2 as a live migration does:
+the old host fell silent while its switch port stayed up, and a host with the same MAC and IP appeared on leaf 2. Leaf 1
+pointed the MAC at leaf 2 2.8 and 2.7 s after the move began (including `docker exec` time), FRR showed
+`Remote VTEP: 10.0.0.2` with `Remote Seq: 1`, and the host answered again (3 of 3 pings).
+
+Two variations are worth knowing. When the old host's link was cut instead, leaf 4 withdrew the MAC before leaf 2
+advertised it, so nothing had to outbid anything and the sequence stayed at 0. And when an earlier version of the lab left
+the old host running by mistake, the two copies took the MAC from each other: the sequence reached 3 or 4, and in one run
+leaf 1 ended up pointing at the old leaf. A sequence number that keeps climbing means a duplicate MAC or a loop, not a move.
 
 ### The cost: MTU and visibility (measured)
 
@@ -198,7 +204,7 @@ small segments, and tooling that maps VNIs to tenants.
 | EVPN types | 1 AD, 2 MAC/IP, 3 inclusive multicast (flood list), 4 ES, 5 IP prefix |
 | Measured | flood list from type 3 (2 entries); MACs from type 2 (`extern_learn`); spines no tenant state |
 | MTU | 1,450 crossed; first 1,451 dropped; then PMTU 1,450 (measured) |
-| Mobility | moved MAC followed, `Remote Seq` > 0 (measured) |
+| Mobility | moved MAC followed, `Remote Seq` 1 after one move (measured); climbing = duplicate |
 | SDN | central controller vs distributed EVPN |
 
 ## Self-check

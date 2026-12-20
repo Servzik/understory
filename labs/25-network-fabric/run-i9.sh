@@ -22,7 +22,10 @@ down; trap down EXIT
 x() { local c=$1; shift; docker exec "f-$c" "$@"; }
 
 echo "== A: stateful firewall"
-docker network create --subnet 10.81.0.0/24 f-fwa >/dev/null; docker network create --subnet 10.82.0.0/24 f-fwb >/dev/null
+# The client's packets for the server cross both networks; fabric.sh explains these options
+NETOPTS=(-o com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected -o com.docker.network.bridge.enable_ip_masquerade=false)
+docker network create "${NETOPTS[@]}" --subnet 10.81.0.0/24 f-fwa >/dev/null
+docker network create "${NETOPTS[@]}" --subnet 10.82.0.0/24 f-fwb >/dev/null
 docker run -d --name f-fw --cap-add NET_ADMIN --sysctl net.ipv4.ip_forward=1 --network f-fwa --ip 10.81.0.2 "$IMG" sleep infinity >/dev/null
 docker network connect --ip 10.82.0.2 f-fwb f-fw
 docker run -d --name f-fwc --cap-add NET_ADMIN --network f-fwa --ip 10.81.0.10 "$IMG" sleep infinity >/dev/null

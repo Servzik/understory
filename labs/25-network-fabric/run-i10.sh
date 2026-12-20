@@ -37,7 +37,7 @@ sleep 1
 echo "== A: ring step"
 for P in 4 16; do
   for l in 1 2 3 4; do n=$(( l % 4 + 1 )); fx host$l iperf3 -c 172.16.$n.10 -P $P -t 10 -J > "$OUT/ring-P$P-host$l.json" & done
-  wait
+  wait $(jobs -p)   # a bare "wait" can also wait for the tee above, which ends only when this script does
 done
 
 echo "== B: incast into host 4"
@@ -46,7 +46,7 @@ incast() { # incast <tag>
   for l in 1 2 3; do fx host$l iperf3 -c 172.16.4.10 -p 520$l -P 4 -t 12 -J > "$OUT/incast-$1-host$l.json" & done
   sleep 3
   fx host1b python3 /udp_probe.py probe 172.16.4.10 9000 16 20 6 > "$OUT/mice-$1.json"
-  wait
+  wait $(jobs -p)   # a bare "wait" can also wait for the tee above, which ends only when this script does
   fx leaf4 tc -s qdisc show dev "$Q" > "$OUT/qdisc-$1.txt"
 }
 fx leaf4 tc qdisc replace dev "$Q" root tbf rate 100mbit burst 64kb latency 50ms

@@ -90,7 +90,7 @@ hold_move() { # hold_move <tag> <to-lb> <scheduler on it> [flags]: 9 connections
   sleep 5
   ip=10.98.0.$(( ${to#lb} + 1 ))
   x client ip route replace $VIP/32 via $ip      # the client's next packets reach a balancer that never saw the SYNs
-  wait
+  wait $(jobs -p)   # a bare "wait" can also wait for the tee above, which ends only when this script does
   cat "$OUT"/hold-$tag-*.json > "$OUT/hold-$tag.jsonl"
   echo "$tag $("$PY" -c "import json,sys; c=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]; print(json.dumps({'connections': len(c), 'survived_same_backend': sum(1 for x in c if x['end'] == 'completed' and len(x['backends']) == 1), 'ends': sorted(set(x['end'] for x in c))}))" "$OUT/hold-$tag.jsonl")" | tee -a "$OUT/move.txt"
 }

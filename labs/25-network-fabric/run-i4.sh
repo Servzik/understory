@@ -66,7 +66,11 @@ MAC=$(tx leaf4 100 cat /sys/class/net/tv100/address)
 echo "moving MAC $MAC" | tee "$OUT/move.txt"
 fx leaf1 bridge fdb show dev vxlan100 | grep "$MAC" | grep ' dst ' | tee -a "$OUT/move.txt"
 T0=$(fx leaf1 python3 -c 'import time; print(int(time.time()*1000))')
-fx leaf4 ip netns del t100
+# As in a live migration, the old host goes silent while its switch port stays up, so leaf 4 still claims the MAC. (Cutting
+# the link would make leaf 4 withdraw the MAC first, and the sequence number would stay 0. Deleting the namespace would
+# not even stop the host: the echo server inside keeps it alive.)
+fx leaf4 sh -c "ip netns pids t100 | xargs -r kill; ip netns exec t100 ip addr flush dev tv100 &&
+  ip netns exec t100 ip link set tv100 address 02:00:00:00:04:64"
 fx leaf2 sh -c "ip netns add tm && ip link add tvm type veth peer name tbm && ip link set tvm netns tm &&
   ip netns exec tm ip link set tvm address $MAC && ip link set tbm master br100 && ip link set tbm up &&
   ip netns exec tm ip addr add 192.168.100.4/24 dev tvm && ip netns exec tm ip link set tvm up"
@@ -98,7 +102,7 @@ checks = [
   ('the spines saw only outer headers between loopbacks on UDP 4789, VNI 100, on both spines', len(outer) > 0 and all(v == '100' for *_, v in outer) and 'VXLAN' in r('cap-spine1.txt') and 'VXLAN' in r('cap-spine2.txt')),
   ('16 tenant flows got at least 8 different outer UDP source ports (ECMP entropy)', len(sports) >= 8),
   ('MTU: 1,450 bytes crossed; the first 1,451 was lost; then the sender had learned a path MTU of 1,450', '1450 ok' in mtu and '1451 lost' in mtu and '1451-again EMSGSIZE' in mtu and 'mtu 1450' in mtu),
-  ('MAC move: leaf1 pointed the MAC at leaf2, EVPN shows a mobility sequence number, and the host answered again', 'dst 10.0.0.2' in mv.split('fdb_moved_after_ms')[1] and 'Remote VTEP: 10.0.0.2' in mv and re.search(r'Remote Seq: *[1-9]', mv) is not None and 'after move: 3 packets received' in mv),
+  ('MAC move: leaf1 pointed the MAC at leaf2, EVPN counted exactly one move (sequence number 1), and the host answered again', 'dst 10.0.0.2' in mv.split('fdb_moved_after_ms')[1] and 'Remote VTEP: 10.0.0.2' in mv and re.search(r'Remote Seq: *1\b', mv) is not None and 'after move: 3 packets received' in mv),
 ]
 for name, ok in checks:
     print(('PASS' if ok else 'FAIL') + '  ' + name)
