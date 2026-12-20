@@ -304,7 +304,7 @@ grep -q 'owner Node/c8-worker, source file, mirror annotation [0-9a-f]' "$WORK/s
 
 section "7. The kubelet's configuration and heartbeats"
 kubectl get --raw /api/v1/nodes/$W/proxy/configz > "$WORK/configz.json"
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 CZ="$WORK/configz.json"; command -v cygpath >/dev/null && CZ=$(cygpath -w "$CZ")
 "$PY" - "$CZ" <<'EOF' | tee "$WORK/s7.txt"
 import json, sys

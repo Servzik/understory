@@ -14,7 +14,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 PROM=prom/prometheus:v3.16.0; GRAF=grafana/grafana:13.3.1; NET=g6-net; PP=9098; GP=13001; SI=5
-PY="$HERE/../../.venv/Scripts/python.exe"
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"
 if [ ! -x "$PY" ]; then for c in python3 python; do "$c" -c 'import sys' >/dev/null 2>&1 && { PY=$c; break; }; done; fi
 OUT="$HERE/out/g6-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/prom" "$OUT/prov/datasources" "$OUT/prov/dashboards" "$OUT/dash/poll/team-sre" "$OUT/dash/poll/team-app" "$OUT/dash/watch" "$OUT/local"
 LOCK="$HERE/out/g6.lock"

@@ -14,7 +14,7 @@ cd "$HERE"
 export MSYS_NO_PATHCONV=1
 ETCD=gcr.io/etcd-development/etcd:v3.7.4
 SLIM=python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="out/a19-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 W=$(cygpath -w "$HERE" 2>/dev/null || echo "$HERE")

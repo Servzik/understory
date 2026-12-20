@@ -9,7 +9,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="out/k11-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 "$PY" k11sim.py | tr -d '\r' >"$OUT/k11.json" & "$PY" k12sim.py | tr -d '\r' >"$OUT/k12.json" & wait

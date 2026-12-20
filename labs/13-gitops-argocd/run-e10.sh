@@ -12,7 +12,7 @@ cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 git() { env -u MSYS_NO_PATHCONV git "$@"; }
 KIND_IMG=kindest/node:v1.37.0; BB=busybox:1.37; CL=e10
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="$HERE/out/e10-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 pass=0; fail=0
 ok()  { echo "  PASS: $*"; pass=$((pass+1)); }

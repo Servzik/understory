@@ -14,6 +14,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 export MSYS_NO_PATHCONV=1
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 VCLUSTER_CHART=0.38.0
 mkdir -p out/c24-admission
 cp c24/admission.yaml out/c24-admission/admission.yaml
@@ -130,7 +131,7 @@ $K label ns vc-team-b pod-security.kubernetes.io/enforce=baseline --overwrite >/
 printf '%s\n' "${PRIV/NAME/priv2}" | $V apply -f - >/dev/null
 for i in $(seq 1 30); do s=$($V -n shop get events --field-selector involvedObject.name=priv2,reason=SyncError -o jsonpath='{.items[0].message}' 2>/dev/null); [ -n "$s" ] && break; sleep 2; done
 echo "  after enforce=baseline on the host namespace: inside $($V -n shop get pod priv2 -o jsonpath='{.status.phase}'), event: $(echo "$s" | cut -c1-200)"
-echo "  control plane cost: $(docker exec c24-control-plane crictl stats -o json | ../../.venv/Scripts/python.exe -c "
+echo "  control plane cost: $(docker exec c24-control-plane crictl stats -o json | "$PY" -c "
 import json, sys
 for s in json.load(sys.stdin)['stats']:
     l = s['attributes']['labels']; m = (s.get('memory') or {}).get('workingSetBytes')

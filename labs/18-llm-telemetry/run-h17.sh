@@ -20,7 +20,7 @@ REV=7ae557604adf67be50417f59c2c2f167def9a775
 U=http://127.0.0.1:18000 P=http://127.0.0.1:19090 NET=h17-net
 SLO_TTFT=0.5 SLO_ITL=0.05
 BENCH=../24-gpu/h15_bench.py
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="out/h17-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 cleanup() { docker rm -f h17-vllm h17-prom >/dev/null 2>&1 || true; docker network rm $NET >/dev/null 2>&1 || true; }

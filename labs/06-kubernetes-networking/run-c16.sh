@@ -16,7 +16,7 @@ cd "$HERE"
 export MSYS_NO_PATHCONV=1
 ISTIO=1.32.0
 GWAPI=v1.6.1
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 mkdir -p out/istio
 banner() { printf '\n========== %s ==========\n' "$*"; }
 fail() { echo "UNEXPECTED: $*" >&2; exit 1; }

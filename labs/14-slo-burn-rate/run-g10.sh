@@ -16,7 +16,7 @@ cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 PROM=prom/prometheus:v3.16.0; AM=prom/alertmanager:v0.35.0; EXPIMG=g3-exporter:lab; PYI=python:3.14.10-slim; NET=g10-net
 PP=9099; AP=19093; EXP=18083; HP=19000
-PY="$HERE/../../.venv/Scripts/python.exe"
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"
 if [ ! -x "$PY" ]; then for c in python3 python; do "$c" -c 'import sys' >/dev/null 2>&1 && { PY=$c; break; }; done; fi
 OUT="$HERE/out/g10-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/cfg"
 LOCK="$HERE/out/g10.lock"

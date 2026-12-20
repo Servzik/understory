@@ -17,7 +17,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 export MSYS_NO_PATHCONV=1
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 source ./fabric.sh
 OUT="out/i1-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1

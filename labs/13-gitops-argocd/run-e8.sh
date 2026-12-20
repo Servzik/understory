@@ -16,7 +16,7 @@ git() { env -u MSYS_NO_PATHCONV git "$@"; }
 curl() { env -u MSYS_NO_PATHCONV curl "$@"; }
 ARGOCD=v3.6.2; FLUX=v2.10.1; GITEA=gitea/gitea:28.4.0; KIND_IMG=kindest/node:v1.37.0; BB=busybox:1.37; BB_OLD=busybox:1.36
 CL=e8; GPORT=3301; GIT=e8-git; GUSER=lab; GPASS=lab-pass-$RANDOM$RANDOM
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="$HERE/out/e8-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 pass=0; fail=0
 ok()  { echo "  PASS: $*"; pass=$((pass+1)); }

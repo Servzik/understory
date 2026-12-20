@@ -15,7 +15,7 @@ IMG=vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086
 MODEL=Qwen/Qwen2.5-0.5B-Instruct
 REV=7ae557604adf67be50417f59c2c2f167def9a775
 PORT=18000
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="out/h14-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 docker rm -f h14-vllm >/dev/null 2>&1 || true

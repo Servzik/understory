@@ -18,7 +18,7 @@ export MSYS_NO_PATHCONV=1
 LOKI=grafana/loki:3.7.10; ES=docker.elastic.co/elasticsearch/elasticsearch:9.5.7
 COL=otel/opentelemetry-collector-contrib:0.165.0; PYI=python:3.14.10-slim; NET=g8-net
 LP=13100; LP2=13101; EP=19200; N=200000
-PY="$HERE/../../.venv/Scripts/python.exe"
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"
 if [ ! -x "$PY" ]; then for c in python3 python; do "$c" -c 'import sys' >/dev/null 2>&1 && { PY=$c; break; }; done; fi
 OUT="$HERE/out/g8-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/col"
 LOCK="$HERE/out/g8.lock"

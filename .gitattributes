@@ -1,0 +1,11 @@
+# Every text file is checked out with LF on every OS. Shell scripts, Dockerfiles and manifests are mounted into Linux
+# containers, where a CRLF line ending breaks them, so Windows clones must not convert them.
+* text=auto eol=lf
+
+*.png binary
+*.gz  binary
+*.zip binary
+
+# Compared byte for byte or downloaded as they are.
+labs/06-supply-chain/vex/alpine-3.14.0.openvex.json -text
+labs/20-cloud/d11-prices.json -text

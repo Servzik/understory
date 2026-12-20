@@ -12,7 +12,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 IMG=hashicorp/terraform:1.17.1; PG=postgres:17; BB=busybox:1.37; NET=e2-net; PGC=e2-pg
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="$HERE/out/e2-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 PGURL="postgres://tf:tf@$PGC/tfstate?sslmode=disable"
 pass=0; fail=0

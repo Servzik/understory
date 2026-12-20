@@ -17,7 +17,7 @@ cd "$HERE"
 export MSYS_NO_PATHCONV=1
 KUEUE=v0.21.0 KWOK=v0.8.0 VOLCANO=v1.16.1
 PRICE=5.970   # USD per H100 GPU-hour, AWS p5.48xlarge Capacity Block, fetched in H8 on 2026-12-05
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="out/h12-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT" out/kwok
 exec > >(tee "$OUT/run.log") 2>&1
 banner() { printf '\n========== %s ==========\n' "$*"; }

@@ -14,7 +14,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 PROM=prom/prometheus:v3.16.0; C=g1-prom; PORT=9093
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="$HERE/out/g1-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 pass=0; fail=0
 ok()  { echo "  PASS: $*"; pass=$((pass+1)); }

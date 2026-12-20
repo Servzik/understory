@@ -69,7 +69,7 @@ kubectl delete ns $NS --wait=true >/dev/null 2>&1; kubectl create ns $NS >/dev/n
 
 section "0. The kubelet's settings and feature stages"
 kubectl get --raw /api/v1/nodes/$N/proxy/configz > "$WORK/configz.json"
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 CZ="$WORK/configz.json"; command -v cygpath >/dev/null && CZ=$(cygpath -w "$CZ")
 "$PY" - "$CZ" <<'EOF' | tee "$WORK/s0.txt"
 import json, sys

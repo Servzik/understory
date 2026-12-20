@@ -33,7 +33,8 @@ if docker info >/dev/null 2>&1; then
   # such build failures up to three times with a shared build cache; a data race or a failing test is not retried.
   docker volume create k22-gocache >/dev/null
   for attempt in 1 2 3; do
-    out=$(docker run --rm -v "$(winpath "$HERE/go"):/src" -v k22-gocache:/root/.cache/go-build -w /src -e CGO_ENABLED=1           golang:1.27.4-alpine sh -c 'apk add --no-cache gcc musl-dev >/dev/null 2>&1 && go test -race -count=1 -p 1 ./...' 2>&1 | tr -d '')
+    out=$(docker run --rm -v "$(winpath "$HERE/go"):/src" -v k22-gocache:/root/.cache/go-build -w /src -e CGO_ENABLED=1 \
+      golang:1.27.4-alpine sh -c 'apk add --no-cache gcc musl-dev >/dev/null 2>&1 && go test -race -count=1 -p 1 ./...' 2>&1 | tr -d '\r')
     echo "$out" | grep -q 'DATA RACE\|--- FAIL' && break
     echo "$out" | grep -q 'build failed' || break
     echo "  race: attempt $attempt hit a compiler crash ([build failed]); retrying"

@@ -16,7 +16,7 @@ git() { env -u MSYS_NO_PATHCONV git "$@"; }
 curl() { env -u MSYS_NO_PATHCONV curl "$@"; }
 NODE=node:22-bookworm-slim; REG=registry:3; BB=busybox:1.37; KIND_IMG=kindest/node:v1.37.0
 TEKTON=v1.18.0; CL=e6; PORT=5002
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 ACT=${ACT:-$(command -v act || echo "$HOME/go/bin/act.exe")}
 OUT="$HERE/out/e6-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 pass=0; fail=0

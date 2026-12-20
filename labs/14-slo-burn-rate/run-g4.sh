@@ -13,7 +13,7 @@ cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 PROM=prom/prometheus:v3.16.0; EXPIMG=g3-exporter:lab; NET=g4-net
 PB=9096; PL=9097; EXP=18082
-PY="$HERE/../../.venv/Scripts/python.exe"
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"
 if [ ! -x "$PY" ]; then for c in python3 python; do "$c" -c 'import sys' >/dev/null 2>&1 && { PY=$c; break; }; done; fi
 LOCK="$HERE/out/g4.lock"
 OUT="$HERE/out/g4-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/cfg"

@@ -24,7 +24,7 @@ NODE=node:22-bookworm-slim; REG=registry:3; BB=busybox:1.37; DCLI=docker:29-cli
 PORT=5003; WPORT=5004; NPORT=5005; BLD=e7-builder; R=localhost:$PORT
 CHECKOUT=actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
 CACHE=actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9         # v6.1.0
-PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY=python3
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 ACT=${ACT:-$(command -v act || echo "$HOME/go/bin/act.exe")}
 OUT="$HERE/out/e7-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 pass=0; fail=0

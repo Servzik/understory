@@ -1,4 +1,4 @@
-﻿# Part F: DevSecOps and Software Supply Chain
+# Part F: DevSecOps and Software Supply Chain
 
 All ten chapters are written; F8 was the pilot. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status

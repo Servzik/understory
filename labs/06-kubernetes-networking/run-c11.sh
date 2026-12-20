@@ -51,7 +51,7 @@ echo "  p2's listener saw: $(tr '\n' ' ' < "$WORK/nc.txt")" | tee "$WORK/s1.txt"
 echo "  node c11-control-plane -> p2: $(docker run --rm --net container:c11-control-plane $SHOOT ping -c 1 -W 1 $P2 | grep transmitted)" | tee -a "$WORK/s1.txt"
 W1CIDR=$($K get node c11-worker -o jsonpath='{.spec.podCIDR}'); W2CIDR=$($K get node c11-worker2 -o jsonpath='{.spec.podCIDR}')
 GW1=$(echo "$W1CIDR" | sed 's#0/24$#1#')   # host-local gives the gateway the first address
-inside() { "$HERE/../../.venv/Scripts/python.exe" -c "import ipaddress,sys; print(ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2]))" "$1" "$2" 2>/dev/null || python3 -c "import ipaddress,sys; print(ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2]))" "$1" "$2"; }
+inside() { python3 -c "import ipaddress,sys; print(ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2]))" "$1" "$2" 2>/dev/null || "$HERE/../../.venv/Scripts/python.exe" -c "import ipaddress,sys; print(ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2]))" "$1" "$2"; }
 echo "  p1 in c11-worker's podCIDR $W1CIDR: $(inside $P1 $W1CIDR); p2 in c11-worker2's $W2CIDR: $(inside $P2 $W2CIDR)" | tee -a "$WORK/s1.txt"
 grep -q "listener saw: .*$P1" "$WORK/s1.txt" && grep -q 'control-plane -> p2: 1 packets transmitted, 1 received' "$WORK/s1.txt" \
   && grep -q 'podCIDR .*: True; p2 in .*: True' "$WORK/s1.txt" \

@@ -15,7 +15,7 @@ cd "$HERE"; mkdir -p out
 export MSYS_NO_PATHCONV=1
 COL=otel/opentelemetry-collector-contrib:0.165.0; JAE=jaegertracing/jaeger:2.23.0; SVC=g7-svc:lab; NET=g7-net
 FP=18100; JP=16686; MP=18889; TP=18888; N=1000
-PY="$HERE/../../.venv/Scripts/python.exe"
+PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"
 if [ ! -x "$PY" ]; then for c in python3 python; do "$c" -c 'import sys' >/dev/null 2>&1 && { PY=$c; break; }; done; fi
 OUT="$HERE/out/g7-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/col"
 LOCK="$HERE/out/g7.lock"
