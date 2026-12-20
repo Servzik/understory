@@ -1,6 +1,6 @@
 # Night before: Foundations (Part A)
 
-Sections are added as each Part A chapter is written. Written so far: all of Part A, A1 to A18.
+Sections are added as each Part A chapter is written. Written so far: all of Part A, A1 to A19.
 
 ## A10 IP, CIDR, ARP, routing and NAT
 
@@ -383,3 +383,16 @@ limit's value is global, checked per namespace. Networking sysctls are mostly pe
 ```text
 grep 'open files' /proc/PID/limits    ss -lnt    nstat -az TcpExtListenOverflows    conntrack -C; conntrack -S    sysctl --system
 ```
+
+## A19 Distributed systems
+
+**The 60-second version.** You cannot see the other machine, only wait for it. Timeouts are bets, majorities stop conflicting decisions, leases
+can be lost without noticing, fencing tokens stop the late writer, retries need idempotency, and queues are bounded by time.
+
+| | |
+|---|---|
+| Detection (simulated) | false alarms an hour, 200 healthy workers: 3 s: 486 · 10 s: 17 · 20 s: 0 |
+| Majority | 3 survives 1, 5 survives 2; no majority, no writes |
+| Lease (measured) | frozen holder wakes up and overwrites; a fencing token refuses it |
+| Queue (simulated) | limit below patience: 100 useful/s · above it: 10/s |
+| Write timeout | may have happened: idempotency key |

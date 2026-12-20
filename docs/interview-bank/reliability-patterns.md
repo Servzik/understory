@@ -2,7 +2,7 @@
 
 Questions on timeouts, retries, backoff, retry budgets, circuit breakers, bulkheads, load shedding, idempotency,
 metastable failures and disaster recovery (RPO, RTO, replication, backups, fail-back). Each entry has a spoken answer, a follow-up chain and the weak answer to avoid. Entries are
-added with chapters G13 to G15.
+added with chapters G13 to G15 and A19.
 
 ---
 
@@ -485,5 +485,73 @@ learning the same lessons in an incident.
 **Weak answer and red flags.** "Netflix does it, so we should."
 
 **Chapter:** [G13](../07-observability-sre/13-chaos-engineering.md).
+
+</details>
+
+### RP-17 Two workers wrote to the same record although you use a distributed lock. How?
+
+`SRE, Platform · senior · leases`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Whether you know that a lease can be lost without noticing.
+
+**Strong spoken answer.** The lock is a lease. The first holder was paused, by a long garbage collection, a moved virtual machine or memory pressure, for longer than the
+lease. The lock passed to the second worker. Then the first woke up and finished its write. I reproduced this with etcd: three-second
+lease, eight-second freeze, and the old result overwrote the new one. The fix is a fencing token, a number that grows with every lock, checked by the
+storage at the moment of the write. Checking the lock before writing is not enough, because the pause can come in between.
+
+**Follow-up chain.**
+
+1. *The storage can't check tokens?* Then make the write conditional on a version, or make the work safe to do twice.
+
+**Weak answer and red flags.** "Increase the lease time."
+
+**Chapter:** [A19](../01-foundations/19-distributed-systems.md).
+
+</details>
+
+### RP-18 How long should a queue be?
+
+`SRE · senior · backpressure`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Thinking of queues as time.
+
+**Strong spoken answer.** Shorter than the caller's patience. If clients give up after two seconds and the server does 100 requests a second, anything beyond
+200 waiting is work for people who have left. In the A19 simulation at 1.5 times overload, a limit of 100 kept all 100 answers a second useful. A limit of
+300, or none, left 10 useful answers a second with the server just as busy. Beyond the limit, refuse at once so the caller can back off.
+
+**Follow-up chain.**
+
+1. *What do you alert on?* The age of the oldest item, not the length.
+
+**Weak answer and red flags.** "As long as memory allows, to handle spikes."
+
+**Chapter:** [A19](../01-foundations/19-distributed-systems.md).
+
+</details>
+
+### RP-19 How do you choose a failure-detection timeout?
+
+`SRE · senior · failure detection`
+
+<details markdown="1"><summary>Answer</summary>
+
+**What is being tested.** Seeing a timeout as a bet with two costs.
+
+**Strong spoken answer.** A timeout cannot tell slow from dead, so I compare two costs: how long a real failure goes unnoticed, and what a false alarm does. I measure
+normal pauses and go past the longest. For one of fifty web backends, a false alarm is cheap, so I'm quick. For restarting a training job on a thousand GPUs it's
+expensive, so I wait longer or want a second signal. In the A19 simulation, going from 3 to 10 seconds cut false alarms from 486 to 17 an hour across
+200 healthy workers.
+
+**Follow-up chain.**
+
+1. *Can you get both?* Partly: act in stages. Stop sending new work early, and replace it late.
+
+**Weak answer and red flags.** "Five seconds is the standard."
+
+**Chapter:** [A19](../01-foundations/19-distributed-systems.md).
 
 </details>

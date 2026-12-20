@@ -1,6 +1,6 @@
 # Part A: Foundations
 
-All chapters, A1 to A18, are written. The outline, learning objectives and the questions each
+All chapters, A1 to A19, are written. The outline, learning objectives and the questions each
 chapter must answer are in `CONTENT_PLAN.md` at the repository root. Build order and current status
 are in `PROGRESS.md`.
 
@@ -24,3 +24,4 @@ are in `PROGRESS.md`.
 | A16 | [VPNs and firewalls](16-vpn-firewalls.md) | P0 | written |
 | A17 | [Packet capture with tcpdump and Wireshark](17-packet-capture.md) | P0 | written |
 | A18 | [Numbers: capacity maths, latency, queueing, percentiles](18-numbers.md) | P0 | written |
+| A19 | [Distributed systems: slow or dead, leases, retries, backpressure](19-distributed-systems.md) | P1 | written |
