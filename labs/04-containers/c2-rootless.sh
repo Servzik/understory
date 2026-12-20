@@ -7,10 +7,12 @@ useradd -m -u 1000 alice 2>/dev/null
 mkdir -p /srv/share /srv/rootfile
 echo "owned by real root" > /srv/rootfile/secret.txt; chmod 644 /srv/rootfile/secret.txt
 chown alice:alice /srv/share
+# The mounted work folder is private to the host user, so hand alice her own copy of the image's files.
+install -o alice -g alice -m 600 /w/rootfs.tar /tmp/rootfs.tar
 cat > /tmp/rootless-inner.sh <<'EOF'
 set -u
 B=/tmp/rl; mkdir -p $B/rootfs; cd $B
-tar xf /w/rootfs.tar -C rootfs 2>/dev/null
+tar xf /tmp/rootfs.tar -C rootfs 2>/dev/null
 runc spec --rootless
 jq -c '{uidMappings: .linux.uidMappings, namespaces: [.linux.namespaces[].type]}' config.json
 jq '.process.terminal=false
