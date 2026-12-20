@@ -82,8 +82,8 @@ EOF
 pyw "$(winpath "$OUT/gen.py")" "$(winpath "$OUT")" "$START" "$INC" "$END"
 mkdir -p "$OUT/tsdb"
 t0=$(date +%s)
-docker run --rm -v "$(winpath "$OUT"):/w" --entrypoint promtool $PROM tsdb create-blocks-from openmetrics /w/data.om /w/tsdb > "$OUT/backfill.txt" 2>&1 || { bad "backfill failed"; cat "$OUT/backfill.txt"; exit 1; }
-docker run -d --name $C -p $PORT:9090 -v "$(winpath "$OUT"):/w" $PROM --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/w/tsdb >/dev/null
+docker run --rm --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" --entrypoint promtool $PROM tsdb create-blocks-from openmetrics /w/data.om /w/tsdb > "$OUT/backfill.txt" 2>&1 || { bad "backfill failed"; cat "$OUT/backfill.txt"; exit 1; }
+docker run -d --name $C -p $PORT:9090 --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" $PROM --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/w/tsdb >/dev/null
 until curl -sf "http://localhost:$PORT/-/ready" >/dev/null 2>&1; do sleep 0.5; done
 echo "  $(docker run --rm --entrypoint promtool $PROM --version | head -1 | cut -d'(' -f1); data $(du -h "$OUT/data.om" | cut -f1), $(grep -c '^http' "$OUT/data.om") samples; blocks: $(ls "$OUT/tsdb" | grep -c '^01'); generate and backfill $(( $(date +%s) - t0 )) s"
 grep 'seed=1 ' "$OUT/truth.txt" | sed 's/^/  truth: /'
@@ -138,7 +138,7 @@ w = sorted(window); q = lambda p: w[int(p * len(w)) - 1]
 print("computed from the generated values in the queried 30 minutes: share under 300 ms %.3f; p80 %.3f s, p90 %.3f s, p99 %.3f s" % (sum(1 for v in w if v < 0.3) / len(w), q(0.8), q(0.9), q(0.99)))
 EOF
 pyw "$(winpath "$OUT/latgen.py")" "$(winpath "$OUT/latency.om")" "$START" | sed 's/^/  /' | tee -a "$OUT/s2.txt"
-docker run --rm -v "$(winpath "$OUT"):/w" --entrypoint promtool $PROM tsdb create-blocks-from openmetrics /w/latency.om /w/tsdb >> "$OUT/backfill.txt" 2>&1
+docker run --rm --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" --entrypoint promtool $PROM tsdb create-blocks-from openmetrics /w/latency.om /w/tsdb >> "$OUT/backfill.txt" 2>&1
 docker restart $C >/dev/null; until curl -sf "http://localhost:$PORT/-/ready" >/dev/null 2>&1; do sleep 0.5; done
 pyw - "$PORT" "$(winpath "$OUT/q.py")" "$START" <<'EOF' | tee -a "$OUT/s2.txt"
 import sys, runpy
@@ -288,7 +288,7 @@ print("  input samples per series (one a minute, 70 before onset to 30 after):",
 EOF
 XF=none; XL=none
 for m in $(seq 60 89); do
-  r=$(docker run --rm -v "$(winpath "$OUT"):/w" -w /w --entrypoint promtool $PROM test rules "x-$m-fire.yml" > "$OUT/x-$m-fire.txt" 2>&1; echo $?)
+  r=$(docker run --rm --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" -w /w --entrypoint promtool $PROM test rules "x-$m-fire.yml" > "$OUT/x-$m-fire.txt" 2>&1; echo $?)
   if [ "$r" = 0 ]; then [ "$XF" = none ] && XF=$m; XL=$m; fi
 done
 # the slice starts 70 minutes before onset, so minute 70 of the test is the onset
@@ -329,7 +329,7 @@ ptest() { # $1 alert, $2 minute, $3 expectation (fire|none); prints the exit cod
   local exp='    exp_alerts: []'; [ "$3" = fire ] && exp=$'    exp_alerts:\n    - exp_labels: {severity: page}'
   printf 'rule_files: [rules.yml]\nevaluation_interval: 1m\ntests:\n- interval: 1m\n  input_series:\n  - series: %s\n    values: %s\n  - series: %s\n    values: %s\n  alert_rule_test:\n  - eval_time: %sm\n    alertname: %s\n%s\n' \
     "'http_requests_total{code=\"200\"}'" "'0+600x60 36000x60'" "'http_requests_total{code=\"500\"}'" "'0x60 600+600x60'" "$2" "$1" "$exp" > "$OUT/t-$1-$2-$3.yml"
-  docker run --rm -v "$(winpath "$OUT"):/w" -w /w --entrypoint promtool $PROM test rules "t-$1-$2-$3.yml" > "$OUT/t-$1-$2-$3.txt" 2>&1; echo $?; }
+  docker run --rm --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" -w /w --entrypoint promtool $PROM test rules "t-$1-$2-$3.yml" > "$OUT/t-$1-$2-$3.txt" 2>&1; echo $?; }
 first() { for m in $(seq 58 70); do [ "$(ptest "$1" $m fire)" = 0 ] && { echo $m; return; }; done; echo none; }
 F0=$(first FastBurnNoFor); F2=$(first FastBurn)
 NONE60=$(ptest FastBurnNoFor 60 none); BEFORE=$(ptest FastBurn $((F2 - 1)) none); WRONG=$(ptest FastBurn $((F2 - 1)) fire)

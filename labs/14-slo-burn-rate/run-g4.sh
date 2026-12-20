@@ -84,9 +84,9 @@ open(f, "w", newline="\n").write("\n".join(out) + "\n# EOF\n")
 print(sum(len(p) for _, s in fam.values() for p in s.values()))
 EOF
 ns=$("$PY" "$(winpath "$OUT/gen.py")" "$(winpath "$OUT/data.om")" $T0 | tr -d '\015')
-docker run --rm -v "$(winpath "$OUT"):/w" --entrypoint promtool $PROM tsdb create-blocks-from openmetrics /w/data.om /w/tsdb > "$OUT/backfill.txt" 2>&1 \
+docker run --rm --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" --entrypoint promtool $PROM tsdb create-blocks-from openmetrics /w/data.om /w/tsdb > "$OUT/backfill.txt" 2>&1 \
   || { bad "backfill failed: $(tail -3 "$OUT/backfill.txt")"; exit 1; }
-docker run -d --name g4-prom -p $PB:9090 -v "$(winpath "$OUT"):/w" $PROM --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/w/tsdb >/dev/null
+docker run -d --name g4-prom -p $PB:9090 --user "$(id -u):$(id -g)" -v "$(winpath "$OUT"):/w" $PROM --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/w/tsdb >/dev/null
 pb ready 60 >/dev/null
 echo "  $ns samples backfilled; data from T0 to T0+7200 s; T0 = $T0 ($(date -u -d @$T0 +%H:%M 2>/dev/null) UTC); every query below is an instant query at the time shown"
 
