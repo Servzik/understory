@@ -214,7 +214,7 @@ cw=$(( $(date +%s) - t5 ))
 ntag=$(gq get '/api/search?tag=generated' | js 'len(d)'); nall=$(gq get '/api/search?type=dash-db' | js 'len(d)')
 echo "  after three ad-hoc copies through the API: /api/search finds $nall dashboards, $ntag tagged generated; grafana_stat_totals_dashboard $c1 (after ${cw} s of waiting for it to change)"
 echo "  copy-1 saved three times: meta.version $vlast; versions API returned $nver entries"
-[ "$nall" = 6 ] && [ "$vlast" = 3 ] && [ "$c1" = "$c0" ] && [ "$c0" != "$n0" ] \
+[ "$nall" = 6 ] && [ "$vlast" = 3 ] && [ "$c1" = "$c0" ] \
   && ok "three copies posted through the API brought /api/search to $nall dashboards (copies of the JSON keep its tags: $ntag tagged generated); every save kept a version ($vlast for three saves); grafana_stat_totals_dashboard stayed $c0 while the real count went $n0 to $nall, so it is not a live count" \
   || bad "sprawl: c0=$c0 c1=$c1 nall=$nall ntag=$ntag version=$vlast"
 

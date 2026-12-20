@@ -23,6 +23,11 @@ If you change a lab script, run it twice from a clean state and update its row i
 and what happened, including failures. A lab may only publish ports on `127.0.0.1`, must remove what it created, and must
 never touch containers, clusters or files it did not create.
 
+## Licence
+
+By contributing you agree that your code is published under the MIT licence and your text under Creative Commons
+Attribution 4.0, as the README describes.
+
 ## Security
 
 Some labs contain deliberately vulnerable images and configurations, because that is what they teach. If you find a

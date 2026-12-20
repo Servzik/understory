@@ -67,8 +67,12 @@ If a lab misbehaves, run it in a Linux virtual machine instead, and please repor
 
 ## 2. Get the handbook
 
-Clone the repository with the address from its GitHub page (the link at the top right of this site), then go into the
-folder it creates. Every command in the labs is run from there.
+```bash
+git clone https://github.com/Servzik/understory.git
+cd understory
+```
+
+Every command in the labs is run from this folder.
 
 To read the site offline as well:
 

@@ -11,17 +11,21 @@ interview bank of over 1,000 questions, 2,324 flashcards and a cheat sheet for e
 
 ## Read it
 
-Read it on the website; the link is at the top of this repository's page. No account, no advertising and no tracking. Your
+**<https://servzik.github.io/understory/>**
+
+No account, no advertising and no tracking. Your
 progress stays in your browser.
 
-To read it offline, clone this repository, go into its folder and run:
+To read it offline:
 
 ```bash
+git clone https://github.com/Servzik/understory.git
+cd understory
 make venv     # once: creates .venv and installs MkDocs
 make serve    # then open http://127.0.0.1:8000
 ```
 
-On Windows without `make`:
+On Windows without `make`, after the same `git clone` and `cd`:
 
 ```powershell
 py -3 -m venv .venv
@@ -70,3 +74,13 @@ wrong.
 - The behavioural part has templates only. No experience is invented for you.
 
 Found a mistake? [CONTRIBUTING.md](CONTRIBUTING.md) says how to report or fix it.
+
+## Licence
+
+- **Code**, meaning everything in `labs/` and `tools/` except their Markdown files, and the code samples in the
+  handbook: [MIT](LICENSE).
+- **Text**, meaning the handbook, the lab instructions, the interview bank, the flashcards and the cheat sheets:
+  [Creative Commons Attribution 4.0](LICENSE-CONTENT). Share and adapt it, also commercially, as long as you credit
+  Understory and link to this repository.
+- A file that carries its own notice, such as `labs/06-kubernetes-networking/c13-nodelocaldns.yaml` from the Kubernetes
+  project, stays under that notice.
