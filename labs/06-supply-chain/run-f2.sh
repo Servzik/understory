@@ -86,7 +86,7 @@ if command -v terraform >/dev/null; then
       && terraform plan -input=false -no-color -out=p.tfplan "$@" >plan.log 2>&1 \
       && terraform show -json p.tfplan >plan.json) || { tail -5 "$d"/*.log; exit 1; }
   }
-  terraform version | head -1
+  terraform version | sed -n 1p
   cp $C/04-var-file/prod.tfvars out/f2-prod.tfvars
   plan_case 04-var-file -var-file=../../f2-prod.tfvars
   probe caught "04 plan with -var-file"          out/f2-plan/04-var-file/plan.json
@@ -125,7 +125,7 @@ tv() { # tv <expect> <label> <case> [docker args...] [-- trivy args...]
   trivy "${da[@]}" "$TRIVY" config --quiet --format json "${ta[@]}" "/src/$C/$c" \
     | "$PY" f2/trivyprobe.py "$e" "$l" AWS-0107
 }
-trivy "$TRIVY" --version | head -1
+trivy "$TRIVY" --version | sed -n 1p
 tv caught "01 literal"                         01-literal
 tv caught "02 variable default"                02-var-default
 tv missed "03 terraform.tfvars"                03-tfvars

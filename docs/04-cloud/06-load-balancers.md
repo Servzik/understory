@@ -403,5 +403,5 @@ front (D7).
   <https://docs.aws.amazon.com/elasticloadbalancing/latest/network/target-group-health-checks.html>
 - Gateway Load Balancers: introduction (GENEVE, port 6081, flow stickiness).
   <https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html>
-- HAProxy 3.2 configuration and management manuals (the analogue's settings and runtime API). <https://docs.haproxy.org/3.2/>
+- HAProxy 3.2 configuration and management manuals (the analogue's settings and runtime API). <https://docs.haproxy.org/3.2/configuration.html>
 - Lab: `labs/20-cloud/run-d6.sh`, `d6.py`, `tf/lb`, `net/d6-backend.py`, `net/d6-haproxy.cfg`, runs 4 and 5.

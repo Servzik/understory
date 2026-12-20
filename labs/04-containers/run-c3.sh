@@ -82,7 +82,7 @@ dbg default d3 --profile=general --custom=c3/debug-root.json >/dev/null; running
 $K exec app -c d3 -- sh -c 'echo "  debug (runAsUser 0 via --custom): $(id | cut -d" " -f1), /proc/1/root/app: $(ls /proc/1/root/app 2>&1), write: $(touch /proc/1/root/x 2>&1 | sed "s/touch: //")"'
 echo "  ephemeral containers' security contexts: $($K get pod app -o jsonpath='{range .spec.ephemeralContainers[*]}{.name}={.securityContext} {end}')"
 set +e
-out=$($K patch pod app --type=json -p '[{"op":"remove","path":"/spec/ephemeralContainers/0"}]' 2>&1 | head -1)
+out=$($K patch pod app --type=json -p '[{"op":"remove","path":"/spec/ephemeralContainers/0"}]' 2>&1 | sed -n 1p)
 set -e
 echo "  remove an ephemeral container: $(echo "$out" | cut -c1-110)"
 $K create ns locked --dry-run=client -o yaml | $K apply -f - >/dev/null

@@ -106,7 +106,7 @@ LEADER=$(holder)
 for p in $($K -n website-system get pod -l app=website-controller -o name); do
   echo "  $p: reconcile log lines $($K -n website-system logs "$p" | grep -c '"msg":"reconcile"' || true)$( [ "${p#pod/}" = "$LEADER" ] && echo ' (lease holder)')"
 done
-other=$($K -n website-system get pod -l app=website-controller -o name | grep -v "$LEADER" | head -1)
+other=$($K -n website-system get pod -l app=website-controller -o name | grep -v "$LEADER" | sed -n 1p)
 [ "$($K -n website-system logs "$other" | grep -c '"msg":"reconcile"' || true)" = 0 ] || fail "the standby replica reconciled"
 
 uid1=$($K -n web get deploy shop -o jsonpath='{.metadata.uid}'); t0=$(ms)

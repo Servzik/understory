@@ -153,7 +153,7 @@ $K -n $N get resourceclaims >"$OUT/p2-claims.txt"; sed 's/^/  | /' "$OUT/p2-clai
 GEN=$(claimof sel-80)
 $K -n $N delete pod sel-80 --grace-period=0 --force >/dev/null 2>&1
 for i in $(seq 1 30); do $K -n $N get resourceclaim "$GEN" >/dev/null 2>&1 || break; sleep 1; done
-note p2_claim_after_pod_deleted "$($K -n $N get resourceclaim "$GEN" --no-headers 2>&1 | head -1)"
+note p2_claim_after_pod_deleted "$($K -n $N get resourceclaim "$GEN" --no-headers 2>&1 | sed -n 1p)"
 clean
 
 banner "Part 3: two devices on one NUMA node"
@@ -305,7 +305,7 @@ pod dp-low "" h4-low "{nvidia.com/gpu: 1}"; waitrun dp-low || true
 pod dp-high "" h4-high "{nvidia.com/gpu: 1}"
 for i in $(seq 1 40); do [ "$(phase dp-high | cut -d/ -f1)" = Running ] && break; sleep 1; done
 note p10_dp_high "$(phase dp-high)"
-note p10_dp_low "$( $K -n $N get pod dp-low --no-headers 2>&1 | head -1 | tr -s ' ')"
+note p10_dp_low "$( $K -n $N get pod dp-low --no-headers 2>&1 | sed -n 1p | tr -s ' ')"
 template t-solo '      requests:
         - name: gpu
           exactly:
@@ -396,7 +396,7 @@ t0=$(ms)
 taintrule NoExecute
 for i in $(seq 1 60); do $K -n $N get pod victim-0 >/dev/null 2>&1 || break; sleep 0.5; done
 note p13_ms_noexecute_to_evicted "$(( $(ms) - t0 ))"
-note p13_noexecute_victim "$($K -n $N get pod victim-0 --no-headers 2>&1 | head -1 | tr -s ' ')"
+note p13_noexecute_victim "$($K -n $N get pod victim-0 --no-headers 2>&1 | sed -n 1p | tr -s ' ')"
 $K get events -n $N --field-selector involvedObject.name=victim-0 -o custom-columns=REASON:.reason,FROM:.source.component,MESSAGE:.message --no-headers >"$OUT/p13-events.txt" 2>/dev/null || true
 note p13_victim_events "$(tr -s ' ' <"$OUT/p13-events.txt" | grep -v -i 'scheduled' | cut -c1-200 | tr '\n' ';')"
 note p13_rule_status "$($K get devicetaintrule "drain-$VDEV" -o jsonpath='{.status.conditions}')"

@@ -41,7 +41,7 @@ docker cp fw_syn.py f-fwc:/fw_syn.py
   x fwc python3 /fw_syn.py 10.82.0.10 80 20000
   sleep 2
   echo "stateful_after $(x fw conntrack -C)"
-  echo "states $(x fw conntrack -L 2>/dev/null | awk '{print $4}' | sort | uniq -c | sort -rn | head -3 | tr -s ' \n' ' ')"
+  echo "states $(x fw conntrack -L 2>/dev/null | awk '{print $4}' | sort | uniq -c | sort -rn | sed -n 1,3p | tr -s ' \n' ' ')"
   x fw conntrack -F >/dev/null 2>&1 || true
   x fw sh -c 'iptables -t raw -A PREROUTING -p tcp --dport 80 -j NOTRACK; iptables -t raw -A PREROUTING -p tcp --sport 80 -j NOTRACK'
   echo "stateless_before $(x fw conntrack -C)"

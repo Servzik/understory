@@ -73,7 +73,7 @@ printf '  %-44s %s\n' "/build/one, -trimpath" "$A" "/build/one, -trimpath, again
 cp $O/repro/bin f7/image/cart
 
 banner "Part 4: reproducible images"
-echo "  buildx $(docker buildx version | awk '{print $2}'), BuildKit $(docker buildx inspect | awk '/BuildKit version/ {print $NF}' | head -1)"
+echo "  buildx $(docker buildx version | awk '{print $2}'), BuildKit $(docker buildx inspect | awk '/BuildKit version/ {print $NF}' | sed -n 1p)"
 ob() { # ob <tag> <extra exporter options> [build args...]: print manifest, layer and created time
   local tag=$1 extra=$2; shift 2
   docker buildx build -q "$@" --output "type=oci,dest=$O/$tag.tar$extra" f7/image >/dev/null

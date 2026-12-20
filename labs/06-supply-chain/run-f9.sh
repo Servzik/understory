@@ -25,7 +25,7 @@ export HELM_REPOSITORY_CONFIG="$PWD/$O/helm-repos.yaml" HELM_REPOSITORY_CACHE="$
 banner() { printf '\n========== %s ==========\n' "$*"; }
 fail() { echo "UNEXPECTED: $*" >&2; exit 1; }
 retry() { local i; for i in 1 2 3 4 5; do "$@" && return 0; echo "retrying ($i): $1" >&2; sleep 5; done; return 1; }
-field() { grep -o "\"$1\": \"[^\"]*\"" | head -1 | cut -d'"' -f4; }        # crude JSON field from vault -format=json
+field() { grep -o "\"$1\": \"[^\"]*\"" | sed -n 1p | cut -d'"' -f4; }        # crude JSON field from vault -format=json
 pg() { $K -n db exec deploy/postgres -- psql -U postgres -tA -c "$1" | tr -d '\r'; }
 pgtry() { # pgtry <user> <password>: log in through the Service from another pod (password authentication)
   $K -n db exec psql -- env PGPASSWORD="$2" PGCONNECT_TIMEOUT=5 psql -h postgres.db.svc -U "$1" -d postgres -tA \

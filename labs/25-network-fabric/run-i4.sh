@@ -46,12 +46,12 @@ vty leaf1 'show bgp l2vpn evpn route type macip' | grep -E '^\s*\*>' | tee "$OUT
 
 echo "== 3: capture on both spines during 16 tenant flows"
 docker exec -d f-leaf4 ip netns exec t100 python3 /udp_probe.py echo 9000
-capture spine1 > "$OUT/cap-spine1.txt" &
-capture spine2 > "$OUT/cap-spine2.txt" &
+capture spine1 > "$OUT/cap-spine1.txt" & CAP1=$!
+capture spine2 > "$OUT/cap-spine2.txt" & CAP2=$!
 sleep 8
 tx leaf1 100 python3 /udp_probe.py probe 192.168.100.4 9000 16 5 4 > "$OUT/probe-tenant.json"
-wait
-grep -h 'VXLAN' "$OUT"/cap-spine*.txt | head -4
+wait $CAP1 $CAP2   # by PID: a bare "wait" can also wait for the tee above, which ends only when this script does
+grep -h 'VXLAN' "$OUT"/cap-spine*.txt | sed -n 1,4p
 
 echo "== 4: MTU across a 1,500-byte underlay (DF set)"
 {

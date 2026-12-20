@@ -12,7 +12,9 @@ cd "$HERE"
 PY="$HERE/../../.venv/Scripts/python.exe"; [ -x "$PY" ] || PY="$HERE/../../.venv/bin/python"; [ -x "$PY" ] || PY=python3
 OUT="out/k11-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
-"$PY" k11sim.py | tr -d '\r' >"$OUT/k11.json" & "$PY" k12sim.py | tr -d '\r' >"$OUT/k12.json" & wait
+"$PY" k11sim.py | tr -d '\r' >"$OUT/k11.json" & p1=$!
+"$PY" k12sim.py | tr -d '\r' >"$OUT/k12.json" & p2=$!
+wait $p1 $p2   # by PID: a bare "wait" can also wait for the tee above, which ends only when this script does
 
 "$PY" - "$OUT" <<'EOF'
 import json, sys

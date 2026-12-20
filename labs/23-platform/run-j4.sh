@@ -65,7 +65,7 @@ done
 
 banner "Summary (median ms: alone, noisy, probe with request, noise limited)"
 tail -2 out/j4-medians.txt | sed 's/^/  /'
-read -r _ ca cb cc cd < <(tail -2 out/j4-medians.txt | head -1)
+read -r _ ca cb cc cd < <(tail -2 out/j4-medians.txt | sed -n 1p)
 read -r _ qa qb qc qd < <(tail -1 out/j4-medians.txt)
 # Relations, not numbers: noise must slow the probe by half again; the protections must undo most of it.
 [ $((cb * 2)) -gt $((ca * 3)) ] || fail "cpuset: noise did not slow the probe"

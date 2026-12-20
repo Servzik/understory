@@ -46,7 +46,7 @@ docker volume rm -f h16-vllm-cache >/dev/null 2>&1 || true
 start default ""
 start cache-fill "-v h16-vllm-cache:/root/.cache/vllm"
 start cache-reuse "-v h16-vllm-cache:/root/.cache/vllm"
-KVMEM=$(grep -o -- '--kv-cache-memory=[0-9]*' "$OUT/server-cache-reuse.log" | head -1 | cut -d= -f2)
+KVMEM=$(grep -o -- '--kv-cache-memory=[0-9]*' "$OUT/server-cache-reuse.log" | sed -n 1p | cut -d= -f2)
 echo "kv_cache_memory=$KVMEM" >>"$OUT/ready.txt"
 start cache-reuse-kvmem "-v h16-vllm-cache:/root/.cache/vllm" --kv-cache-memory "$KVMEM"
 start eager "" --enforce-eager

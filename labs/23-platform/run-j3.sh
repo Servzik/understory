@@ -62,7 +62,7 @@ v1=$(spec v1 legacy); echo "  read as v1:       $v1"
 echo "  read as v1alpha1: $(spec v1alpha1 legacy)"
 case "$v1" in *'"storageGB":20'*) ;; *) fail "expected the default storage, not the requested 200" ;; esac
 set +e; out=$($K -n payments label database legacy tier=gold 2>&1); rc=$?; set -e
-echo "  add a label through v1: exit $rc, $(echo "$out" | head -1 | sed 's/The Database "legacy" is invalid: //' | cut -c1-130)"
+echo "  add a label through v1: exit $rc, $(echo "$out" | sed -n 1p | sed 's/The Database "legacy" is invalid: //' | cut -c1-130)"
 [ $rc -ne 0 ] || fail "label on the stuck object succeeded"
 echo "  storedVersions: $($K get crd databases.platform.example.com -o jsonpath='{.status.storedVersions}')"
 

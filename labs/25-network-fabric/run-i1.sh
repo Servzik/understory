@@ -35,7 +35,7 @@ fabric_up "$OUT/cfg" 2 4 bgp
 for l in 1 2 3 4; do for p in 1 2 3 4; do [ $l = $p ] || wait_routes leaf$l 172.16.$p.0/24 2 90 || { echo "UNEXPECTED: leaf$l has no ECMP route to 172.16.$p.0/24"; exit 1; }; done; done
 fx leaf1 vtysh -c 'show bgp summary' | grep -E 'spine|Neighbor' | tee "$OUT/bgp-summary.txt"
 fx leaf1 vtysh -c 'show ip bgp 172.16.4.0/24' > "$OUT/bgp-path.txt"
-fx leaf1 vtysh -c 'show bgp neighbors 10.255.11.3' | grep -iE 'hold time|keepalive' | head -3 | tee "$OUT/bgp-timers.txt"
+fx leaf1 vtysh -c 'show bgp neighbors 10.255.11.3' | grep -iE 'hold time|keepalive' | sed -n 1,3p | tee "$OUT/bgp-timers.txt"
 for l in 1 2 3 4; do for p in 1 2 3 4; do [ $l = $p ] || echo "leaf$l 172.16.$p.0/24 $(fx leaf$l ip route show 172.16.$p.0/24 | grep -c 'nexthop via')"; done; done | tee "$OUT/ecmp.txt"
 fx host1 traceroute -n -q 1 -w 1 172.16.4.10 | tee "$OUT/traceroute.txt"
 

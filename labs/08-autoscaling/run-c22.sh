@@ -88,7 +88,7 @@ for i in $(seq 1 60); do $K -n hpa exec resize -- true >/dev/null 2>&1 && break;
 echo "  memory limit 128Mi -> 192Mi (RestartContainer): applied after $(( $(date +%s%3N) - t )) ms; $(st limits.memory), memory.max $(cg memory.max)"
 echo "  events: $($K -n hpa get events --field-selector involvedObject.name=resize -o jsonpath='{range .items[*]}{.reason}: {.message}{"\n"}{end}' | grep -E 'Killing|ResizeStarted' | sed -E 's/\{.*//' | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
 big=$($K -n hpa patch pod resize --subresource resize -p '{"spec":{"containers":[{"name":"web","resources":{"requests":{"cpu":"500"},"limits":{"cpu":"500"}}}]}}' 2>&1 | tail -1 || true)
-main=$($K -n hpa patch pod resize -p '{"spec":{"containers":[{"name":"web","resources":{"requests":{"cpu":"200m"}}}]}}' 2>&1 | head -1 | cut -c1-150 || true)
+main=$($K -n hpa patch pod resize -p '{"spec":{"containers":[{"name":"web","resources":{"requests":{"cpu":"200m"}}}]}}' 2>&1 | sed -n 1p | cut -c1-150 || true)
 echo "  request 500 CPUs on a 32-CPU node: $big"
 echo "  same change through the main pod resource: $main ..."
 case "$CPU_ST" in *restarts=0) ;; *) fail "CPU resize restarted the container" ;; esac
@@ -152,7 +152,7 @@ awk -v L=$LOAD '
     printf "  steady state (90 s to end of load): web-default %d replicas at %d%% average, web-fast %d replicas at %d%% average\n", dr, du/n, fr, fu/n
     printf "  after the load stopped at %d s: web-fast (stabilizationWindowSeconds 30) back to 1 after %d s; web-default (default 300) after %d s\n", L, fend-L, dend-L
   }' out/c22-hpa.log | tee out/c22-hpa-summary.txt
-awk 'NR==1 || $1 % 30 < 5' out/c22-hpa.log | awk '{printf "    t=%3ss  default %s%% %s/%s   fast %s%% %s/%s\n", $1, $2, $3, $4, $5, $6, $7}' | head -30
+awk 'NR==1 || $1 % 30 < 5' out/c22-hpa.log | awk '{printf "    t=%3ss  default %s%% %s/%s   fast %s%% %s/%s\n", $1, $2, $3, $4, $5, $6, $7}' | sed -n 1,30p
 up=$(grep -oE 'desired [0-9]+ \(formula ceil\(1 x [0-9]+/50\) = [0-9]+' out/c22-hpa-summary.txt | awk '{print $2, $NF}')
 read -r got want <<<"$up"
 [ "$got" = "$want" ] || fail "first HPA decision ($got) differs from the formula ($want)"

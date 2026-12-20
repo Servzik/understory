@@ -545,5 +545,5 @@ only the "other" permission bits apply.
 - Kubernetes documentation: container runtimes; dockershim removal FAQ; RuntimeClass; user namespaces. <https://kubernetes.io/docs/setup/production-environment/container-runtimes/>, <https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/>
 - crictl (cri-tools). <https://github.com/kubernetes-sigs/cri-tools>
 - gVisor documentation. <https://gvisor.dev/docs/>
-- Kata Containers documentation. <https://katacontainers.io/docs/>
+- Kata Containers documentation. <https://github.com/kata-containers/kata-containers/tree/main/docs>
 - Docker documentation: live restore; rootless mode. <https://docs.docker.com/engine/daemon/live-restore/>

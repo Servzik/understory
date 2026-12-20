@@ -102,7 +102,7 @@ $K -n vc-team-b get secret vc-team-b -o jsonpath='{.data.config}' | base64 -d | 
 docker cp out/c24-vc.kubeconfig c24-control-plane:/root/vc.kubeconfig >/dev/null
 V="docker exec -i c24-control-plane kubectl --kubeconfig /root/vc.kubeconfig"
 for i in $(seq 1 60); do $V get ns >/dev/null 2>&1 && break; sleep 2; done
-echo "  host API server $($K get --raw /version | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1); virtual API server $($V get --raw /version | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+echo "  host API server $($K get --raw /version | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sed -n 1p); virtual API server $($V get --raw /version | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sed -n 1p)"
 echo "  tenant identity inside: $($V auth whoami -o jsonpath='{.status.userInfo.username} {.status.userInfo.groups}')"
 echo "  node as the tenant sees it: $($V get nodes -o jsonpath='{.items[0].metadata.name} os={.items[0].status.nodeInfo.osImage} kernel={.items[0].status.nodeInfo.kernelVersion}')"
 $V apply -f - <../12-controller/crd-widget.yaml >/dev/null
@@ -116,7 +116,7 @@ $K create ns other --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K -n other run secret-svc --image=fortio/fortio:1.69.5 -- server >/dev/null 2>&1 || true
 $K -n other wait --for=condition=Ready pod/secret-svc --timeout=300s >/dev/null
 OIP=$($K -n other get pod secret-svc -o jsonpath='{.status.podIP}')
-net=$($V -n shop exec deploy/web -- fortio curl -timeout 3s "http://$OIP:8080/echo" 2>&1 | grep -oE 'HTTP/1.1 [0-9]+' | head -1 || true)
+net=$($V -n shop exec deploy/web -- fortio curl -timeout 3s "http://$OIP:8080/echo" 2>&1 | grep -oE 'HTTP/1.1 [0-9]+' | sed -n 1p || true)
 echo "  tenant pod -> a pod in host namespace 'other' ($OIP): ${net:-no answer}"
 PRIV='apiVersion: v1
 kind: Pod

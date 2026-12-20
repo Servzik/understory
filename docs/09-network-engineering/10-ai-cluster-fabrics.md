@@ -222,7 +222,7 @@ routing; topology-aware scheduling; NCCL tests in acceptance; telemetry on pause
 - Zhu et al., "Congestion Control for Large-Scale RDMA Deployments" (DCQCN), SIGCOMM 2015.
   <https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf>
 - Guo et al., "RDMA over Commodity Ethernet at Scale", SIGCOMM 2016.
-  <https://www.microsoft.com/en-us/research/publication/rdma-over-commodity-ethernet-at-scale/>
+  <https://doi.org/10.1145/2934872.2934908>
 - RFC 3168, The Addition of Explicit Congestion Notification (ECN) to IP. <https://www.rfc-editor.org/rfc/rfc3168>
 - NVIDIA NCCL documentation (channels, environment variables). <https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/>
 - Handbook lab: `labs/25-network-fabric/run-i10.sh` with `i10_collide.py`, runs 1 and 2 on 2026-12-06 (FRR 10.6.2,

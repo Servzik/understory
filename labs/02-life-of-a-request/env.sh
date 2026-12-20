@@ -6,9 +6,9 @@ set -euo pipefail
 # and labels it with the owning Gateway. Try the label first, then the name.
 SVC=$(kubectl -n envoy-gateway-system get svc \
   -l gateway.envoyproxy.io/owning-gateway-name=public,gateway.envoyproxy.io/owning-gateway-namespace=gateway-system \
-  -o name 2>/dev/null | head -1)
+  -o name 2>/dev/null | sed -n 1p)
 if [ -z "$SVC" ]; then
-  SVC=$(kubectl -n envoy-gateway-system get svc -o name | grep 'envoy-gateway-system-public' | head -1)
+  SVC=$(kubectl -n envoy-gateway-system get svc -o name | grep 'envoy-gateway-system-public' | sed -n 1p)
 fi
 GW_NODEPORT=$(kubectl -n envoy-gateway-system get "$SVC" -o jsonpath='{.spec.ports[?(@.port==443)].nodePort}')
 WORKER1_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' lor-worker)

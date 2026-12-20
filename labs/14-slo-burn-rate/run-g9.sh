@@ -61,7 +61,7 @@ o1=$(count 200 http); f1=$(count 500 http); t1=$(count 200 https)
 echo "  HTTP 200:  Fortio $n1 (+1 warm-up), OBI $(( o1 - o0 ))"
 echo "  HTTP 500:  Fortio $n2 (+1 warm-up), OBI $(( f1 - f0 ))"
 echo "  HTTPS 200: Fortio $n3 (+1 warm-up), OBI $(( t1 - t0 ))  (TLS terminated by Python's ssl module; no keys given to OBI)"
-echo "  one series as OBI labels it: $(metrics | grep 'url_scheme="https"' | head -1 | sed -E 's/^http_server_request_duration_seconds_count//; s/,instance="[^"]*"//' | cut -c1-220)"
+echo "  one series as OBI labels it: $(metrics | grep 'url_scheme="https"' | sed -n 1p | sed -E 's/^http_server_request_duration_seconds_count//; s/,instance="[^"]*"//' | cut -c1-220)"
 [ $(( o1 - o0 )) -eq $(( n1 + 1 )) ] || fail "HTTP 200 count"
 [ $(( f1 - f0 )) -eq $(( n2 + 1 )) ] || fail "HTTP 500 count"
 [ $(( t1 - t0 )) -eq $(( n3 + 1 )) ] || fail "HTTPS count"

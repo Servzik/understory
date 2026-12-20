@@ -44,23 +44,23 @@ for sp in spine1 spine2; do echo "$sp: $(fx $sp ip route show $AC/32 | tr -s '
 for c in host1 host4; do echo "$c $(fx $c python3 /lb_tools.py many $AC 8080 100)"; done | tee "$OUT/spread.txt"
 
 echo "== 2: drain PoP 3 by withdrawing its route, with 9 TCP connections open from host1"
-for n in $(seq 1 9); do fx host1 python3 /lb_tools.py hold $AC 8081 10 > "$OUT/hold-$n.json" & done
+BG=""; for n in $(seq 1 9); do fx host1 python3 /lb_tools.py hold $AC 8081 10 > "$OUT/hold-$n.json" & BG="$BG $!"; done
 sleep 4
 withdraw 3
-wait
+wait $BG   # by PID: a bare "wait" can also wait for the tee above, which ends only when this script does
 cat "$OUT"/hold-*.json | tee "$OUT/drain.txt"
 vty spine1 "show ip bgp $AC/32" | grep "Paths:" | tee -a "$OUT/drain.txt"
 announce 3; wait_routes leaf1 $AC/32 2 60 || true; sleep 3
 
 echo "== 3: PoP 3's service dies, its leaf keeps announcing; a health check withdraws it 15 s later"
-for c in host1 host4; do fx $c python3 /udp_probe.py probe $AC 9000 16 20 35 > "$OUT/probe-$c.json" & done
+BG=""; for c in host1 host4; do fx $c python3 /udp_probe.py probe $AC 9000 16 20 35 > "$OUT/probe-$c.json" & BG="$BG $!"; done
 sleep 5
 T0=$(fx host3 python3 -c 'import time; print(int(time.time()*1000))')
 docker exec f-host3 pkill -f 'udp_probe.py echo'      # the service dies; host, leaf and route stay up
 sleep 15
 T1=$(fx leaf3 python3 -c 'import time; print(int(time.time()*1000))')
 withdraw 3                                              # what a health-checked announcement would have done
-wait
+wait $BG   # by PID: a bare "wait" can also wait for the tee above, which ends only when this script does
 echo "service_died_ms=$T0 withdrawn_ms=$T1" | tee "$OUT/blackhole.txt"
 
 "$PY" - "$OUT" <<'EOF' | tee "$OUT/summary.txt"

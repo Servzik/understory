@@ -39,7 +39,7 @@ expect_deny() {
 expect_allow() {
   local l=$1; shift; local out
   out=$("$@" 2>&1) || { echo "$out"; fail "$l was denied"; }
-  echo "$l: admitted$(echo "$out" | grep '^Warning' | head -1 | sed 's/^/ with /' | cut -c1-170)"
+  echo "$l: admitted$(echo "$out" | grep '^Warning' | sed -n 1p | sed 's/^/ with /' | cut -c1-170)"
 }
 wait_for() { # wait_for <seconds> <command...>: poll once a second until the command succeeds
   local t=$1; shift; local i
@@ -182,7 +182,7 @@ echo "cleanup controller can list pods: $($K auth can-i list pods -A --as=system
 r=$(secs_until 130 sh -c "! $K -n team-b get pod expire"); echo "without RBAC: expired pod gone after $r"
 case "$r" in never*) ;; *) fail "deleted without RBAC" ;; esac
 echo "policy status: $($K get deletingpolicy delete-expired -o jsonpath='{.status}')"
-echo "cleanup controller log: $($K -n kyverno logs deploy/kyverno-cleanup-controller --since=3m 2>/dev/null | grep -o 'pods is forbidden[^,]*' | head -1 | cut -c1-120)"
+echo "cleanup controller log: $($K -n kyverno logs deploy/kyverno-cleanup-controller --since=3m 2>/dev/null | grep -o 'pods is forbidden[^,]*' | sed -n 1p | cut -c1-120)"
 $K apply -f $M/cleanup-rbac.yaml >/dev/null
 r=$(secs_until 130 sh -c "! $K -n team-b get pod expire"); echo "with the aggregated ClusterRole: expired pod gone after $r"
 case "$r" in never*) fail "not deleted with RBAC" ;; esac

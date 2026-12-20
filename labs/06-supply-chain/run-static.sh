@@ -65,7 +65,7 @@ checkov -d iac/terraform --framework terraform -o sarif --output-file-path "$OUT
 ls "$OUT/sarif"
 
 banner "Part 2: Kyverno policy tests"
-kyverno version | head -1
+kyverno version | sed -n 1p
 kyverno test policies
 expect_fail kyverno apply policies/pod-security.yaml policies/workload-hygiene.yaml policies/image-hygiene.yaml -r policies/resources/pods.yaml
 
@@ -178,4 +178,4 @@ expect_fail kyverno apply "$OUT/verify-images-key.yaml" -r "$OUT/ivp-pods.yaml"
 
 banner "done"
 echo "Static part complete. Registry data and keys are in $OUT/ (git-ignored)."
-[ -f "$OUT/registry.pid" ] && echo "Stop the registry with: kill \$(cat $HERE/$OUT/registry.pid)"
+if [ -f "$OUT/registry.pid" ]; then echo "Stop the registry with: kill \$(cat $HERE/$OUT/registry.pid)"; fi

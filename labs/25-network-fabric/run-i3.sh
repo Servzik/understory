@@ -102,10 +102,10 @@ repair
 echo "== 4: shaped links, 16 flows, then an elephant and mice"
 shape_all
 L4=$(iperf host1 172.16.4.10 16)
-fx host1 iperf3 -c 172.16.4.10 -P 1 -t 25 -J > "$OUT/elephant.json" &
+fx host1 iperf3 -c 172.16.4.10 -P 1 -t 25 -J > "$OUT/elephant.json" & ELEPHANT=$!
 sleep 4
 fx host1 python3 /udp_probe.py probe 172.16.4.10 9000 16 20 15 > "$OUT/probe-mice.json"
-wait
+wait $ELEPHANT   # by PID: a bare "wait" can also wait for the tee above, which ends only when this script does
 echo "l4hash_16flows_mbit=$L4" | tee "$OUT/hash.txt"
 
 echo "== 5: rebuilt with the layer-3 hash"

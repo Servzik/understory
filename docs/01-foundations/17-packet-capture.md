@@ -549,7 +549,7 @@ capture timestamp.
 - tcpdump(1) and pcap-filter(7) manual pages. <https://www.tcpdump.org/manpages/tcpdump.1.html>
 - Wireshark User's Guide and display filter reference (`tcp.analysis`). <https://www.wireshark.org/docs/>
 - Wireshark wiki: TLS decryption with key log files. <https://wiki.wireshark.org/TLS>
-- NSS key log format. <https://firefox-source-docs.mozilla.org/security/nss/legacy/key_log_format/index.html>
+- NSS key log format. <https://datatracker.ietf.org/doc/rfc9850/>
 - Linux kernel documentation: segmentation offloads (GRO, GSO, TSO). <https://docs.kernel.org/networking/segmentation-offloads.html>
 - Wireshark User's Guide, TCP analysis (retransmission and out-of-order heuristics). <https://www.wireshark.org/docs/wsug_html_chunked/ChAdvTCPAnalysis.html>
 - OpenSSL environment variables (`SSLKEYLOGFILE`, `enable-sslkeylog`). <https://docs.openssl.org/3.5/man7/openssl-env/>

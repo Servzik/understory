@@ -41,7 +41,7 @@ for s in 1 2; do vty spine$s 'conf t' 'ip prefix-list NO4 seq 5 deny 172.16.4.0/
   'router bgp 65000' 'address-family ipv4 unicast' "neighbor 10.255.4$s.2 prefix-list NO4 in" >/dev/null; done
 for i in $(seq 1 30); do fx leaf1 ip route show 172.16.4.0/24 | grep -q . || break; sleep 1; done
 diag route
-echo "leaf1: $(fx leaf1 ip route get 172.16.4.10 2>&1 | head -1 || true)" | tee "$OUT/route-leaf1.txt"   # next step: ask the first router
+echo "leaf1: $(fx leaf1 ip route get 172.16.4.10 2>&1 | sed -n 1p || true)" | tee "$OUT/route-leaf1.txt"   # next step: ask the first router
 for s in 1 2; do vty spine$s 'conf t' 'router bgp 65000' 'address-family ipv4 unicast' "no neighbor 10.255.4$s.2 prefix-list NO4 in" >/dev/null; done
 wait_routes leaf1 172.16.4.0/24 2 60 || true
 echo "== fault: firewall";          fx host4 iptables -I INPUT -p tcp --dport 8080 -j DROP; diag filter; fx host4 iptables -D INPUT -p tcp --dport 8080 -j DROP

@@ -76,7 +76,7 @@ echo "  ansible --check --diff: $(echo "$AC" | grep -oE 'changed=[0-9]+'); diff:
 P1=$(pu "pulumi preview --non-interactive --diff")
 echo "  pulumi preview: $(echo "$P1" | grep -E 'unchanged|to update' | tr -s ' ' | tr '\n' ' ')"
 P2=$(pu "pulumi preview --refresh --non-interactive --diff")
-echo "  pulumi preview --refresh: $(echo "$P2" | grep -E 'colour' | head -1 | tr -s ' ')"
+echo "  pulumi preview --refresh: $(echo "$P2" | grep -E 'colour' | sed -n 1p | tr -s ' ')"
 P3=$(pu "pulumi up --yes --non-interactive")
 echo "  pulumi up (no --refresh): $(echo "$P3" | grep -E 'unchanged|updated' | tr -s ' ' | tr '\n' ' '); pu-cm is now $(col pu-cm)"
 [ "$TFX" = 2 ] || fail "terraform plan did not report drift"

@@ -91,7 +91,7 @@ expect ok   "any identity (regexp .*)"      cosign "${VB[@]}" /c/cosign_checksum
 
 banner "Part 4: offline verification and the trust root"
 docker run --rm -v f6-sigstore:/s alpine:3.14.0 find /s -type f | sed 's/^/  TUF cache: /'
-docker run --rm -v f6-sigstore:/s -v "$SRC/$O:/o" alpine:3.14.0 sh -c 'cp "$(find /s -name trusted_root.json | head -1)" /o/trusted_root.json'
+docker run --rm -v f6-sigstore:/s -v "$SRC/$O:/o" alpine:3.14.0 sh -c 'cp "$(find /s -name trusted_root.json | sed -n 1p)" /o/trusted_root.json'
 NET=none expect fail "--network none, cached TUF metadata only" cosign "${VB[@]}" /c/cosign_checksums.txt "${ID_OK[@]}"
 NET=none expect ok   "--network none, --trusted-root file"      cosign "${VB[@]}" /c/cosign_checksums.txt "${ID_OK[@]}" --trusted-root /c/trusted_root.json
 "$PY" - $O <<'EOF'

@@ -120,7 +120,7 @@ spec:
     - name: main
       image: python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
       imagePullPolicy: IfNotPresent
-      command: ["sh", "-c", "echo devices=[\$HANDBOOK_GPU_DEVICE_IDS]; ls /dev/dxg 2>&1; ls /usr/lib/wsl 2>&1 | head -1"]
+      command: ["sh", "-c", "echo devices=[\$HANDBOOK_GPU_DEVICE_IDS]; ls /dev/dxg 2>&1; ls /usr/lib/wsl 2>&1 | sed -n 1p"]
 EOF
 waitphase no-gpu Succeeded 120 || fail "no-gpu did not finish"
 note p3_no_gpu_log "$($K logs no-gpu | tr '\n' ' ')"

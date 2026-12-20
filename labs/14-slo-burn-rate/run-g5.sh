@@ -20,7 +20,7 @@ PYI=python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31
 MIMIR=grafana/mimir:3.2.6 VM=victoriametrics/victoria-metrics:v1.156.0 PROM=prom/prometheus:v3.16.0 CURL=curlimages/curl:8.17.0
 q() { docker run --rm --network g5 $CURL -sg "$@"; }
 # one remote_write queue's metric from Prometheus's own /metrics (this Prometheus does not scrape itself)
-rm_() { q http://prom:9090/metrics | grep -E "^prometheus_remote_storage_$1\{.*remote_name=\"$2\"" | awk '{print $NF}' | head -1; }
+rm_() { q http://prom:9090/metrics | grep -E "^prometheus_remote_storage_$1\{.*remote_name=\"$2\"" | awk '{print $NF}' | sed -n 1p; }
 # newest sample appended to the WAL (global). The queue's own highest timestamp stops advancing while its queue is
 # full, so lag computed from it under-reported the outage in a first run (a flat 35 s).
 newest() { q http://prom:9090/metrics | grep -E '^prometheus_remote_storage_highest_timestamp_in_seconds ' | awk '{print $NF}'; }

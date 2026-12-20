@@ -65,7 +65,7 @@ if not n["vendored"] < n["pip"]: sys.exit("UNEXPECTED: vendored packages were li
 ' $O
 
 banner "Part 3: Grype and Trivy on the same images"
-trivy --version | head -1
+trivy --version | sed -n 1p
 for img in f5-pip f5-vendored alpine-3.14.0; do
   grype docker-archive:$O/$img.tar -q -o json --file $O/$img.grype.json 2>/dev/null || true
   retry trivy image --quiet --format json --output /src/$O/$img.trivy.json --input /src/$O/$img.tar

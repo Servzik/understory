@@ -92,7 +92,7 @@ grep -E " (istio-proxy|discovery|install-cni|fortio) " out/c16-mem.txt | sort | 
 banner "Part 3: traffic capture inside the pod's network namespace"
 podns() { # podns <ns> <cmd>: run cmd on the node inside the server pod's network namespace
   local pod; pod=$($K -n "$1" get pod -l app=server -o jsonpath='{.items[0].metadata.name}')
-  docker exec c16-control-plane sh -c "cid=\$(crictl ps --pod \$(crictl pods --namespace $1 --name $pod -q) --name fortio -q | head -1); pid=\$(crictl inspect -o go-template --template '{{.info.pid}}' \$cid); nsenter -t \$pid -n $2"
+  docker exec c16-control-plane sh -c "cid=\$(crictl ps --pod \$(crictl pods --namespace $1 --name $pod -q) --name fortio -q | sed -n 1p); pid=\$(crictl inspect -o go-template --template '{{.info.pid}}' \$cid); nsenter -t \$pid -n $2"
 }
 for n in plain sidecar ambient; do
   podns $n iptables-save >"out/c16-iptables-$n.txt" 2>/dev/null || true
@@ -109,7 +109,7 @@ grep -q '"envoy"' out/c16-listen-sidecar.txt || fail "envoy not listening inside
 
 banner "Part 4: STRICT mTLS"
 req() { # req <from-ns> <url>: first HTTP status line or the error
-  $K -n "$1" exec deploy/client -c fortio -- fortio curl -timeout 4s "$2" 2>&1 | grep -oE "HTTP/1.1 [0-9]+|connection reset by peer|EOF|i/o timeout" | head -1 || true
+  $K -n "$1" exec deploy/client -c fortio -- fortio curl -timeout 4s "$2" 2>&1 | grep -oE "HTTP/1.1 [0-9]+|connection reset by peer|EOF|i/o timeout" | sed -n 1p || true
 }
 for n in sidecar ambient; do doc strict | sed "s/namespace: NS/namespace: $n/" | $K apply -f - >/dev/null; done
 sleep 8

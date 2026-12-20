@@ -43,13 +43,13 @@ if [ -s "$O/cdi-spec.yaml" ]; then
   put cdi_device_nodes "$(grep -A0 '^\s*- path: /dev' "$O/cdi-spec.yaml" | sed 's/.*path: //' | tr '\n' ' ')"
   put cdi_mounts "$(grep -c 'hostPath:' "$O/cdi-spec.yaml" || true)"
   put cdi_hooks "$(grep -A5 'hookName:' "$O/cdi-spec.yaml" | grep -o 'create-symlinks\|update-ldcache\|enable-cuda-compat\|disable-device-node-modification\|chmod' | tr '\n' ' ')"
-  put cdi_env "$(sed -n '/^containerEdits:/,/^[a-z]/p' "$O/cdi-spec.yaml" | grep -o 'NVIDIA_[A-Z_]*=[a-z]*' | head -1)"
+  put cdi_env "$(sed -n '/^containerEdits:/,/^[a-z]/p' "$O/cdi-spec.yaml" | grep -o 'NVIDIA_[A-Z_]*=[a-z]*' | sed -n 1p)"
   sed -n '1,45p' "$O/cdi-spec.yaml" | sed 's/^/  /'
   echo "  ... ($(wc -l < "$O/cdi-spec.yaml") lines in all)"
 fi
 
 echo "== 3. one image, eight ways of starting it"
-PROBE='echo "dev=$(ls /dev/dxg /dev/nvidia* 2>/dev/null | tr "\n" " ")"; echo "libcuda=$(ldconfig -p | grep -c "libcuda.so.1")"; echo "mounts=$(grep -c "/usr/lib/wsl\|nvidia" /proc/self/mountinfo)"; echo "visible=$NVIDIA_VISIBLE_DEVICES"; echo "smi=$(nvidia-smi -L 2>/dev/null | head -1 | cut -c1-40)"; python -c "import torch; print(\"torch=%s\" % torch.cuda.is_available())" 2>/dev/null'
+PROBE='echo "dev=$(ls /dev/dxg /dev/nvidia* 2>/dev/null | tr "\n" " ")"; echo "libcuda=$(ldconfig -p | grep -c "libcuda.so.1")"; echo "mounts=$(grep -c "/usr/lib/wsl\|nvidia" /proc/self/mountinfo)"; echo "visible=$NVIDIA_VISIBLE_DEVICES"; echo "smi=$(nvidia-smi -L 2>/dev/null | sed -n 1p | cut -c1-40)"; python -c "import torch; print(\"torch=%s\" % torch.cuda.is_available())" 2>/dev/null'
 while IFS='|' read -r key args; do
   out=$(docker run --rm $args $TORCH sh -c "$PROBE" 2>&1 | tr -d '\r') && rc=0 || rc=$?
   echo "  $key [$args] rc=$rc: $(echo "$out" | tr '\n' ' ')"
@@ -83,7 +83,7 @@ for f in "$O"/libs/libcudart.so.*; do
   j=$(docker run --rm --gpus all -v "$LAB:/lab" -w /lab $PY python h2_cuda.py runtime "/lab/$f" | tr -d '\r')
   echo "  with GPU:    $j"; put "rt_$(basename "$f")" "$j"
 done
-j=$(docker run --rm -v "$LAB:/lab" -w /lab $PY python h2_cuda.py runtime "/lab/$(ls "$O"/libs/libcudart.so.13.* | head -1)" | tr -d '\r')
+j=$(docker run --rm -v "$LAB:/lab" -w /lab $PY python h2_cuda.py runtime "/lab/$(ls "$O"/libs/libcudart.so.13.* | sed -n 1p)" | tr -d '\r')
 echo "  without GPU: $j"; put rt_nogpu "$j"
 
 echo "== 6. the driver refuses what it cannot compile"
