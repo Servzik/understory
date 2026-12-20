@@ -41,7 +41,7 @@ cleanup() {
 k6run() {
   local name=$1; shift; local envs=()
   for kv in "$@"; do envs+=(-e "$kv"); done
-  docker run --rm --name g14-k6 --network $NET -v "$(winpath "$HERE/k6"):/scripts:ro" -v "$(winpath "$OUT"):/out" \
+  docker run --rm --name g14-k6 --user "$(id -u):$(id -g)" --network $NET -v "$(winpath "$HERE/k6"):/scripts:ro" -v "$(winpath "$OUT"):/out" \
     "${envs[@]}" -e SUMMARY=/out/$name.json $K6 run --quiet /scripts/load.js >"$OUT/$name.log" 2>&1 \
     || echo "  (k6 exited non-zero for $name; see $OUT/$name.log)"
 }
